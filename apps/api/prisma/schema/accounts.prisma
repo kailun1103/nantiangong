@@ -1,0 +1,94 @@
+// 帳號、登入 Session 與一次性 Token
+
+enum AdminRole {
+  SUPERVISOR
+  ADMIN
+
+  @@map("admin_role")
+}
+
+// INVITED：已邀請、尚未設定密碼；ACTIVE：可登入；DISABLED：停用
+enum AdminStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+
+  @@map("admin_status")
+}
+
+enum AuthTokenPurpose {
+  INVITE
+  PASSWORD_RESET
+
+  @@map("auth_token_purpose")
+}
+
+// 一次性憑證信件的寄送結果：PENDING 尚未寄出（或寄送中）、SENT 已交給 SMTP、FAILED 寄送失敗
+enum MailDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+
+  @@map("mail_delivery_status")
+}
+
+model AdminUser {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // 一律存 trim＋小寫後的 email，唯一性以此判斷
+  emailNormalized String      @unique @map("email_normalized")
+  displayName     String      @map("display_name")
+  // 邀請中的帳號尚無密碼；只存 Argon2id hash
+  passwordHash    String?     @map("password_hash")
+  role            AdminRole   @default(ADMIN)
+  status          AdminStatus @default(INVITED)
+  // 停用、角色變更、密碼重設、登出所有裝置時遞增，使舊 session 立即失效
+  authVersion     Int         @default(1) @map("auth_version")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  authTokens          AuthToken[]        @relation("AuthTokenUser")
+  createdAuthTokens   AuthToken[]        @relation("AuthTokenCreatedBy")
+  createdSlots        AppointmentSlot[]
+  appointmentLogs     AppointmentLog[]
+  reviewRequests      ContentEntry[]
+  createdRevisions    ContentRevision[]
+  createdMediaAssets  MediaAsset[]
+  auditLogs           AuditLog[]
+  maintenanceRuns     MaintenanceRun[]
+
+  @@map("admin_users")
+}
+
+// connect-pg-simple 使用的 Session 表（不自動建表）。sess 保留 json 型別以符合 adapter；
+// expire 用 timestamptz，與 adapter 的 to_timestamp() 比較語意一致且不受連線時區影響。
+model AdminSession {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamptz(6)
+
+  @@index([expire], map: "admin_sessions_expire_idx")
+  @@map("admin_sessions")
+}
+
+// 邀請與重設密碼的一次性憑證；資料庫只存 SHA-256 hash
+model AuthToken {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  purpose     AuthTokenPurpose
+  tokenHash   String           @unique @map("token_hash")
+  expiresAt   DateTime         @map("expires_at") @db.Timestamptz(3)
+  usedAt      DateTime?        @map("used_at") @db.Timestamptz(3)
+  revokedAt   DateTime?        @map("revoked_at") @db.Timestamptz(3)
+  // 發出邀請的主管；使用者自行申請重設時為空
+  createdById String?          @map("created_by") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  // 寄信在資料交易之外執行，完成後回寫結果；主管列表依此顯示寄送失敗並提供重送
+  deliveryStatus      MailDeliveryStatus @default(PENDING) @map("delivery_status")
+  deliveryAttemptedAt DateTime?          @map("delivery_attempted_at") @db.Timestamptz(3)
+
+  user      AdminUser  @relation("AuthTokenUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy AdminUser? @relation("AuthTokenCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, purpose])
+  @@map("auth_tokens")
+}

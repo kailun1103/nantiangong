@@ -1,0 +1,132 @@
+// 內容、版本與引用追蹤。
+// SQL migration 另外建立：單筆內容必須有 key 的 CHECK、refs 的 scope／revision_id 一致 CHECK，
+// 以及 DRAFT、REVISION 各自 field_path 唯一的 partial unique index。
+
+enum ContentKind {
+  HOME
+  TEMPLE
+  SITE_SETTINGS
+  SERVICE
+  EVENT
+  DEITY
+  PRIEST
+
+  @@map("content_kind")
+}
+
+// DRAFT：目前草稿的引用（revision_id 為空）；REVISION：某個不可變版本的引用
+enum ContentRefScope {
+  DRAFT
+  REVISION
+
+  @@map("content_ref_scope")
+}
+
+// 版本快照的來源；PUBLISH／ORDER／SEED 建立時即成為公開版本
+enum ContentRevisionSource {
+  SEED
+  CHECKPOINT
+  SUBMIT
+  PUBLISH
+  ORDER
+
+  @@map("content_revision_source")
+}
+
+model ContentEntry {
+  id                     String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind                   ContentKind
+  // 單筆內容（HOME、TEMPLE、SITE_SETTINGS）用 key 識別；多筆內容為空
+  key                    String?
+  // 有公開網址的內容使用；kind 內唯一
+  slug                   String?
+  // 經 runtime schema 驗證後的草稿 payload
+  draftPayload           Json        @map("draft_payload")
+  // 草稿樂觀鎖版本，每次儲存遞增
+  draftVersion           Int         @default(1) @map("draft_version")
+  // 目前公開版本；複合外鍵保證版本屬於同一 entry
+  publishedRevisionId    String?     @map("published_revision_id") @db.Uuid
+  reviewRequestedVersion Int?        @map("review_requested_version")
+  reviewRequestedById    String?     @map("review_requested_by") @db.Uuid
+  reviewRequestedAt      DateTime?   @map("review_requested_at") @db.Timestamptz(3)
+  archivedAt             DateTime?   @map("archived_at") @db.Timestamptz(3)
+  // 第一次發布的時間；有值後 slug 固定不可再改（下架後仍保留）
+  firstPublishedAt       DateTime?   @map("first_published_at") @db.Timestamptz(3)
+  createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  publishedRevision ContentRevision?  @relation("ContentEntryPublishedRevision", fields: [publishedRevisionId, id], references: [id, entryId], onDelete: Restrict, onUpdate: Restrict)
+  reviewRequestedBy AdminUser?        @relation(fields: [reviewRequestedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revisions         ContentRevision[] @relation("ContentEntryRevisions")
+  mediaRefs         ContentMediaRef[]
+  entryRefs         ContentEntryRef[] @relation("ContentEntryRefSource")
+  referencedBy      ContentEntryRef[] @relation("ContentEntryRefTarget")
+  bookingService    BookingService?
+
+  @@unique([kind, slug])
+  @@unique([kind, key])
+  @@index([kind, archivedAt])
+  @@map("content_entries")
+}
+
+// 發布與明確 checkpoint 的不可變快照
+model ContentRevision {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entryId     String   @map("entry_id") @db.Uuid
+  revisionNo  Int      @map("revision_no")
+  payload     Json
+  // 版本來源：初始化、明確儲存點、送審、發布、發布排序
+  source      ContentRevisionSource @default(CHECKPOINT)
+  // 初始化匯入的版本沒有後台操作者
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  entry          ContentEntry      @relation("ContentEntryRevisions", fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      AdminUser?        @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  publishedFor   ContentEntry[]    @relation("ContentEntryPublishedRevision")
+  mediaRefs      ContentMediaRef[]
+  entryRefs      ContentEntryRef[]
+
+  @@unique([entryId, revisionNo])
+  // 供複合外鍵 (revision_id, entry_id) 參照，確保版本屬於同一 entry
+  @@unique([id, entryId])
+  @@map("content_revisions")
+}
+
+// 內容引用的媒體；由後端從驗證後的 payload 產生
+model ContentMediaRef {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entryId    String          @map("entry_id") @db.Uuid
+  scope      ContentRefScope
+  revisionId String?         @map("revision_id") @db.Uuid
+  fieldPath  String          @map("field_path")
+  mediaId    String          @map("media_id") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  entry    ContentEntry     @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision ContentRevision? @relation(fields: [revisionId, entryId], references: [id, entryId], onDelete: Restrict, onUpdate: Restrict)
+  media    MediaAsset       @relation(fields: [mediaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([mediaId])
+  @@index([entryId, scope])
+  @@map("content_media_refs")
+}
+
+// 內容之間的引用（首頁精選、主祀等）；規則同媒體引用
+model ContentEntryRef {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entryId       String          @map("entry_id") @db.Uuid
+  scope         ContentRefScope
+  revisionId    String?         @map("revision_id") @db.Uuid
+  fieldPath     String          @map("field_path")
+  targetEntryId String          @map("target_entry_id") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  entry       ContentEntry     @relation("ContentEntryRefSource", fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision    ContentRevision? @relation(fields: [revisionId, entryId], references: [id, entryId], onDelete: Restrict, onUpdate: Restrict)
+  targetEntry ContentEntry     @relation("ContentEntryRefTarget", fields: [targetEntryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([targetEntryId])
+  @@index([entryId, scope])
+  @@map("content_entry_refs")
+}

@@ -1,0 +1,58 @@
+// 稽核紀錄與本機維護作業紀錄
+
+// 寫入由 AuditService 統一處理，敏感鍵（password、token、cookie、session…）會先剔除
+model AuditLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // 系統或公開操作沒有後台操作者
+  actorId      String?  @map("actor_id") @db.Uuid
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id")
+  action       String
+  // 變更欄位與必要差異
+  changes      Json?
+  requestId    String?  @map("request_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor AdminUser? @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([createdAt])
+  @@index([resourceType, resourceId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
+
+enum MaintenanceKind {
+  BACKUP
+  RESTORE
+  MEDIA_IMPORT
+
+  @@map("maintenance_kind")
+}
+
+enum MaintenanceStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+
+  @@map("maintenance_status")
+}
+
+// 備份、還原、媒體匯入的執行紀錄；不保存連線字串或憑證
+model MaintenanceRun {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind         MaintenanceKind
+  status       MaintenanceStatus @default(RUNNING)
+  startedAt    DateTime          @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt   DateTime?         @map("finished_at") @db.Timestamptz(3)
+  // 執行結果摘要（筆數、錯誤訊息等）
+  result       Json?
+  manifestPath String?           @map("manifest_path")
+  // 本機指令的發起者描述（例如作業系統使用者）；若由後台帳號發起則另填 initiated_by_id
+  initiatedBy  String            @map("initiated_by")
+  initiatedById String?          @map("initiated_by_id") @db.Uuid
+
+  initiatedByUser AdminUser? @relation(fields: [initiatedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([kind, startedAt])
+  @@map("maintenance_runs")
+}

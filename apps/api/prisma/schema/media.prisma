@@ -1,0 +1,67 @@
+// 媒體原檔與衍生圖。原檔與衍生圖的實體檔案位於 MEDIA_ROOT，資料庫只存 storage key。
+
+// PROCESSING：已收檔、衍生圖處理中；READY：可使用；FAILED：處理失敗，可重試
+enum MediaStatus {
+  PROCESSING
+  READY
+  FAILED
+
+  @@map("media_status")
+}
+
+model MediaAsset {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  originalFilename String      @map("original_filename")
+  storageKey       String      @unique @map("storage_key")
+  mime             String
+  bytes            Int
+  // 處理完成前可能尚未取得尺寸
+  width            Int?
+  height           Int?
+  // 原檔 SHA-256（64 字元 hex）；同一原檔只保留一筆，上傳或匯入相同內容時回傳既有媒體
+  sha256           String      @unique
+  // 後台顯示名稱、分類與標籤
+  title            String
+  category         String?
+  tags             String[]    @default([])
+  // 預設替代文字與焦點（0–1 的相對座標）；各內容引用可另行覆寫
+  defaultAlt       String      @default("") @map("default_alt")
+  focalX           Float?      @map("focal_x")
+  focalY           Float?      @map("focal_y")
+  status           MediaStatus @default(PROCESSING)
+  // 最近一次處理失敗的原因（給後台顯示）；處理成功後清除
+  processingError  String?     @map("processing_error")
+  version          Int         @default(1)
+  // 匯入指令建立時沒有後台操作者
+  createdById      String?     @map("created_by") @db.Uuid
+  trashedAt        DateTime?   @map("trashed_at") @db.Timestamptz(3)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy AdminUser?        @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  variants  MediaVariant[]
+  usages    ContentMediaRef[]
+
+  @@index([status])
+  @@index([trashedAt])
+  @@index([createdAt])
+  @@map("media_assets")
+}
+
+// 由 Sharp 產生的衍生圖；屬於媒體本身，永久刪除媒體時一併移除
+model MediaVariant {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  mediaId    String   @map("media_id") @db.Uuid
+  variant    String
+  storageKey String   @unique @map("storage_key")
+  width      Int
+  height     Int
+  mime       String
+  bytes      Int
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  media MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([mediaId, variant])
+  @@map("media_variants")
+}

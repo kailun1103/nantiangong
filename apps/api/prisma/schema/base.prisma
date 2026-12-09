@@ -1,0 +1,19 @@
+// 共用設定：generator 與 datasource。各領域模型分檔放在同一目錄：
+// accounts（帳號／Session／Token）、booking（服務／時段／預約）、content（內容與引用）、
+// media（媒體）、audit-ops（稽核與維護紀錄）。各 agent 只改自己的檔案。
+//
+// Prisma 無法表達的限制（CHECK、EXCLUDE、partial unique index）寫在 SQL migration，
+// 見 prisma/migrations/*_sql_constraints；修改相關欄位時要一併更新該 SQL。
+// 連線字串由 prisma.config.ts 從根目錄 .env 讀取，不寫在 schema 內。
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../../src/generated/prisma"
+  moduleFormat        = "cjs"
+  // 匯入不加副檔名：tsc（nodenext／CJS）、@swc-node/register 與 vitest 都能解析
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}

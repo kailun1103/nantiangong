@@ -1,0 +1,146 @@
+// 預約服務、時段與預約申請。
+// SQL migration 另外建立：appointment_slots 的 ends_at > starts_at、capacity >= 1 CHECK，
+// 以及 tstzrange(starts_at, ends_at, '[)') 不重疊的 EXCLUDE 限制。
+
+// 占用名額的狀態為 PENDING、CONFIRMED；其餘為終態
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  REJECTED
+
+  @@map("appointment_status")
+}
+
+enum AppointmentLogAction {
+  CREATED
+  STATUS_CHANGED
+  RESCHEDULED
+  NOTE_UPDATED
+
+  @@map("appointment_log_action")
+}
+
+// 服務的預約政策；公開介紹在 content_entries（kind = SERVICE），兩者一對一
+model BookingService {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // 建立後穩定的識別碼，改文案不換
+  code            String   @unique
+  contentEntryId  String   @unique @map("content_entry_id") @db.Uuid
+  bookingEnabled  Boolean  @default(false) @map("booking_enabled")
+  specialDateOnly Boolean  @default(false) @map("special_date_only")
+  version         Int      @default(1)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  contentEntry ContentEntry     @relation(fields: [contentEntryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  slotServices SlotService[]
+  appointments Appointment[]
+  logsFrom     AppointmentLog[] @relation("AppointmentLogFromService")
+  logsTo       AppointmentLog[] @relation("AppointmentLogToService")
+
+  @@map("booking_services")
+}
+
+// 所有時段共用同一組接待資源，因此全域禁止重疊（[start, end) 允許前後相接）
+model AppointmentSlot {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  startsAt    DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime @map("ends_at") @db.Timestamptz(3)
+  capacity    Int
+  isOpen      Boolean  @default(true) @map("is_open")
+  // 後台內部說明（例如負責人、注意事項）；不出現在公開 API
+  internalNote String? @map("internal_note")
+  version     Int      @default(1)
+  // 由後台建立時記錄操作者；初始化／展示資料可為空
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy    AdminUser?       @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  slotServices SlotService[]
+  appointments Appointment[]
+  logsFrom     AppointmentLog[] @relation("AppointmentLogFromSlot")
+  logsTo       AppointmentLog[] @relation("AppointmentLogToSlot")
+
+  @@index([startsAt])
+  @@map("appointment_slots")
+}
+
+// 時段接受哪些服務；屬於時段設定，刪除時段時一併移除
+model SlotService {
+  slotId    String @map("slot_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+
+  slot    AppointmentSlot @relation(fields: [slotId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  service BookingService  @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([slotId, serviceId])
+  @@index([serviceId])
+  @@map("slot_services")
+}
+
+model Appointment {
+  id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // 申請編號（顯示在回執，供電話聯繫時辨識）；不是憑證，不能憑編號查閱或修改資料
+  reference             String            @unique
+  serviceId             String            @map("service_id") @db.Uuid
+  slotId                String            @map("slot_id") @db.Uuid
+  participantName       String            @map("participant_name")
+  phoneNormalized       String            @map("phone_normalized")
+  lineId                String?           @map("line_id")
+  note                  String?
+  internalNote          String?           @map("internal_note")
+  status                AppointmentStatus @default(PENDING)
+  version               Int               @default(1)
+  // 建立當下的服務與時段快照，服務改名或改期後仍可追溯原申請內容
+  serviceCodeSnapshot   String            @map("service_code_snapshot")
+  serviceNameSnapshot   String            @map("service_name_snapshot")
+  slotStartsAtSnapshot  DateTime          @map("slot_starts_at_snapshot") @db.Timestamptz(3)
+  slotEndsAtSnapshot    DateTime          @map("slot_ends_at_snapshot") @db.Timestamptz(3)
+  // 重複送出保護：同一 key 只建立一筆，request_hash 用來辨識不同內容重用 key
+  idempotencyKey        String            @unique @map("idempotency_key")
+  requestHash           String            @map("request_hash")
+  // 建立成功時回給申請人的回執，重送相同請求時原樣回覆
+  createReceipt         Json              @map("create_receipt")
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  service BookingService   @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  slot    AppointmentSlot  @relation(fields: [slotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  logs    AppointmentLog[]
+
+  @@index([slotId, status])
+  @@index([serviceId])
+  @@index([createdAt])
+  @@index([phoneNormalized])
+  @@map("appointments")
+}
+
+// 預約操作紀錄：只記錄狀態／時段／服務差異與原因，不重複保存姓名電話
+model AppointmentLog {
+  id            String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId String               @map("appointment_id") @db.Uuid
+  action        AppointmentLogAction
+  // 公開申請建立時沒有後台操作者
+  actorId       String?              @map("actor_id") @db.Uuid
+  fromStatus    AppointmentStatus?   @map("from_status")
+  toStatus      AppointmentStatus?   @map("to_status")
+  fromSlotId    String?              @map("from_slot_id") @db.Uuid
+  toSlotId      String?              @map("to_slot_id") @db.Uuid
+  fromServiceId String?              @map("from_service_id") @db.Uuid
+  toServiceId   String?              @map("to_service_id") @db.Uuid
+  reason        String?
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  appointment Appointment      @relation(fields: [appointmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor       AdminUser?       @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fromSlot    AppointmentSlot? @relation("AppointmentLogFromSlot", fields: [fromSlotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  toSlot      AppointmentSlot? @relation("AppointmentLogToSlot", fields: [toSlotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fromService BookingService?  @relation("AppointmentLogFromService", fields: [fromServiceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  toService   BookingService?  @relation("AppointmentLogToService", fields: [toServiceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([appointmentId, createdAt])
+  @@map("appointment_logs")
+}
