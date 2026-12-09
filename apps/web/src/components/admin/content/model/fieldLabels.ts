@@ -1,0 +1,136 @@
+import type { ApiContentKind } from '../../../../pages/admin/content/kinds'
+import type { PayloadByApiKind } from './payloads'
+import type { FieldLabels } from './diff'
+
+/*
+ * 各種內容的欄位顯示名稱（差異比對、發布前檢查清單、衝突畫面使用），與表單上的名稱一致；
+ * 以及標題取得方式。key 為欄位路徑（slug 或 payload 內），陣列索引以 * 表示。
+ */
+
+const SEO: FieldLabels = {
+  seo: 'SEO',
+  'seo.title': 'SEO 標題',
+  'seo.description': 'SEO 描述',
+  'seo.ogImage': '分享圖（OG）',
+}
+
+const SLUG: FieldLabels = { slug: '網址代稱（slug）' }
+
+export const FIELD_LABELS: Record<ApiContentKind, FieldLabels> = {
+  EVENT: {
+    ...SLUG,
+    title: '標題',
+    date: '日期',
+    startTime: '開始時間',
+    endTime: '結束時間',
+    location: '地點',
+    summary: '摘要',
+    description: '活動說明',
+    registration: '報名說明',
+    registrationLink: '報名連結',
+    'registrationLink.label': '報名連結・按鈕文字',
+    'registrationLink.href': '報名連結・連結',
+    cover: '封面圖片',
+    isDemo: '示範內容',
+    sortOrder: '排列順序',
+    ...SEO,
+  },
+  SERVICE: {
+    ...SLUG,
+    name: '服務名稱',
+    mark: '代表字',
+    tagline: '一句說明',
+    intro: '服務介紹',
+    suitableFor: '適用情況',
+    'suitableFor.*': '適用情況',
+    preparation: '準備事項',
+    'preparation.*': '準備事項',
+    duration: '所需時間',
+    fee: '費用說明',
+    image: '服務照片',
+    sortOrder: '排列順序',
+    ...SEO,
+  },
+  DEITY: {
+    ...SLUG,
+    name: '神明名稱',
+    category: '分類',
+    description: '介紹',
+    image: '照片',
+    statueCount: '奉祀數量',
+    ancestralTemple: '祖廟',
+    sortOrder: '排列順序',
+  },
+  PRIEST: {
+    ...SLUG,
+    name: '姓名',
+    daoName: '法號',
+    lineage: '宗派',
+    bio: '經歷',
+    image: '肖像',
+    sortOrder: '排列順序',
+  },
+  HOME: {
+    heroImage: '主視覺照片',
+    tagline: '主標語',
+    lead: '簡短說明',
+    intro: '本宮簡介',
+    primaryCta: '主要按鈕',
+    'primaryCta.label': '主要按鈕・按鈕文字',
+    'primaryCta.href': '主要按鈕・連結',
+    interiorImage: '宮內照片',
+    sections: '區塊順序與顯示',
+    'sections.*': '區塊',
+    'sections.*.type': '區塊・種類',
+    'sections.*.visible': '區塊・顯示',
+    featuredServiceIds: '精選服務',
+    'featuredServiceIds.*': '精選服務',
+    featuredPriestIds: '精選道長',
+    'featuredPriestIds.*': '精選道長',
+    ...SEO,
+  },
+  TEMPLE: {
+    name: '宮名',
+    shortName: '簡稱',
+    subName: '附名',
+    lineage: '宗派',
+    principles: '宗旨',
+    'principles.*': '宗旨',
+    history: '沿革',
+    image: '宮內照片',
+    mainDeityId: '主祀神明',
+    ...SEO,
+  },
+  SITE_SETTINGS: {
+    phoneDisplay: '顯示電話',
+    phoneTel: '撥號電話',
+    lineUrl: '官方 LINE 網址',
+    address: '地址',
+    'address.line1': '地址（縣市區）',
+    'address.line2': '地址（路街門牌）',
+    'address.floor': '樓層',
+    mapQuery: '地圖查詢文字',
+    mrt: '捷運交通',
+    parking: '停車',
+    openingHours: '開放時間',
+    seo: '網站 SEO',
+    'seo.siteTitle': '網站標題',
+    'seo.description': '預設描述',
+    'seo.ogImage': '預設分享圖（OG）',
+    privacyNotice: '隱私告知',
+    bookingNotice: '預約告知',
+    bookingWindow: '預約窗口',
+    'bookingWindow.startOffsetDays': '預約窗口・開始天數',
+    'bookingWindow.days': '預約窗口・可預約天數',
+  },
+}
+
+export const TITLE_OF: { [K in ApiContentKind]: (payload: PayloadByApiKind[K]) => string } = {
+  EVENT: (payload) => payload.title,
+  SERVICE: (payload) => payload.name,
+  DEITY: (payload) => payload.name,
+  PRIEST: (payload) => (payload.daoName ? `${payload.name}（${payload.daoName}）` : payload.name),
+  HOME: () => '首頁',
+  TEMPLE: () => '宮廟沿革',
+  SITE_SETTINGS: () => '網站資訊與 SEO',
+}

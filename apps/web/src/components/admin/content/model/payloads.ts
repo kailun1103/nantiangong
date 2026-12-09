@@ -1,0 +1,160 @@
+import type { RichTextDoc } from '../../../../lib/rich-text-editor/allowlist'
+import type { ContentMediaRef } from './media'
+
+/*
+ * 各種內容的草稿 payload（與 API 的 *PayloadDto 相同形狀；長文為 allowlist 格式的 RichTextDoc）。
+ * 草稿可以不完整：文字可為空字串、圖片可為 null；發布前由後端檢查必填。
+ */
+
+export interface ActionLink {
+  label: string
+  href: string
+}
+
+export interface SeoPayload {
+  title: string
+  description: string
+  ogImage: ContentMediaRef | null
+}
+
+export const HOME_SECTION_TYPES = ['hero', 'intro', 'services', 'events', 'priest', 'contact'] as const
+export type HomeSectionType = (typeof HOME_SECTION_TYPES)[number]
+
+export interface HomeSection {
+  type: HomeSectionType
+  visible: boolean
+}
+
+export interface HomePayload {
+  kind: 'HOME'
+  heroImage: ContentMediaRef | null
+  tagline: string
+  lead: string
+  intro: RichTextDoc | null
+  primaryCta: ActionLink | null
+  interiorImage: ContentMediaRef | null
+  sections: HomeSection[]
+  featuredServiceIds: string[]
+  featuredPriestIds: string[]
+  seo: SeoPayload
+}
+
+export interface TemplePayload {
+  kind: 'TEMPLE'
+  name: string
+  shortName: string
+  subName: string
+  lineage: string
+  principles: string[]
+  history: RichTextDoc | null
+  image: ContentMediaRef | null
+  mainDeityId: string | null
+  seo: SeoPayload
+}
+
+export interface SiteAddress {
+  line1: string
+  line2: string
+  floor: string
+}
+
+export interface BookingWindow {
+  startOffsetDays: number
+  days: number
+}
+
+export interface SiteSettingsPayload {
+  kind: 'SITE_SETTINGS'
+  phoneDisplay: string
+  phoneTel: string
+  lineUrl: string
+  address: SiteAddress
+  mapQuery: string
+  mrt: string
+  parking: string
+  openingHours: string
+  seo: { siteTitle: string; description: string; ogImage: ContentMediaRef | null }
+  privacyNotice: RichTextDoc | null
+  bookingNotice: string
+  bookingWindow: BookingWindow
+}
+
+export interface ServicePayload {
+  kind: 'SERVICE'
+  name: string
+  mark: string
+  tagline: string
+  intro: RichTextDoc | null
+  suitableFor: string[]
+  preparation: string[]
+  duration: string
+  fee: string
+  image: ContentMediaRef | null
+  sortOrder: number
+  seo: SeoPayload
+}
+
+export interface EventPayload {
+  kind: 'EVENT'
+  title: string
+  date: string | null
+  startTime: string | null
+  endTime: string | null
+  location: string
+  summary: string
+  description: RichTextDoc | null
+  registration: string
+  registrationLink: ActionLink | null
+  cover: ContentMediaRef | null
+  isDemo: boolean
+  sortOrder: number
+  seo: SeoPayload
+}
+
+export const DEITY_CATEGORIES = ['MAIN', 'COMPANION', 'GUARDIAN'] as const
+export type DeityCategory = (typeof DEITY_CATEGORIES)[number]
+
+export const DEITY_CATEGORY_LABELS: Record<DeityCategory, string> = {
+  MAIN: '主祀',
+  COMPANION: '陪祀',
+  GUARDIAN: '護法',
+}
+
+export interface DeityPayload {
+  kind: 'DEITY'
+  name: string
+  category: DeityCategory
+  description: RichTextDoc | null
+  image: ContentMediaRef | null
+  statueCount: number | null
+  ancestralTemple: string
+  sortOrder: number
+}
+
+export interface PriestPayload {
+  kind: 'PRIEST'
+  name: string
+  daoName: string
+  lineage: string
+  bio: RichTextDoc | null
+  image: ContentMediaRef | null
+  sortOrder: number
+}
+
+export type ContentPayload = HomePayload | TemplePayload | SiteSettingsPayload | ServicePayload | EventPayload | DeityPayload | PriestPayload
+
+export interface PayloadByApiKind {
+  HOME: HomePayload
+  TEMPLE: TemplePayload
+  SITE_SETTINGS: SiteSettingsPayload
+  SERVICE: ServicePayload
+  EVENT: EventPayload
+  DEITY: DeityPayload
+  PRIEST: PriestPayload
+}
+
+/** 編輯頁的表單值：payload 加上網址代稱（slug 與 payload 分開儲存，只在從未發布前可改） */
+export interface EditorValue<P> {
+  slug: string
+  payload: P
+}

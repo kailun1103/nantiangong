@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { InvalidResponseError } from '../../../lib/api/errors'
+import { parsePayload } from './parsePayload'
+
+describe('parsePayload', () => {
+  it('草稿缺少的欄位補上空值，表單永遠拿到完整形狀', () => {
+    const payload = parsePayload('EVENT', { kind: 'EVENT', title: '中元普度' })
+    expect(payload).toMatchObject({
+      kind: 'EVENT',
+      title: '中元普度',
+      date: null,
+      location: '',
+      description: null,
+      registrationLink: null,
+      cover: null,
+      isDemo: false,
+      seo: { title: '', description: '', ogImage: null },
+    })
+  })
+
+  it('種類不符視為契約錯誤', () => {
+    expect(() => parsePayload('SERVICE', { kind: 'EVENT' })).toThrow(InvalidResponseError)
+    expect(() => parsePayload('SERVICE', null)).toThrow(InvalidResponseError)
+  })
+
+  it('長文經 allowlist 正規化，去掉不允許的屬性與節點', () => {
+    const payload = parsePayload('PRIEST', {
+      kind: 'PRIEST',
+      bio: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { textAlign: 'left' },
+            content: [{ type: 'text', text: '連結', marks: [{ type: 'link', attrs: { href: 'https://example.com', target: '_blank' } }] }],
+          },
+          { type: 'codeBlock', content: [{ type: 'text', text: '程式碼' }] },
+        ],
+      },
+    })
+    expect(JSON.stringify(payload.bio)).not.toContain('target')
+    expect(JSON.stringify(payload.bio)).not.toContain('textAlign')
+    expect(JSON.stringify(payload.bio)).not.toContain('codeBlock')
+    expect(JSON.stringify(payload.bio)).toContain('https://example.com')
+  })
+
+  it('首頁區塊保留順序、去重，缺少的區塊補在最後並隱藏', () => {
+    const payload = parsePayload('HOME', {
+      kind: 'HOME',
+      sections: [
+        { type: 'contact', visible: true },
+        { type: 'hero', visible: true },
+        { type: 'hero', visible: false },
+        { type: 'unknown', visible: true },
+      ],
+    })
+    expect(payload.sections.map((section) => section.type)).toEqual(['contact', 'hero', 'intro', 'services', 'events', 'priest'])
+    expect(payload.sections.slice(0, 2).every((section) => section.visible)).toBe(true)
+    expect(payload.sections.slice(2).some((section) => section.visible)).toBe(false)
+  })
+
+  it('圖片焦點限制在 0–1，缺少 mediaId 的圖片視為未選', () => {
+    const payload = parsePayload('DEITY', { kind: 'DEITY', image: { mediaId: 'abc', alt: '神像', focalX: 2, focalY: -1 }, category: 'X' })
+    expect(payload.image).toEqual({ mediaId: 'abc', alt: '神像', focalX: 1, focalY: 0 })
+    expect(payload.category).toBe('MAIN')
+    expect(parsePayload('DEITY', { kind: 'DEITY', image: { alt: '沒有 id' } }).image).toBeNull()
+  })
+})

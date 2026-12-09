@@ -1,0 +1,48 @@
+import type { UsagePreview } from '../../media/MediaPicker'
+import { CONTENT_LIMITS } from './limits'
+
+/** 內容 payload 中的圖片引用（與 MediaPicker 的 MediaRef 相同形狀）；焦點為 0–1 的相對座標 */
+export interface ContentMediaRef {
+  mediaId: string
+  alt: string
+  focalX: number
+  focalY: number
+}
+
+/** 圖片用途：決定選圖時的裁切預覽比例 */
+export type MediaAspect = 'hero' | 'square' | 'portrait' | 'cover'
+
+/**
+ * 各用途在官網的實際裁切比例，讓選圖時的裁切預覽與官網一致。標籤顯示在窄欄內，保持簡短。
+ * 須與公開頁元件的 aspect class 同步：Hero、Intro、EventRow／EventDetailView、ServiceDetailView、AboutView、PriestFeature。
+ */
+export const USAGE_PREVIEWS = {
+  homeHero: [
+    { label: '手機、平板', ratio: '4 / 3' },
+    { label: '桌面', ratio: '5 / 4' },
+  ],
+  homeInterior: [
+    { label: '手機、平板', ratio: '4 / 3' },
+    { label: '桌面', ratio: '4 / 5' },
+  ],
+  eventCover: [
+    { label: '列表、手機', ratio: '16 / 10' },
+    { label: '活動頁寬版', ratio: '21 / 9' },
+  ],
+  service: [{ label: '服務頁', ratio: '16 / 10' }],
+  temple: [{ label: '關於本宮', ratio: '16 / 10' }],
+  priest: [{ label: '道長肖像', ratio: '4 / 5' }],
+  deityMain: [{ label: '主祀', ratio: '4 / 5' }],
+  deityCompanion: [
+    { label: '手機', ratio: '1 / 1' },
+    { label: '平板以上', ratio: '4 / 3' },
+  ],
+  deityGuardian: [{ label: '護法', ratio: '3 / 4' }],
+  og: [{ label: '分享預覽', ratio: '1.91 / 1' }],
+} as const satisfies Record<string, readonly UsagePreview[]>
+
+/** 截斷到內容的替代文字上限（以字元計，與後端相同）；未超過時回傳原物件 */
+export function clampMediaAlt(ref: ContentMediaRef, max: number = CONTENT_LIMITS.imageAlt): ContentMediaRef {
+  const chars = [...ref.alt]
+  return chars.length > max ? { ...ref, alt: chars.slice(0, max).join('') } : ref
+}

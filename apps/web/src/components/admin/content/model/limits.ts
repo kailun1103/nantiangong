@@ -1,0 +1,34 @@
+/*
+ * 內容欄位上限（與後端 apps/api/src/modules/content/content-limits.ts 相同）。
+ * 只用於欄位旁的字數提示與送出前檢查；實際限制以後端驗證為準。
+ */
+export const CONTENT_LIMITS = {
+  slug: 80,
+  imageAlt: 200,
+  seoTitle: 70,
+  seoDescription: 200,
+  actionLabel: 20,
+  actionHref: 2048,
+  sortOrderMax: 100_000,
+  home: { tagline: 100, lead: 200, featuredServices: 12, featuredPriests: 6 },
+  temple: { name: 60, shortName: 20, subName: 40, lineage: 40, principles: 10, principle: 10 },
+  site: {
+    phoneDisplay: 30,
+    lineUrl: 500,
+    addressLine1: 60,
+    addressLine2: 80,
+    floor: 20,
+    mapQuery: 120,
+    mrt: 200,
+    parking: 200,
+    openingHours: 200,
+    siteTitle: 60,
+    bookingNotice: 1000,
+  },
+  service: { name: 40, mark: 2, tagline: 120, listItems: 20, listItem: 100, duration: 60, fee: 100 },
+  event: { title: 120, location: 120, summary: 240, registration: 500 },
+  deity: { name: 40, ancestralTemple: 60, statueCountMax: 9999 },
+  priest: { name: 40, daoName: 40, lineage: 40 },
+  bookingWindow: { startOffsetMin: 0, startOffsetMax: 14, daysMin: 1, daysMax: 180 },
+  unpublishReason: 300,
+} as const

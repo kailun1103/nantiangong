@@ -1,0 +1,49 @@
+{
+  "name": "@nantiangong/web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "start": "node server.ts",
+    "typecheck": "react-router typegen && tsc",
+    "test": "node scripts/vitest.mjs run"
+  },
+  "dependencies": {
+    "@nantiangong/contracts": "*",
+    "@react-router/express": "7.18.7",
+    "@react-router/node": "7.18.7",
+    "@tanstack/react-query": "^5.108.7",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/react": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "compression": "^1.8.2",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "http-proxy-middleware": "^3.0.11",
+    "isbot": "^5.2.5",
+    "lucide-react": "^1.79.0",
+    "openapi-fetch": "^0.17.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "7.18.7"
+  },
+  "devDependencies": {
+    "@react-router/dev": "7.18.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/compression": "^1.8.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "4.1.12"
+  }
+}
