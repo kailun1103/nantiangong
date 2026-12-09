@@ -2,3 +2,37 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# 原始素材；網站用圖另行挑選與壓縮
+/assets/source/
+
+# 使用者原始壓縮檔與影片：保留在本機，不納入版控
+/*.zip
+/*.ZIP
+/*.mov
+/*.MOV
+
+# 環境設定與憑證
+.env
+.env.*
+!.env.example
+*.pem
+
+# runtime 資料：媒體、備份、測試儲存
+/storage/
+/storage-test/
+
+# Prisma Client 產生碼（由 npm run db:generate 產生）；contracts 產生碼納入版控
+/apps/api/src/generated/
+
+# 建置與型別產生
+/apps/web/build/
+/apps/web/build-*/
+.react-router/
+*.tsbuildinfo
+
+# 測試報告
+/test-results/
+/playwright-report/
+/tests/e2e/.auth/
+coverage

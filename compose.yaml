@@ -1,0 +1,55 @@
+# 本機開發基礎設施：PostgreSQL 與 Mailpit
+# 主機 ports 只綁 127.0.0.1；5432 已被本機其他 PostgreSQL 使用，因此改用 55432
+name: nantiangong
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nantiangong
+      POSTGRES_PASSWORD: nantiangong_dev
+      POSTGRES_DB: nantiangong
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nantiangong -d nantiangong']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.29
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: 'true'
+      MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+    volumes:
+      - mailpit:/data
+
+  # 整合／E2E 測試專用資料庫，與開發 volume 分離
+  postgres-test:
+    profiles: ['test']
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nantiangong
+      POSTGRES_PASSWORD: nantiangong_test
+      POSTGRES_DB: nantiangong_test
+    ports:
+      - '127.0.0.1:55433:5432'
+    volumes:
+      - pgdata-test:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nantiangong -d nantiangong_test']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
+  mailpit:
+  pgdata-test:
