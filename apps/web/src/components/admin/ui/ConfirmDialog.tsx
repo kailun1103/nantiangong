@@ -22,8 +22,8 @@ interface Props {
   reason?: ConfirmReasonField
   /** 送出中：按鈕停用、Esc 不關閉 */
   pending?: boolean
-  /** 失敗訊息：對話框保持開啟，保留已填的原因讓使用者重試 */
-  error?: string
+  /** 失敗訊息（可含清單，例如仍引用的來源）：對話框保持開啟，保留已填的原因讓使用者重試 */
+  error?: ReactNode
   onConfirm: (reason: string) => void
   onCancel: () => void
   /**
@@ -203,9 +203,9 @@ function ConfirmDialogBody({
       )}
 
       {error && (
-        <p role="alert" className="border-l-2 border-vermilion bg-[#fbf0ee] px-4 py-3 text-ink-soft">
+        <div role="alert" className="border-l-2 border-vermilion bg-[#fbf0ee] px-4 py-3 text-ink-soft">
           {error}
-        </p>
+        </div>
       )}
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

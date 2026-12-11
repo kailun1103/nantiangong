@@ -14,13 +14,29 @@ interface Props {
   value: RichTextDoc
   onChange: (doc: RichTextDoc) => void
   readOnly?: boolean
+  /** 提供插入媒體庫圖片（預設提供） */
   allowImages?: boolean
+  /** 提供大標題／小標題（預設提供）；官網把內容放在窄欄或已有標題的區塊時關閉 */
+  allowHeadings?: boolean
+  /** 編輯器空白時的提示文字，例如要寫哪些內容 */
+  placeholder?: string
 }
 
 const formatNumber = (value: number) => value.toLocaleString('en-US')
 
 /** 長文欄位：標籤、說明、編輯器、字數／大小與格式提示 */
-export default function RichTextField({ label, required = false, description, error, value, onChange, readOnly, allowImages }: Props) {
+export default function RichTextField({
+  label,
+  required = false,
+  description,
+  error,
+  value,
+  onChange,
+  readOnly,
+  allowImages,
+  allowHeadings = true,
+  placeholder,
+}: Props) {
   const id = useId()
   const editorId = `rich-${id}`
   const labelId = `${editorId}-label`
@@ -43,7 +59,11 @@ export default function RichTextField({ label, required = false, description, er
         </p>
       )}
       <div className="mt-2">
-        <Suspense fallback={<div className="min-h-72 border border-line-strong bg-paper-2" role="status" aria-label="編輯器載入中" />}>
+        <Suspense
+          fallback={
+            <div className={`${allowHeadings ? 'min-h-72' : 'min-h-56'} border border-line-strong bg-paper-2`} role="status" aria-label="編輯器載入中" />
+          }
+        >
           <RichTextEditor
             id={editorId}
             labelId={labelId}
@@ -54,6 +74,8 @@ export default function RichTextField({ label, required = false, description, er
             onChange={onChange}
             readOnly={readOnly}
             allowImages={allowImages}
+            allowHeadings={allowHeadings}
+            placeholder={placeholder}
           />
         </Suspense>
       </div>

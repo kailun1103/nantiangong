@@ -196,6 +196,11 @@ export class ContentClient {
     return this.agent.post(`${ADMIN_CONTENT}/${kind}/${id}/duplicate`).send({})
   }
 
+  // 永久刪除（限從未發布）；expectedVersion 放在 query
+  remove(kind: KindParam, id: string, expectedVersion: number) {
+    return this.agent.delete(`${ADMIN_CONTENT}/${kind}/${id}`).query({ expectedVersion: String(expectedVersion) })
+  }
+
   impact(kind: KindParam, id: string) {
     return this.agent.get(`${ADMIN_CONTENT}/${kind}/${id}/impact`)
   }
@@ -365,6 +370,8 @@ export function siteSettingsPayload(overrides: JsonObject = {}): JsonObject {
     phoneDisplay: '0965-393-245',
     phoneTel: '+886965393245',
     lineUrl: 'https://lin.ee/4RnJgLD',
+    instagramAccounts: [],
+    facebookAccounts: [],
     address: { line1: '台北市文山區', line2: '景福街162號', floor: '2樓' },
     mapQuery: '台北市文山區景福街162號',
     mrt: '捷運景美站3號出口，步行約10分鐘',

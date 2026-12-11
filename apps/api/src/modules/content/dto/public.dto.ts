@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger'
 import { HOME_SECTION_TYPES, DEITY_CATEGORIES, type DeityCategory, type HomeSectionType } from './payloads.dto'
 import { RichTextDocDto } from './common.dto'
+import { CONTENT_LIMITS } from '../content-limits'
 
 /*
  * 公開 API 的 DTO：只含已發布版本的公開欄位。未確認（空白）的文字欄位為 null，官網顯示洽詢提示。
@@ -27,6 +28,9 @@ export class PublicImageDto {
 
   @ApiProperty({ minimum: 0, maximum: 1 })
   focalY!: number
+
+  @ApiProperty({ minimum: CONTENT_LIMITS.imageZoom.min, maximum: CONTENT_LIMITS.imageZoom.max, description: '放大倍率：1 為填滿版面框；大於 1 時以焦點為中心放大（transform-origin 同 object-position）' })
+  zoom!: number
 
   @ApiProperty({ type: 'integer', description: '原圖寬度' })
   width!: number
@@ -60,6 +64,22 @@ export class PublicActionLinkDto {
   href!: string
 }
 
+export class PublicInstagramAccountDto {
+  @ApiProperty({ description: '帳號說明，例如「南天宮」；未填時為空字串' })
+  label!: string
+
+  @ApiProperty({ description: 'Instagram 帳號 https 網址' })
+  url!: string
+}
+
+export class PublicFacebookAccountDto {
+  @ApiProperty({ description: '帳號說明，例如「南天宮」；未填時為空字串' })
+  label!: string
+
+  @ApiProperty({ description: 'Facebook 粉絲專頁或個人檔案 https 網址' })
+  url!: string
+}
+
 export class PublicSiteInfoDto {
   @ApiProperty({ description: '完整宮名' })
   templeName!: string
@@ -78,6 +98,12 @@ export class PublicSiteInfoDto {
 
   @ApiProperty({ description: '官方 LINE https 網址；未設定時為空字串' })
   lineUrl!: string
+
+  @ApiProperty({ type: () => [PublicInstagramAccountDto], description: 'Instagram 帳號，依顯示順序；未設定時為空陣列' })
+  instagramAccounts!: PublicInstagramAccountDto[]
+
+  @ApiProperty({ type: () => [PublicFacebookAccountDto], description: 'Facebook 帳號，依顯示順序；未設定時為空陣列' })
+  facebookAccounts!: PublicFacebookAccountDto[]
 
   @ApiProperty({ description: '完整地址（第一行＋第二行＋樓層）' })
   address!: string
@@ -185,6 +211,9 @@ export class PublicServiceBookingDto {
 
   @ApiProperty({ description: '只在特定日期（天赦日等）辦理' })
   specialDateOnly!: boolean
+
+  @ApiProperty({ description: '可從一個時段起連續預約多個時段（POST /appointments 的 slotCount 可大於 1）' })
+  allowMultiSlot!: boolean
 }
 
 export class PublicServiceSummaryDto {

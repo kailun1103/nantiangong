@@ -17,13 +17,24 @@ function finishState(media: MediaDetail, duplicate: boolean): 'ready' | 'duplica
   return media.status === 'READY' ? 'ready' : 'failed'
 }
 
+interface Options {
+  /** 一個檔案完成且可使用（新上傳或媒體庫已有的同一張）時呼叫，例如選圖器自動選取 */
+  onReady?: (media: MediaDetail) => void
+}
+
 /**
  * 多檔上傳佇列：逐檔上傳與處理狀態、錯誤原因、重試及移除。
  * 排程以事件驅動（加入檔案、完成一個再開始下一個），不在 effect 中觸發上傳。
+ * 完成後讓媒體列表與篩選重新取得（媒體庫列表、選圖器都會自動更新）。
  */
-export function useUploadQueue() {
+export function useUploadQueue(options: Options = {}) {
   const [items, dispatch] = useReducer(uploadQueueReducer, [])
   const queryClient = useQueryClient()
+  // 以 ref 保存最新的回呼，上傳進行中元件重新渲染也呼叫到最新的版本
+  const onReadyRef = useRef(options.onReady)
+  useEffect(() => {
+    onReadyRef.current = options.onReady
+  })
   const pendingRef = useRef<UploadItem[]>([])
   const activeRef = useRef(0)
   const controllersRef = useRef(new Map<string, AbortController>())
@@ -67,6 +78,7 @@ export function useUploadQueue() {
           mediaId: media.id,
         })
         await refreshLists()
+        if (media.status === 'READY' && media.trashedAt === null) onReadyRef.current?.(media)
       } catch (error) {
         if (controller.signal.aborted) return
         dispatch({
@@ -136,6 +148,7 @@ export function useUploadQueue() {
           mediaId: media.id,
         })
         await refreshLists()
+        if (media.status === 'READY' && media.trashedAt === null) onReadyRef.current?.(media)
       } catch (error) {
         dispatch({ type: 'finish', key: item.key, state: 'failed', message: errorMessage(error), mediaId: item.mediaId })
       }

@@ -63,11 +63,20 @@ export interface BookingWindow {
   days: number
 }
 
+/** 社群帳號（Instagram、Facebook） */
+export interface SocialAccountInput {
+  /** 官網顯示在帳號旁的簡短說明，可留空 */
+  label: string
+  url: string
+}
+
 export interface SiteSettingsPayload {
   kind: 'SITE_SETTINGS'
   phoneDisplay: string
   phoneTel: string
   lineUrl: string
+  instagramAccounts: SocialAccountInput[]
+  facebookAccounts: SocialAccountInput[]
   address: SiteAddress
   mapQuery: string
   mrt: string

@@ -109,11 +109,16 @@ describe('H02／W02：網站資訊與宮廟共同資料', () => {
     expect(readPath(before.body, 'data', 'seo', 'ogImage', 'mediaId')).toBe(ogMedia)
     expect(String(readPath(before.body, 'data', 'seo', 'ogImage', 'src'))).toMatch(new RegExp(`^/media/${ogMedia}/w`))
 
-    // 草稿改 SEO、LINE、預約告知：公開不變
+    // 草稿改 SEO、LINE、Instagram、Facebook、預約告知：公開不變
     const draftVersion = await saveDraftOk(admin.content, 'site-settings', site.settings.id, {
       expectedVersion: site.settings.version,
       payload: siteSettingsPayload({
         lineUrl: 'https://lin.ee/draftOnly',
+        instagramAccounts: [
+          { label: '草稿帳號', url: 'https://www.instagram.com/draftIg/' },
+          { label: '', url: 'https://www.instagram.com/draftIg2/' },
+        ],
+        facebookAccounts: [{ label: '草稿臉書', url: 'https://www.facebook.com/draftFb/' }],
         bookingNotice: '草稿告知',
         seo: { siteTitle: '草稿站名', description: '草稿描述', ogImage: imageRef(draftOgMedia) },
       }),
@@ -123,7 +128,9 @@ describe('H02／W02：網站資訊與宮廟共同資料', () => {
     expect(readPath(during.body, 'data', 'seo', 'siteTitle')).toBe('公開站名')
     expect(readPath(during.body, 'data', 'seo', 'ogImage', 'mediaId')).toBe(ogMedia)
     const duringText = JSON.stringify(during.body)
-    for (const value of ['草稿站名', '草稿描述', 'draftOnly', '草稿告知', draftOgMedia]) expect(duringText).not.toContain(value)
+    for (const value of ['草稿站名', '草稿描述', 'draftOnly', 'draftIg', '草稿帳號', 'draftFb', '草稿臉書', '草稿告知', draftOgMedia]) expect(duringText).not.toContain(value)
+    expect(readPath(during.body, 'data', 'info', 'instagramAccounts')).toEqual([])
+    expect(readPath(during.body, 'data', 'info', 'facebookAccounts')).toEqual([])
 
     // 登入預覽可看到草稿
     const preview = await admin.content.preview('site-settings', site.settings.id)
@@ -138,6 +145,13 @@ describe('H02／W02：網站資訊與宮廟共同資料', () => {
     expect(readPath(after.body, 'data', 'seo', 'description')).toBe('草稿描述')
     expect(readPath(after.body, 'data', 'seo', 'ogImage', 'mediaId')).toBe(draftOgMedia)
     expect(readPath(after.body, 'data', 'info', 'lineUrl')).toBe('https://lin.ee/draftOnly')
+    expect(readPath(after.body, 'data', 'info', 'instagramAccounts')).toEqual([
+      { label: '草稿帳號', url: 'https://www.instagram.com/draftIg/' },
+      { label: '', url: 'https://www.instagram.com/draftIg2/' },
+    ])
+    expect(readPath(after.body, 'data', 'info', 'facebookAccounts')).toEqual([
+      { label: '草稿臉書', url: 'https://www.facebook.com/draftFb/' },
+    ])
     expect(readPath(after.body, 'data', 'bookingNotice')).toBe('草稿告知')
   })
 

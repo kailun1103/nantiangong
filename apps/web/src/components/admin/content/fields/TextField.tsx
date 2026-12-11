@@ -14,7 +14,7 @@ interface Props {
   /** 多行文字的行數；未指定為單行 */
   rows?: number
   readOnly?: boolean
-  type?: 'text' | 'date' | 'time' | 'tel' | 'url' | 'number'
+  type?: 'text' | 'date' | 'tel' | 'url' | 'number'
   inputMode?: 'text' | 'url' | 'tel' | 'numeric'
   placeholder?: string
   className?: string

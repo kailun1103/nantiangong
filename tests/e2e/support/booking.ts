@@ -57,6 +57,34 @@ export async function enableOnlineBooking(
   return { serviceId, slug, name }
 }
 
+/** db:seed 建立的「命盤論事」：連續預約多個時段的測試專用，避免影響使用預設服務的 spec */
+export const MULTI_SLOT_SERVICE_SLUG = 'mingpan'
+
+/**
+ * 打開指定服務的線上預約與「可連續預約多個時段」（直接改 DB），回傳服務資訊。
+ * 多個測試同時呼叫結果相同；只在需要時更新，不改動其他欄位。
+ */
+export async function enableMultiSlotBooking(
+  db: E2EDatabase,
+  request: APIRequestContext,
+  slug: string = MULTI_SLOT_SERVICE_SLUG,
+): Promise<BookableServiceInfo> {
+  await db.query(
+    `update booking_services set booking_enabled = true, allow_multi_slot = true, version = version + 1, updated_at = now()
+     where (booking_enabled = false or allow_multi_slot = false)
+       and content_entry_id = (select id from content_entries where kind = 'SERVICE' and slug = $1)`,
+    [slug],
+  )
+  const service = await enableOnlineBooking(db, request, slug)
+  const { body } = await getJson(request, endpoint('GET', ['/api/v1/public/services']))
+  const items = readPath(body, 'data')
+  const item = Array.isArray(items) ? items.find((entry) => isRecord(entry) && entry.slug === slug) : undefined
+  if (readPath(item, 'booking.allowMultiSlot') !== true) {
+    throw new Error(`公開服務清單中 ${slug} 沒有開啟連續預約多個時段：${JSON.stringify(item)}`)
+  }
+  return service
+}
+
 // ── 時段 ──────────────────────────────────────────────────
 
 const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000
@@ -147,6 +175,122 @@ export async function createSlot(db: E2EDatabase, options: CreateSlotOptions): P
   throw new Error('連續 60 次都和既有時段重疊，找不到空檔')
 }
 
+export interface CreateConsecutiveSlotsOptions extends Omit<CreateSlotOptions, 'durationMinutes'> {
+  /** 連續幾個時段（至少 1） */
+  count: number
+  /** 每個時段的長度，預設 60 分鐘 */
+  durationMinutes?: number
+}
+
+/**
+ * 在同一個台北曆日建立 count 個「前一個結束＝下一個開始」的連續時段（依時間排序回傳）。
+ * 一個陳述式建立全部時段與服務對應；任何一個與既有時段重疊時整批不建立，換時間重試。
+ */
+export async function createConsecutiveSlots(db: E2EDatabase, options: CreateConsecutiveSlotsOptions): Promise<TestSlot[]> {
+  const count = options.count
+  if (!Number.isInteger(count) || count < 1) throw new Error(`count 必須是正整數：${count}`)
+  const capacity = options.capacity ?? 1
+  const duration = options.durationMinutes ?? 60
+  // 07:00 起、最晚在 21:00 前結束，以 5 分鐘為單位
+  const latestStart = 21 * 60 - count * duration
+  if (latestStart < 7 * 60) throw new Error(`${count} 個 ${duration} 分鐘的時段放不進 07:00～21:00`)
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const date = options.date ?? taipeiDate(randomInt(3, 25))
+    const startMinute = 7 * 60 + randomInt(0, Math.floor((latestStart - 7 * 60) / 5) + 1) * 5
+    const startsAt = taipeiInstant(date, startMinute)
+    try {
+      const rows = await db.query<{ id: string; starts_at: Date; ends_at: Date }>(
+        `with slots as (
+           insert into appointment_slots (starts_at, ends_at, capacity, is_open)
+           select $1::timestamptz + make_interval(mins => i * $2::int),
+                  $1::timestamptz + make_interval(mins => (i + 1) * $2::int),
+                  $4, $5
+           from generate_series(0, $3::int - 1) as i
+           returning id, starts_at, ends_at
+         ), links as (
+           insert into slot_services (slot_id, service_id)
+           select slots.id, service_id from slots cross join unnest($6::uuid[]) as service_id
+         )
+         select id, starts_at, ends_at from slots order by starts_at`,
+        [startsAt, duration, count, capacity, options.isOpen ?? true, [...options.serviceIds]],
+      )
+      if (rows.length !== count) throw new Error(`預期建立 ${count} 個時段，實際 ${rows.length} 個`)
+      return rows.map((row) => ({
+        id: row.id,
+        startsAt: row.starts_at,
+        endsAt: row.ends_at,
+        capacity,
+        date,
+        start: taipeiClock(row.starts_at).time,
+        end: taipeiClock(row.ends_at).time,
+      }))
+    } catch (error) {
+      if (isExclusionViolation(error)) continue
+      throw error
+    }
+  }
+  throw new Error('連續 60 次都和既有時段重疊，找不到空檔')
+}
+
+// ── 預約時間的顯示文字（與 apps/web 的格式一致） ─────────────────
+
+const WEEKDAYS = '日一二三四五六'
+
+function weekdayOf(date: string): string {
+  const [year, month, day] = date.split('-').map(Number)
+  if (year === undefined || month === undefined || day === undefined) throw new Error(`日期格式錯誤：${date}`)
+  return WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? ''
+}
+
+/** 時間長度：「2 小時」「1 小時 30 分」「45 分鐘」（lib/duration.ts formatMinutes） */
+export function durationText(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours === 0) return `${rest} 分鐘`
+  return rest === 0 ? `${hours} 小時` : `${hours} 小時 ${rest} 分`
+}
+
+function spanOf(slots: readonly TestSlot[]): { first: TestSlot; last: TestSlot; minutes: number } {
+  const first = slots[0]
+  const last = slots[slots.length - 1]
+  if (!first || !last) throw new Error('至少要有一個時段')
+  return { first, last, minutes: Math.round((last.endsAt.getTime() - first.startsAt.getTime()) / MINUTE_MS) }
+}
+
+/** 後台曆日：2026/12/11（五） */
+export function adminCalendarDay(date: string): string {
+  return `${date.replaceAll('-', '/')}（${weekdayOf(date)}）`
+}
+
+/**
+ * 後台顯示的預約時間（第一個時段開始～最後一個時段結束）：
+ * 多個時段「2026/12/11（五）10:00–13:00（3 小時）」；一個時段不加長度。withDate: false 只留時分。
+ */
+export function adminAppointmentTime(slots: readonly TestSlot[], options: { withDate?: boolean } = {}): string {
+  const { first, last, minutes } = spanOf(slots)
+  const day = options.withDate === false ? '' : adminCalendarDay(first.date)
+  return `${day}${first.start}–${last.end}${slots.length > 1 ? `（${durationText(minutes)}）` : ''}`
+}
+
+/** 官網「要預約多久？」的選項名稱：「1 小時」「2 小時（到 12:00）」 */
+export function durationOptionName(slots: readonly TestSlot[]): string {
+  const { last, minutes } = spanOf(slots)
+  return slots.length === 1 ? durationText(minutes) : `${durationText(minutes)}（到 ${last.end}）`
+}
+
+/** 官網所選時間的摘要：「12月11日（週五）10:00–12:00，共 2 小時」 */
+export function publicRangeSummary(slots: readonly TestSlot[]): string {
+  const { first, last, minutes } = spanOf(slots)
+  const [, month, day] = first.date.split('-').map(Number)
+  return `${month}月${day}日（週${weekdayOf(first.date)}）${first.start}–${last.end}，共 ${durationText(minutes)}`
+}
+
+/** 官網確認步驟與回執的時段：「10:00–12:00（共 2 小時）」；一個時段「10:00–11:00」 */
+export function publicTimeSpan(slots: readonly TestSlot[]): string {
+  const { first, last, minutes } = spanOf(slots)
+  return `${first.start}–${last.end}${slots.length > 1 ? `（共 ${durationText(minutes)}）` : ''}`
+}
+
 /** 公開時段 API（{ data: { serviceId, window, slots } }）中某個時段的資料（找不到回 undefined） */
 export async function getPublicSlot(
   request: APIRequestContext,
@@ -193,7 +337,7 @@ export interface PublicSubmitResult {
 /** 以公開 API 送出申請（模擬另一位民眾，與畫面送出的格式相同） */
 export async function submitPublicAppointment(
   request: APIRequestContext,
-  input: { serviceId: string; slotId: string; applicant: Applicant; idempotencyKey?: string },
+  input: { serviceId: string; slotId: string; applicant: Applicant; idempotencyKey?: string; slotCount?: number },
 ): Promise<PublicSubmitResult> {
   const idempotencyKey = input.idempotencyKey ?? randomUUID()
   const response = await sendMutation(
@@ -208,6 +352,8 @@ export async function submitPublicAppointment(
       phone: input.applicant.phone,
       ...(input.applicant.lineId === undefined ? {} : { lineId: input.applicant.lineId }),
       ...(input.applicant.note === undefined ? {} : { note: input.applicant.note }),
+      // 連續預約多個時段（服務需開啟 allowMultiSlot）；未給時 API 預設 1
+      ...(input.slotCount === undefined ? {} : { slotCount: input.slotCount }),
     },
     { headers: { 'Idempotency-Key': idempotencyKey } },
   )
@@ -217,7 +363,7 @@ export async function submitPublicAppointment(
 /** 送出申請並要求成功，回傳申請編號 */
 export async function createPublicAppointment(
   request: APIRequestContext,
-  input: { serviceId: string; slotId: string; applicant: Applicant },
+  input: { serviceId: string; slotId: string; applicant: Applicant; slotCount?: number },
 ): Promise<string> {
   const { response } = await submitPublicAppointment(request, input)
   const body = await expectOk(response, '公開預約申請')
@@ -230,6 +376,8 @@ export interface AppointmentRow {
   id: string
   status: string
   slotId: string
+  /** 最後一個時段；只占一個時段時與 slotId 相同 */
+  endSlotId: string
   version: number
   serviceNameSnapshot: string
   createdAt: Date
@@ -240,11 +388,12 @@ export async function findAppointmentByReference(db: E2EDatabase, reference: str
     id: string
     status: string
     slot_id: string
+    end_slot_id: string
     version: number
     service_name_snapshot: string
     created_at: Date
   }>(
-    `select id, status::text as status, slot_id, version, service_name_snapshot, created_at
+    `select id, status::text as status, slot_id, end_slot_id, version, service_name_snapshot, created_at
      from appointments where reference = $1`,
     [reference],
   )
@@ -253,6 +402,7 @@ export async function findAppointmentByReference(db: E2EDatabase, reference: str
       id: row.id,
       status: row.status,
       slotId: row.slot_id,
+      endSlotId: row.end_slot_id,
       version: row.version,
       serviceNameSnapshot: row.service_name_snapshot,
       createdAt: row.created_at,
@@ -267,6 +417,16 @@ export function countStatusChanges(db: E2EDatabase, appointmentId: string, toSta
      where appointment_id = $1 and action = 'STATUS_CHANGED' and to_status = $2::appointment_status`,
     [appointmentId, toStatus],
   )
+}
+
+/** 預約占用的時段 id（appointment_slot_holds），依時段開始時間排序 */
+export async function heldSlotIds(db: E2EDatabase, appointmentId: string): Promise<string[]> {
+  const rows = await db.query<{ slot_id: string }>(
+    `select h.slot_id from appointment_slot_holds h join appointment_slots s on s.id = h.slot_id
+     where h.appointment_id = $1 order by s.starts_at`,
+    [appointmentId],
+  )
+  return rows.map((row) => row.slot_id)
 }
 
 /**
@@ -288,19 +448,22 @@ export async function insertPendingAppointment(
   const row = await db.one<{ id: string }>(
     `with created as (
        insert into appointments (
-         reference, service_id, slot_id, participant_name, phone_normalized, status,
+         reference, service_id, slot_id, end_slot_id, participant_name, phone_normalized, status,
          service_code_snapshot, service_name_snapshot, slot_starts_at_snapshot, slot_ends_at_snapshot,
          idempotency_key, request_hash, create_receipt, created_at, updated_at
        )
-       select $1, bs.id, s.id, $4, $5, 'PENDING'::appointment_status,
+       select $1, bs.id, s.id, s.id, $4, $5, 'PENDING'::appointment_status,
               bs.code, $6, s.starts_at, s.ends_at,
               $7, $8, $9::jsonb, $10, $10
        from booking_services bs, appointment_slots s
        where bs.id = $2 and s.id = $3
        returning id, service_id, slot_id, created_at
+     ), hold as (
+       -- 名額依 appointment_slot_holds 計算
+       insert into appointment_slot_holds (appointment_id, slot_id) select id, slot_id from created
      ), log as (
-       insert into appointment_logs (appointment_id, action, to_status, to_slot_id, to_service_id, created_at)
-       select id, 'CREATED'::appointment_log_action, 'PENDING'::appointment_status, slot_id, service_id, created_at from created
+       insert into appointment_logs (appointment_id, action, to_status, to_slot_id, to_end_slot_id, to_service_id, created_at)
+       select id, 'CREATED'::appointment_log_action, 'PENDING'::appointment_status, slot_id, slot_id, service_id, created_at from created
      )
      select id from created`,
     [
@@ -342,7 +505,10 @@ export function dateOptionName(slot: Pick<TestSlot, 'date'>): RegExp {
   return new RegExp(`${year}年${month}月${day}日`)
 }
 
-/** 時段選項的可存取名稱：「HH:mm 到 HH:mm，剩 N 位／額滿／暫停受理」 */
+/**
+ * 時段選項的可存取名稱：「HH:mm 到 HH:mm，剩 N 位／已預約／暫停受理」
+ * （可連續預約的服務，選取範圍內的時段另加「，已包含在您選的時間內」）
+ */
 export function slotOptionName(slot: Pick<TestSlot, 'start' | 'end'>, status?: string): RegExp {
   const suffix = status === undefined ? '' : `，${escapeRegExp(status)}`
   return new RegExp(`^${slot.start} 到 ${slot.end}${suffix}`)
@@ -350,10 +516,13 @@ export function slotOptionName(slot: Pick<TestSlot, 'start' | 'end'>, status?: s
 
 /**
  * 選取以 label 包住、視覺隱藏的 radio：點 label（使用者實際點的位置），再確認已選取。
+ * scope 可為頁面或某個群組（例如「要預約多久？」）。
  */
 export async function chooseRadio(scope: Page | Locator, name: string | RegExp): Promise<void> {
   const radio = scope.getByRole('radio', { name })
-  await scope.locator('label').filter({ has: radio }).click()
+  // filter({ has }) 的內層 locator 以 label 為起點查詢，必須從頁面層級建立，不能沿用 scope 的鏈
+  const root = 'page' in scope ? scope.page() : scope
+  await scope.locator('label').filter({ has: root.getByRole('radio', { name }) }).click()
   await expect(radio).toBeChecked()
 }
 
@@ -390,7 +559,7 @@ export async function walkToReview(
   await expectBookingStep(page, 4)
 }
 
-/** 以民眾身分開到第 2 步並選好日期，停在時段清單（用來檢查剩餘名額與額滿顯示） */
+/** 以民眾身分開到第 2 步並選好日期，停在時段清單（用來檢查剩餘名額與「已預約」顯示） */
 export async function openPublicSlotsOn(page: Page, service: BookableServiceInfo, slot: Pick<TestSlot, 'date'>): Promise<void> {
   await page.goto('/appointment')
   await expectBookingStep(page, 1)

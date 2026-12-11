@@ -178,7 +178,11 @@ export default function DeityForm({ value, onChange, errors, entry, readOnly }: 
           onChange={(description) => set('description', description)}
           error={fieldError(errors, 'description')}
           readOnly={readOnly}
-          description="未經宮方確認的介紹先留在草稿，發布前由主管確認內容。"
+          // 官網把介紹放在神明名稱（標題）下方：主祀在窄欄、陪祀與護法在小卡片，不放標題與圖片；照片另在下方設定
+          allowHeadings={false}
+          allowImages={false}
+          description="未經宮方確認的介紹先留在草稿，發布前由主管確認內容。官網顯示在神明名稱下方，陪祀與護法是小卡片，文字宜精簡。"
+          placeholder="例如：神明的由來與職掌、本宮奉祀的緣由"
         />
       </FormSection>
 

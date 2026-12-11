@@ -28,6 +28,12 @@ export function requiredFieldIssues(payload: ContentPayload, slug: string | null
       if (blank(payload.phoneDisplay)) issues.push(missing('phoneDisplay', '請填寫顯示電話'))
       if (blank(payload.phoneTel)) issues.push(missing('phoneTel', '請填寫撥號電話'))
       if (blank(payload.lineUrl)) issues.push(missing('lineUrl', '請填寫官方 LINE 網址'))
+      payload.instagramAccounts.forEach((account, index) => {
+        if (blank(account.url)) issues.push(missing(`instagramAccounts.${index}.url`, '請填寫 Instagram 網址，或刪除這個帳號'))
+      })
+      payload.facebookAccounts.forEach((account, index) => {
+        if (blank(account.url)) issues.push(missing(`facebookAccounts.${index}.url`, '請填寫 Facebook 網址，或刪除這個帳號'))
+      })
       if (blank(payload.address.line1)) issues.push(missing('address.line1', '請填寫地址第一行'))
       if (blank(payload.address.line2)) issues.push(missing('address.line2', '請填寫地址第二行'))
       if (blank(payload.mapQuery)) issues.push(missing('mapQuery', '請填寫地圖查詢文字'))

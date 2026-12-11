@@ -12,7 +12,7 @@ import { formatAdminDateTime, formatCalendarDay } from '../../../components/admi
 import type { ListParamsConfig } from '../../../components/admin/ui/listParams'
 import { useListParams } from '../../../components/admin/ui/useListParams'
 import AppointmentFilters, { type AppointmentFilterKey } from '../../../components/admin/booking/AppointmentFilters'
-import { AppointmentStatusBadge, PhoneLink, SlotTime, WaitingHint } from '../../../components/admin/booking/AppointmentBits'
+import { AppointmentStatusBadge, AppointmentTime, PhoneLink, WaitingHint } from '../../../components/admin/booking/AppointmentBits'
 import ExportPanel from '../../../components/admin/booking/ExportPanel'
 import { APPOINTMENT_STATUS_LABELS } from '../../../components/admin/booking/labels'
 
@@ -84,7 +84,7 @@ export default function AppointmentsPage() {
     },
     { key: 'phone', header: '聯絡電話', hideOnTable: true, cell: (row) => <PhoneLink phone={row.phone} /> },
     { key: 'service', header: '服務', className: 'min-w-[6.5rem]', cell: (row) => row.service.name },
-    { key: 'startsAt', header: '預約時間', sortKey: 'startsAt', className: 'min-w-[8.5rem]', cell: (row) => <SlotTime slot={row.slot} /> },
+    { key: 'startsAt', header: '預約時間', sortKey: 'startsAt', className: 'min-w-[8.5rem]', cell: (row) => <AppointmentTime appointment={row} /> },
     {
       key: 'status',
       header: '狀態',

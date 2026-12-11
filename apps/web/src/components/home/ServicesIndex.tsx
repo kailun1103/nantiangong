@@ -7,13 +7,19 @@ import SectionTitle from '../ui/SectionTitle'
 export default function ServicesIndex({ services }: { services: ServiceSummary[] }) {
   return (
     <section aria-labelledby="home-services" className="border-t border-line">
-      <div className="wrap grid gap-12 py-20 md:py-28 lg:grid-cols-12 lg:gap-16">
+      <div className="wrap grid gap-12 py-20 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-4">
           <div className="lg:sticky lg:top-32">
             <SectionTitle
               id="home-services"
               title="服務項目"
-              description="辦理方式、日期與費用，都可以先透過官方 LINE 或電話詢問。"
+              description={
+                <>
+                  辦理方式、日期與費用，
+                  <br />
+                  都可以先透過官方 LINE 或電話詢問。
+                </>
+              }
             />
             <Link to="/services" className="text-link mt-6">
               查看全部服務
@@ -21,22 +27,23 @@ export default function ServicesIndex({ services }: { services: ServiceSummary[]
           </div>
         </div>
 
-        <ul className="border-t border-line lg:col-span-8">
+        {/* md 以上排成兩欄，縮短整體高度；手機維持單欄。只畫列與列之間的分隔線，首列上方與末列下方不畫 */}
+        <ul className="grid md:grid-cols-2 md:gap-x-10 lg:col-span-8">
           {services.map((s) => (
-            <li key={s.slug} className="border-b border-line">
-              <Link to={`/services/${s.slug}`} className="group flex items-start gap-5 py-6 md:gap-8 md:py-8">
+            <li key={s.slug} className="border-t border-line first:border-t-0 md:[&:nth-child(2)]:border-t-0">
+              <Link to={`/services/${s.slug}`} className="group flex items-start gap-5.5 py-4.5">
                 <span
                   aria-hidden="true"
-                  className="grid size-12 shrink-0 place-items-center border border-line-strong font-serif text-2xl transition-colors duration-300 group-hover:border-vermilion group-hover:bg-vermilion group-hover:text-paper md:size-14 md:text-[1.75rem]"
+                  className="grid size-16 shrink-0 place-items-center border border-vermilion-soft bg-vermilion-soft font-serif text-[1.875rem] text-paper transition-colors duration-300 group-hover:border-vermilion group-hover:bg-vermilion"
                 >
                   {s.mark}
                 </span>
-                <span className="min-w-0 pt-0.5">
-                  <span className="block font-serif text-[clamp(1.25rem,2.4vw,1.625rem)] leading-snug font-semibold tracking-[0.08em] transition-colors group-hover:text-vermilion">
+                <span className="min-w-0">
+                  <span className="block font-serif text-[1.25rem] leading-[1.45] font-semibold tracking-[0.08em] transition-colors group-hover:text-vermilion">
                     {s.name}
                   </span>
-                  <span className="mt-1.5 block text-ink-soft">{s.tagline}</span>
-                  {s.specialDateOnly && <SpecialDateNote className="mt-2" />}
+                  <span className="mt-0.5 block text-[0.9375rem] leading-[1.6] text-ink-soft">{s.tagline}</span>
+                  {s.specialDateOnly && <SpecialDateNote className="mt-1 leading-[1.5]" />}
                 </span>
               </Link>
             </li>

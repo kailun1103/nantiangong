@@ -150,22 +150,56 @@ export class ContentAdminService {
       .map((row) => {
         const payload = row.entry.publishedRevision === null ? undefined : readPayload(row.entry.kind, row.entry.publishedRevision.payload)
         const title = payloadTitle(payload)
-        const field = describeRefField(row.entry.kind, row.fieldPath)
         return {
           entryId: row.entry.id,
           kind: row.entry.kind,
           title,
           fieldPath: row.fieldPath,
-          // 單筆內容的欄位說明已含種類名稱（例如「首頁的精選道長」），不再重複種類與標題
-          label: isSingletonKind(row.entry.kind) ? field : `${field}（${KIND_LABELS[row.entry.kind]}：${title}）`,
+          label: referenceLabel(row.entry.kind, row.fieldPath, title),
         }
       })
   }
 
-  // 未來（時段尚未開始）的有效預約數：PENDING、CONFIRMED
+  // 永久刪除前：其他內容的目前草稿或目前公開版本對此項的引用（只在舊版本出現的引用不算）。
+  // 說明後綴「（草稿）」或「（公開版本）」區分來源；同一來源、欄位、範圍只列一次
+  async blockingReferences(reader: Reader, targetEntryId: string): Promise<ContentReferenceDto[]> {
+    const rows = await reader.contentEntryRef.findMany({
+      where: { targetEntryId, entryId: { not: targetEntryId } },
+      select: {
+        scope: true,
+        fieldPath: true,
+        revisionId: true,
+        entry: {
+          select: { id: true, kind: true, draftPayload: true, publishedRevisionId: true, publishedRevision: { select: { payload: true } } },
+        },
+      },
+      orderBy: [{ entryId: 'asc' }, { fieldPath: 'asc' }, { scope: 'asc' }],
+    })
+    const seen = new Set<string>()
+    const references: ContentReferenceDto[] = []
+    for (const row of rows) {
+      const draft = row.scope === 'DRAFT'
+      if (!draft && (row.revisionId === null || row.revisionId !== row.entry.publishedRevisionId)) continue
+      const key = `${row.entry.id}|${row.fieldPath}|${row.scope}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const source = draft ? row.entry.draftPayload : row.entry.publishedRevision?.payload
+      const title = payloadTitle(source === undefined ? undefined : readPayload(row.entry.kind, source))
+      references.push({
+        entryId: row.entry.id,
+        kind: row.entry.kind,
+        title,
+        fieldPath: row.fieldPath,
+        label: `${referenceLabel(row.entry.kind, row.fieldPath, title)}${draft ? '（草稿）' : '（公開版本）'}`,
+      })
+    }
+    return references
+  }
+
+  // 尚未結束的有效預約數：PENDING、CONFIRMED（以最後一個時段的結束判斷，連續多個時段的預約進行到一半也算）
   async futureActiveAppointments(reader: Reader, bookingServiceId: string, now: Date = new Date()): Promise<number> {
     return reader.appointment.count({
-      where: { serviceId: bookingServiceId, status: { in: ['PENDING', 'CONFIRMED'] }, slot: { startsAt: { gte: now } } },
+      where: { serviceId: bookingServiceId, status: { in: ['PENDING', 'CONFIRMED'] }, endSlot: { endsAt: { gt: now } } },
     })
   }
 
@@ -186,6 +220,12 @@ export class ContentAdminService {
     if (!UUID_PATTERN.test(idParam)) throw new AppError('NOT_FOUND', '找不到此內容')
     return idParam.toLowerCase()
   }
+}
+
+// 引用來源的說明；單筆內容的欄位說明已含種類名稱（例如「首頁的精選道長」），不再重複種類與標題
+function referenceLabel(kind: ContentKind, fieldPath: string, title: string): string {
+  const field = describeRefField(kind, fieldPath)
+  return isSingletonKind(kind) ? field : `${field}（${KIND_LABELS[kind]}：${title}）`
 }
 
 // ---------- 列表 SQL ----------

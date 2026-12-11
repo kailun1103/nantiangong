@@ -152,6 +152,8 @@ describe('初始資料 seed', () => {
         phoneDisplay: '0965-393-245',
         phoneHref: 'tel:+886965393245',
         lineUrl: 'https://lin.ee/4RnJgLD',
+        instagramAccounts: [],
+        facebookAccounts: [],
         address: '台北市文山區景福街162號2樓',
         mapQuery: '台北市文山區景福街162號',
         openingHours: null,

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Lock } from 'lucide-react'
 import type { AdminBookingService, AdminSlotDetail } from '../../../hooks/admin/booking/types'
 import FormField from '../ui/FormField'
+import TimeField from '../ui/TimeField'
 import { focusFirstError, focusFirstErrorSoon } from '../ui/focusFirstError'
 import { APPOINTMENT_STATUS_LABELS } from './labels'
 import {
@@ -116,32 +117,17 @@ export default function SlotForm({
             />
           )}
         </FormField>
-        <FormField label="開始時間" required error={shown.start}>
-          {(control) => (
-            <input
-              {...control}
-              type="time"
-              step={300}
-              value={values.start}
-              disabled={lockTimes}
-              onChange={(e) => update('start', e.target.value)}
-              className="field disabled:bg-paper-2"
-            />
-          )}
-        </FormField>
-        <FormField label="結束時間" required error={shown.end} description="前後時段可以相接，不能重疊。">
-          {(control) => (
-            <input
-              {...control}
-              type="time"
-              step={300}
-              value={values.end}
-              disabled={lockTimes}
-              onChange={(e) => update('end', e.target.value)}
-              className="field disabled:bg-paper-2"
-            />
-          )}
-        </FormField>
+        <TimeField label="開始時間" required error={shown.start} value={values.start} disabled={lockTimes} onChange={(start) => update('start', start)} />
+        <TimeField
+          label="結束時間"
+          required
+          error={shown.end}
+          description="前後時段可以相接，不能重疊。"
+          value={values.end}
+          after={values.start}
+          disabled={lockTimes}
+          onChange={(end) => update('end', end)}
+        />
       </div>
 
       <fieldset aria-describedby={`${id}-services-desc${shown.serviceIds ? ` ${id}-services-error` : ''}`}>

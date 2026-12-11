@@ -2,6 +2,7 @@ import { Prisma } from '../../generated/prisma/client'
 import type { MediaStatus } from '../../generated/prisma/enums'
 import type { PrismaService } from '../../database/prisma.service'
 import type { TransactionClient } from '../../database/transactions'
+import { CONTENT_LIMITS } from './content-limits'
 import type { ImageRefDto } from './dto/common.dto'
 import type { PublicImageDto } from './dto/public.dto'
 
@@ -36,10 +37,16 @@ export async function lockMediaForShare(tx: TransactionClient, ids: readonly str
   return result
 }
 
-// 發布時固化：替代文字空白時帶入媒體的預設替代文字
+// 發布時固化：替代文字空白時帶入媒體的預設替代文字（焦點、放大倍率照舊）
 export function resolveImageRef(image: ImageRefDto, media: LockedMedia | undefined): ImageRefDto {
   if (image.alt.trim() !== '' || media === undefined) return image
-  return { mediaId: image.mediaId, alt: media.defaultAlt, focalX: image.focalX, focalY: image.focalY }
+  return { ...image, alt: media.defaultAlt }
+}
+
+// 放大倍率：舊資料沒有此欄位時為 1
+export function imageZoom(image: Pick<ImageRefDto, 'zoom'>): number {
+  const zoom = image.zoom
+  return typeof zoom === 'number' && Number.isFinite(zoom) ? Math.min(CONTENT_LIMITS.imageZoom.max, Math.max(CONTENT_LIMITS.imageZoom.min, zoom)) : 1
 }
 
 export interface PublicMediaInfo {
@@ -98,6 +105,7 @@ export function toPublicImage(image: ImageRefDto | null, media: Map<string, Publ
     alt: image.alt,
     focalX: image.focalX,
     focalY: image.focalY,
+    zoom: imageZoom(image),
     width: info.width ?? largest.width,
     height: info.height ?? largest.height,
     src: url(preferred.variant),

@@ -23,6 +23,7 @@ export interface CreateServiceOptions {
   archived?: boolean
   bookingEnabled?: boolean
   specialDateOnly?: boolean
+  allowMultiSlot?: boolean
 }
 
 export async function createService(prisma: PrismaService, options: CreateServiceOptions = {}): Promise<ServiceFixture> {
@@ -43,6 +44,7 @@ export async function createService(prisma: PrismaService, options: CreateServic
       contentEntryId: entry.id,
       bookingEnabled: options.bookingEnabled ?? true,
       specialDateOnly: options.specialDateOnly ?? false,
+      allowMultiSlot: options.allowMultiSlot ?? false,
     },
   })
   return { id: service.id, code, name, contentEntryId: entry.id }
@@ -123,6 +125,7 @@ export async function insertAppointment(prisma: PrismaService, options: Appointm
       reference,
       serviceId: options.serviceId,
       slotId: options.slotId,
+      endSlotId: options.slotId,
       participantName: options.participantName ?? '測試民眾',
       phoneNormalized: options.phone ?? '0912345678',
       status: options.status ?? 'PENDING',
@@ -133,11 +136,19 @@ export async function insertAppointment(prisma: PrismaService, options: Appointm
       idempotencyKey: randomUUID(),
       requestHash: 'fixture',
       createReceipt: { reference },
+      slotHolds: { create: { slotId: options.slotId } },
       ...(options.createdAt === undefined ? {} : { createdAt: options.createdAt }),
     },
   })
   await prisma.appointmentLog.create({
-    data: { appointmentId: appointment.id, action: 'CREATED', toStatus: appointment.status, toSlotId: options.slotId, toServiceId: options.serviceId },
+    data: {
+      appointmentId: appointment.id,
+      action: 'CREATED',
+      toStatus: appointment.status,
+      toSlotId: options.slotId,
+      toEndSlotId: options.slotId,
+      toServiceId: options.serviceId,
+    },
   })
   return appointment.id
 }
@@ -145,6 +156,7 @@ export async function insertAppointment(prisma: PrismaService, options: Appointm
 export interface ApplicationBody {
   serviceId: string
   slotId: string
+  slotCount?: number
   participantName?: string
   phone?: string
   lineId?: string | null
@@ -161,8 +173,9 @@ export function apply(t: TestApp, body: ApplicationBody, key: string = randomUUI
     .send({ participantName: '王小明', phone: '0912-345-678', ...body })
 }
 
+// 占用此時段的有效預約數（多時段預約在每個時段各算一筆）
 export async function activeCount(prisma: PrismaService, slotId: string): Promise<number> {
-  return prisma.appointment.count({ where: { slotId, status: { in: ['PENDING', 'CONFIRMED'] } } })
+  return prisma.appointmentSlotHold.count({ where: { slotId, appointment: { status: { in: ['PENDING', 'CONFIRMED'] } } } })
 }
 
 // 物件的鍵（排序後），用來斷言回應只含允許的欄位

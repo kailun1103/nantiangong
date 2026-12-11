@@ -13,6 +13,10 @@
   --color-line-strong: #cdbfad;
   --color-vermilion: #b23a2e;
   --color-vermilion-deep: #952e23;
+  /* 淡朱紅：服務印章底色，paper 字在其上對比 3.26:1，僅用於大字（符合大字 3:1） */
+  --color-vermilion-soft: #cc7066;
+  /* 較淺朱紅：法會日期章底色，paper 字在其上對比 4.53:1，小字也符合 4.5:1 */
+  --color-vermilion-light: #bc5044;
   --color-gold: #b8975a;
 
   --font-serif: 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;
@@ -421,6 +425,123 @@
 .hero-image {
   animation: settle 1.6s var(--ease-soft) both;
 }
+/*
+ * 首頁主視覺（有照片時，各尺寸）：照片滿版填滿第一屏（扣掉頁首：手機、平板 4rem，桌面 5rem），白字壓在照片上。
+ * 深色漸層分兩層：上層蓋住宮名一帶；下層是文字區塊自己的底色，跟著文字區塊走，
+ * 照片再亮、螢幕再矮，文字底下都夠暗（不透明度 ≥ 0.78：純白照片上的 85% 白字對比仍 > 4.5:1）；
+ * 底色往上淡出的一段以 ::before 疊在照片上、不佔版面高度；照片中段不加深，保留原本色彩。
+ * 螢幕很矮（手機橫拿）時至少 34rem，內容放不下時區塊跟著長高，宮名與文字不會重疊。
+ */
+.hero-full {
+  --hero-header: 4rem;
+  min-height: max(34rem, calc(100vh - var(--hero-header) - env(safe-area-inset-top, 0px) - var(--site-header-top, 0px)));
+  min-height: max(34rem, calc(100svh - var(--hero-header) - env(safe-area-inset-top, 0px) - var(--site-header-top, 0px)));
+}
+@media (min-width: 64rem) {
+  .hero-full {
+    --hero-header: 5rem;
+  }
+}
+.hero-full h1,
+.hero-full .hero-tagline {
+  text-shadow: 0 2px 14px rgb(0 0 0 / 0.5);
+}
+.hero-shade-top {
+  background: linear-gradient(to bottom, rgb(20 12 8 / 0.72), rgb(20 12 8 / 0.5) 65%, rgb(20 12 8 / 0));
+}
+.hero-scrim {
+  position: relative;
+  background: linear-gradient(to top, rgb(20 12 8 / 0.9), rgb(20 12 8 / 0.78));
+}
+/* z-index -1：畫在文字區塊的圖層最底（照片之上），不會蓋到螢幕很矮時與它重疊的宮名 */
+.hero-scrim::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-inline: 0;
+  bottom: 100%;
+  height: 6rem;
+  background: linear-gradient(to top, rgb(20 12 8 / 0.78), rgb(20 12 8 / 0));
+  pointer-events: none;
+}
+/*
+ * 往下提示：「往下滑」加金色細圓框，框內箭頭輕輕上下，外圈像水波慢慢擴散。
+ * 淺金字（#f1e3c2）壓在深色漸層上；滑鼠移入或鍵盤聚焦時圓框填上淡金色。
+ */
+.hero-cue-text {
+  padding-left: 0.42em; /* 補回最後一字後的字距，讓文字與圓框置中對齊 */
+  font-family: var(--font-serif);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.42em;
+  color: #f1e3c2;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.65);
+}
+.hero-cue-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid rgb(216 191 140 / 0.85);
+  border-radius: 50%;
+  background: rgb(20 12 8 / 0.35);
+  backdrop-filter: blur(4px);
+  transition:
+    background-color 0.25s var(--ease-soft),
+    border-color 0.25s var(--ease-soft);
+}
+@media (min-width: 48rem) {
+  .hero-cue-ring {
+    width: 3.25rem;
+    height: 3.25rem;
+  }
+}
+/* 外圈水波；動畫結束（減少動態效果時）停在透明，只留圓框本身 */
+.hero-cue-ring::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid rgb(216 191 140 / 0.7);
+  border-radius: 50%;
+  opacity: 0;
+  animation: cue-ripple 2.4s ease-out infinite;
+}
+.hero-cue-ring svg {
+  width: 1.25rem;
+  height: 0.6875rem;
+  fill: none;
+  stroke: #f1e3c2;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: cue-bob 2.4s ease-in-out infinite;
+}
+.hero-cue:hover .hero-cue-ring,
+.hero-cue:focus-visible .hero-cue-ring {
+  border-color: #f1e3c2;
+  background: rgb(184 151 90 / 0.32);
+}
+@keyframes cue-ripple {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+@keyframes cue-bob {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
 .page-enter {
   animation: fade 0.45s var(--ease-soft) both;
 }
@@ -453,13 +574,34 @@
     transform: none;
   }
 }
+/*
+ * 照片微放大（ImageSlot zoom）：父層 group 滑鼠移入，或其中的連結／按鈕以鍵盤聚焦時觸發。
+ * hover 只在有滑鼠的裝置生效，避免手機點一下後停在放大狀態；
+ * 鍵盤那條分開寫，不支援 :has() 的瀏覽器只略過該條，不會連 hover 一起失效。
+ * transition 一併列出 opacity：照片同時有 img-fade，寫在後面的 transition 會整個蓋掉淡入。
+ */
 .zoom-media {
-  transition: transform 0.9s var(--ease-soft);
+  transition:
+    opacity 0.7s var(--ease-soft),
+    transform 0.9s var(--ease-soft);
 }
-.group:hover .zoom-media {
+@media (hover: hover) {
+  .group:hover .zoom-media {
+    transform: scale(1.03);
+  }
+}
+.group:has(:focus-visible) .zoom-media {
   transform: scale(1.03);
 }
 
+/*
+ * 減少動態效果（訪客在系統設定開啟「減少動態效果」時才生效，其他訪客看到完整動畫）：
+ * 保留淡入淡出，拿掉移動、縮放與展開。頭暈、反胃主要來自畫面移動或縮放（尤其大面積，例如全螢幕照片縮放），
+ * 單純的透明度變化不會造成不適，保留下來讓這些訪客也看得到網站的節奏。
+ * 1. 先把所有動畫與轉場設為瞬間完成（含 Tailwind 的 transition-*、按鈕按下位移、選單展開、照片縮放等）。
+ * 2. 再把原本「淡入＋位移／縮放」的元素改成只淡入，時間與延遲照原本。
+ * 整頁平滑捲動只在 no-preference 開啟（見 html 的 scroll-behavior），這裡不必處理。
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -471,8 +613,107 @@
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
   }
-  .reveal {
-    opacity: 1;
-    transform: none;
+
+  /* 首頁主視覺：宮名墨跡展開、文字上浮改為淡入；照片縮放（settle）維持停用 */
+  .hero-ink {
+    animation-name: fade !important;
+    animation-duration: 1.3s !important;
+    animation-delay: var(--d, 0ms) !important;
   }
+  .hero-rise {
+    animation-name: fade !important;
+    animation-duration: 0.9s !important;
+    animation-delay: var(--d, 0ms) !important;
+  }
+  /* 往下提示：外圈不擴散、箭頭不上下，改成外圈原地明暗兩次後停住 */
+  .hero-cue-ring::after {
+    animation-name: cue-pulse !important;
+    animation-duration: 2.4s !important;
+    animation-iteration-count: 2 !important;
+  }
+  .hero-cue-ring svg {
+    animation: none !important;
+  }
+
+  /* 換頁、預約步驟、手機 LINE 按鈕、手機選單項目：只淡入 */
+  .page-enter {
+    animation-duration: 0.45s !important;
+  }
+  .step-enter {
+    animation-name: fade !important;
+    animation-duration: 0.4s !important;
+  }
+  .floating-line {
+    animation-duration: 0.6s !important;
+    animation-delay: 0.8s !important;
+  }
+  .mobile-menu[data-open='true'] .menu-item {
+    animation-name: fade !important;
+    animation-duration: 0.5s !important;
+    animation-delay: calc(var(--i) * 45ms + 60ms) !important;
+  }
+  /* 手機選單：淡入淡出，不往下滑；關閉時等淡出結束才隱藏 */
+  .mobile-menu {
+    transform: none !important;
+    transition-duration: 0.3s, 0.3s, 0s !important;
+    transition-delay: 0s, 0s, 0.3s !important;
+  }
+  .mobile-menu[data-open='true'] {
+    transition-delay: 0s !important;
+  }
+
+  /* 捲動到的段落、載入完成的照片：淡入，不上浮；照片移入時不放大 */
+  .reveal {
+    transform: none !important;
+    transition-duration: 0.9s !important;
+  }
+  .img-fade,
+  .zoom-media {
+    transition-duration: 0.7s !important;
+  }
+  .group:hover .zoom-media,
+  .group:has(:focus-visible) .zoom-media {
+    transform: none !important;
+  }
+
+  /* 神明照片懸浮視窗：只淡入，不由小放大（背景遮罩本來就只有淡入，照常播放） */
+  .lightbox[open] {
+    animation-name: fade !important;
+    animation-duration: 0.25s !important;
+  }
+}
+@keyframes cue-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ============ 神明照片懸浮視窗 ============ */
+/* 開啟時淡入、由略小放大到原尺寸；用 scale 屬性且不保留結束狀態，動畫結束後不留下 transform */
+.lightbox[open] {
+  animation: lightbox-in 0.25s var(--ease-soft);
+}
+.lightbox[open]::backdrop {
+  background: rgb(28 24 20 / 0.78);
+  /* 較舊的瀏覽器 ::backdrop 讀不到 :root 的自訂屬性，給預設值 */
+  animation: fade 0.25s var(--ease-soft, ease-out);
+}
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+/*
+ * 開啟時鎖住頁面捲動；保留捲軸寬度，背後版面不左右跳動。
+ * 保留的捲軸位置不在暗色背景範圍內，底色改成暗色背景疊在紙色上的顏色，右側不露出一條淺色。
+ */
+html:has(.lightbox[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  background-color: rgb(77 73 70);
 }

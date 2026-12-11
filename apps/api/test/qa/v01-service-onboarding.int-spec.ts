@@ -85,7 +85,7 @@ describe('QA V01：新服務上線流程與既有預約身分', () => {
     await setBooking(supervisor.agent, service.id, 2, false).expect(200)
     await publishEntry(supervisor.content, 'service', created.id, created.version)
     const detail = await publicGet(t, `services/${slug}`).expect(200)
-    expect(readPath(detail.body, 'data', 'booking')).toEqual({ serviceId: service.id, enabled: false, specialDateOnly: false })
+    expect(readPath(detail.body, 'data', 'booking')).toEqual({ serviceId: service.id, enabled: false, specialDateOnly: false, allowMultiSlot: false })
     expect(errorCode((await apply(service.id, slotWhileDraft)).body)).toBe('SERVICE_UNAVAILABLE')
 
     // 4. 發布且開啟預約，但時段不含此服務：公開時段只列有加入的時段；不含此服務的時段回 SLOT_CLOSED

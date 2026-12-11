@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { normalizeCreateRequest } from './appointments.service'
 import type { CreateAppointmentDto } from './dto/appointment.dto'
@@ -6,6 +7,7 @@ import { computeRequestHash, type NormalizedAppointmentRequest, normalizeOptiona
 const base: NormalizedAppointmentRequest = {
   serviceId: '11111111-1111-4111-8111-111111111111',
   slotId: '22222222-2222-4222-8222-222222222222',
+  slotCount: 1,
   participantName: '王小明',
   phone: '0912345678',
   lineId: null,
@@ -45,6 +47,15 @@ describe('computeRequestHash', () => {
     )
   })
 
+  it('時段數不同會改變 hash；單一時段與加入時段數前的算法相同（既有 key 重送不受影響）', () => {
+    const legacy = createHash('sha256')
+      .update(JSON.stringify(['appointment-request:v1', base.serviceId, base.slotId, base.participantName, base.phone, null, null]))
+      .digest('hex')
+    expect(computeRequestHash(base)).toBe(legacy)
+    expect(computeRequestHash({ ...base, slotCount: 2 })).not.toBe(legacy)
+    expect(computeRequestHash({ ...base, slotCount: 3 })).not.toBe(computeRequestHash({ ...base, slotCount: 2 }))
+  })
+
   it('UUID 大小寫不影響', () => {
     expect(computeRequestHash({ ...base, serviceId: base.serviceId.toUpperCase() })).toBe(computeRequestHash(base))
   })
@@ -56,6 +67,11 @@ describe('normalizeCreateRequest', () => {
     const b = normalizeCreateRequest(dto({ phone: '+886 912 345 678', participantName: ' 王小明 ' }))
     expect(a).toEqual(base)
     expect(computeRequestHash(a)).toBe(computeRequestHash(b))
+  })
+
+  it('時段數預設為 1，有帶時保留', () => {
+    expect(normalizeCreateRequest(dto()).slotCount).toBe(1)
+    expect(normalizeCreateRequest(dto({ slotCount: 3 })).slotCount).toBe(3)
   })
 
   it('Unicode NFC 正規化', () => {

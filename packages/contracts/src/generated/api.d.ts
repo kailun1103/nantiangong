@@ -247,7 +247,11 @@ export interface paths {
         get: operations["contentAdminDetail"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 主管永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）
+         * @description 只限從未發布過（firstPublishedAt 為 null）的 SERVICE／EVENT／DEITY／PRIEST；發布過的請用下架或封存。單筆種類或發布過回 409 INVALID_TRANSITION；仍被其他內容的目前草稿或公開版本引用回 409 CONTENT_IN_USE（附 error.references）；SERVICE 已有預約時段或預約紀錄回 409 INVALID_TRANSITION；expectedVersion 不一致回 409 EDIT_CONFLICT。
+         */
+        delete: operations["contentAdminRemove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1193,7 +1197,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @description 有效預約；移除服務前需先處理使用該服務的預約 */
+            /** @description 占用此時段的有效預約（含從較早時段開始、連續占用到此時段的預約）；移除服務前需先處理使用該服務的預約 */
             activeAppointments: components["schemas"]["SlotActiveAppointmentDto"][];
             /** @description 最後修改時段設定的管理員；沒有修改過時為建立者（含複製）；初始化資料建立的時段為 null */
             updatedBy: components["schemas"]["SlotActorDto"] | null;
@@ -1285,8 +1289,12 @@ export interface components {
             status: components["schemas"]["AppointmentStatus"];
             /** @description 目前服務 */
             service: components["schemas"]["AppointmentServiceRefDto"];
-            /** @description 目前時段 */
+            /** @description 目前的第一個時段；預約時間為 slot.startsAt ～ endSlot.endsAt */
             slot: components["schemas"]["AppointmentSlotRefDto"];
+            /** @description 目前的最後一個時段；只占一個時段時與 slot 相同 */
+            endSlot: components["schemas"]["AppointmentSlotRefDto"];
+            /** @description 占用的連續時段數 */
+            slotCount: number;
             /** @description 建立時的服務名稱 */
             serviceNameSnapshot: string;
             /** @description 待確認且申請已超過 24 小時（不會自動失效） */
@@ -1325,8 +1333,12 @@ export interface components {
             status: components["schemas"]["AppointmentStatus"];
             /** @description 目前服務 */
             service: components["schemas"]["AppointmentServiceRefDto"];
-            /** @description 目前時段 */
+            /** @description 目前的第一個時段；預約時間為 slot.startsAt ～ endSlot.endsAt */
             slot: components["schemas"]["AppointmentSlotRefDto"];
+            /** @description 目前的最後一個時段；只占一個時段時與 slot 相同 */
+            endSlot: components["schemas"]["AppointmentSlotRefDto"];
+            /** @description 占用的連續時段數 */
+            slotCount: number;
             /** @description 建立時的服務名稱 */
             serviceNameSnapshot: string;
             /** @description 待確認且申請已超過 24 小時（不會自動失效） */
@@ -1351,8 +1363,14 @@ export interface components {
             actor: components["schemas"]["AppointmentActorDto"] | null;
             fromStatus: components["schemas"]["AppointmentStatus"] | null;
             toStatus: components["schemas"]["AppointmentStatus"] | null;
+            /** @description 改期前的第一個時段 */
             fromSlot: components["schemas"]["AppointmentSlotRefDto"] | null;
+            /** @description 改期後（或建立時）的第一個時段 */
             toSlot: components["schemas"]["AppointmentSlotRefDto"] | null;
+            /** @description 改期前的最後一個時段；時間為 fromSlot.startsAt ～ fromEndSlot.endsAt */
+            fromEndSlot: components["schemas"]["AppointmentSlotRefDto"] | null;
+            /** @description 改期後（或建立時）的最後一個時段 */
+            toEndSlot: components["schemas"]["AppointmentSlotRefDto"] | null;
             fromService: components["schemas"]["AppointmentServiceRefDto"] | null;
             toService: components["schemas"]["AppointmentServiceRefDto"] | null;
             reason: string | null;
@@ -1374,9 +1392,15 @@ export interface components {
              * @description 台北日期
              */
             date: string;
-            /** @example 09:00 */
+            /**
+             * @description 第一個時段的開始
+             * @example 09:00
+             */
             startTime: string;
-            /** @example 10:00 */
+            /**
+             * @description 最後一個時段的結束（多時段時為整段的結束）
+             * @example 10:00
+             */
             endTime: string;
             /** Format: date-time */
             startsAt: string;
@@ -1502,13 +1526,15 @@ export interface components {
             bookingEnabled: boolean;
             /** @description 特殊日期服務（只出現在明確加入此服務的時段，由宮方排定） */
             specialDateOnly: boolean;
+            /** @description 可連續預約多個時段（例如以一小時為單位、可約多個小時）；關閉時一筆只占一個時段 */
+            allowMultiSlot: boolean;
             /** @description 內容已發布且預約開啟，民眾可以申請 */
             bookable: boolean;
             /** @description 接受此服務、尚未開始的時段數 */
             futureSlotCount: number;
             /** @description 其中開放中的時段數 */
             futureOpenSlotCount: number;
-            /** @description 此服務尚未開始的有效預約數（待確認＋已確認） */
+            /** @description 此服務尚未結束的有效預約數（待確認＋已確認；連續多個時段的預約以最後一個時段的結束判斷） */
             futureActiveAppointmentCount: number;
             /** @description 樂觀鎖版本；PATCH 時帶 expectedVersion */
             version: number;
@@ -1550,6 +1576,8 @@ export interface components {
             code: string;
             bookingEnabled: boolean;
             specialDateOnly: boolean;
+            /** @description 可連續預約多個時段 */
+            allowMultiSlot: boolean;
         };
         ContentEntryDetailDto: {
             /** Format: uuid */
@@ -1791,8 +1819,13 @@ export interface components {
              * @description booking_services.id
              */
             serviceId: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description 第一個時段
+             */
             slotId: string;
+            /** @description 從 slotId 起連續占用的時段數（含 slotId），未提供時為 1。後續時段必須緊接前一個時段的結束時間、接受同一服務、開放且有名額；服務未開啟「可連續預約多個時段」（allowMultiSlot）時只能是 1 */
+            slotCount?: number;
             /** @description 接受服務者姓名（一筆一位） */
             participantName: string;
             /**
@@ -2024,6 +2057,8 @@ export interface components {
             focalX: number;
             /** @description 焦點 Y（0..1） */
             focalY: number;
+            /** @description 放大倍率：1 為填滿版面框；大於 1 時以焦點為中心放大裁切。未填視為 1 */
+            zoom?: number;
         };
         InviteAdminUserDto: {
             /**
@@ -2378,6 +2413,12 @@ export interface components {
             /** @description 示範內容，官網須標示「示範」 */
             isDemo: boolean;
         };
+        PublicFacebookAccountDto: {
+            /** @description 帳號說明，例如「南天宮」；未填時為空字串 */
+            label: string;
+            /** @description Facebook 粉絲專頁或個人檔案 https 網址 */
+            url: string;
+        };
         PublicHomeDto: {
             heroImage: components["schemas"]["PublicImageDto"] | null;
             /** @description 可含換行 */
@@ -2400,6 +2441,8 @@ export interface components {
             alt: string;
             focalX: number;
             focalY: number;
+            /** @description 放大倍率：1 為填滿版面框；大於 1 時以焦點為中心放大（transform-origin 同 object-position） */
+            zoom: number;
             /** @description 原圖寬度 */
             width: number;
             /** @description 原圖高度 */
@@ -2413,6 +2456,12 @@ export interface components {
             /** @description /media/{mediaId}/{variant} */
             url: string;
             width: number;
+        };
+        PublicInstagramAccountDto: {
+            /** @description 帳號說明，例如「南天宮」；未填時為空字串 */
+            label: string;
+            /** @description Instagram 帳號 https 網址 */
+            url: string;
         };
         PublicPriestDto: {
             /** Format: uuid */
@@ -2447,6 +2496,8 @@ export interface components {
             enabled: boolean;
             /** @description 只在特定日期（天赦日等）辦理 */
             specialDateOnly: boolean;
+            /** @description 可從一個時段起連續預約多個時段（POST /appointments 的 slotCount 可大於 1） */
+            allowMultiSlot: boolean;
         };
         PublicServiceDetailDto: {
             /**
@@ -2505,6 +2556,10 @@ export interface components {
             phoneHref: string;
             /** @description 官方 LINE https 網址；未設定時為空字串 */
             lineUrl: string;
+            /** @description Instagram 帳號，依顯示順序；未設定時為空陣列 */
+            instagramAccounts: components["schemas"]["PublicInstagramAccountDto"][];
+            /** @description Facebook 帳號，依顯示順序；未設定時為空陣列 */
+            facebookAccounts: components["schemas"]["PublicFacebookAccountDto"][];
             /** @description 完整地址（第一行＋第二行＋樓層） */
             address: string;
             addressLine1: string;
@@ -2607,9 +2662,11 @@ export interface components {
             serviceId: string;
             /**
              * Format: uuid
-             * @description 新的時段
+             * @description 新的第一個時段
              */
             slotId: string;
+            /** @description 從 slotId 起連續占用的時段數，未提供時維持目前的時段數；規則同建立申請（服務需允許連續預約多個時段才可大於 1；服務已關閉此設定時，維持原服務可保持或縮短原本的長度，不能變長） */
+            slotCount?: number;
             reason: string;
         };
         ResetPasswordDto: {
@@ -2736,6 +2793,18 @@ export interface components {
              */
             days: number;
         };
+        SiteFacebookAccountDto: {
+            /** @description 官網顯示在帳號旁的簡短說明，例如「南天宮」；可為空字串 */
+            label: string;
+            /** @description Facebook 粉絲專頁或個人檔案網址（https）；草稿可為空字串，發布時必填 */
+            url: string;
+        };
+        SiteInstagramAccountDto: {
+            /** @description 官網顯示在帳號旁的簡短說明，例如「南天宮」；可為空字串 */
+            label: string;
+            /** @description Instagram 帳號網址（https）；草稿可為空字串，發布時必填 */
+            url: string;
+        };
         SiteSeoDefaultsDto: {
             /** @description 首頁 title 與各頁標題後綴 */
             siteTitle: string;
@@ -2755,6 +2824,10 @@ export interface components {
             phoneTel: string;
             /** @description 官方 LINE（https 網址）；空字串表示未設定 */
             lineUrl: string;
+            /** @description Instagram 帳號，依官網顯示順序；空陣列表示未設定 */
+            instagramAccounts: components["schemas"]["SiteInstagramAccountDto"][];
+            /** @description Facebook 帳號，依官網顯示順序；空陣列表示未設定 */
+            facebookAccounts: components["schemas"]["SiteFacebookAccountDto"][];
             address: components["schemas"]["SiteAddressDto"];
             /** @description 地圖連結由此計算；不保存 iframe HTML */
             mapQuery: string;
@@ -2784,6 +2857,18 @@ export interface components {
             serviceId: string;
             /** @description 服務目前名稱 */
             serviceName: string;
+            /**
+             * @description 這筆預約整段的開始（可能早於此時段）
+             * @example 09:00
+             */
+            startTime: string;
+            /**
+             * @description 這筆預約整段的結束（可能晚於此時段）
+             * @example 12:00
+             */
+            endTime: string;
+            /** @description 這筆預約占用的連續時段數 */
+            slotCount: number;
         };
         SlotActorDto: {
             /** Format: uuid */
@@ -2896,6 +2981,8 @@ export interface components {
             bookingEnabled?: boolean;
             /** @description 特殊日期服務 */
             specialDateOnly?: boolean;
+            /** @description 可連續預約多個時段；關閉只影響新申請，既有的多時段預約保留 */
+            allowMultiSlot?: boolean;
         };
         UpdateMediaDto: {
             /** @description 目前看到的版本；與伺服器不同時回 409 EDIT_CONFLICT */
@@ -4013,6 +4100,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    contentAdminRemove: {
+        parameters: {
+            query: {
+                /** @description 畫面載入時的 draftVersion；不一致回 409 EDIT_CONFLICT */
+                expectedVersion: number;
+            };
+            header?: never;
+            path: {
+                /** @description 內容種類；也接受小寫與連字號寫法（service、site-settings） */
+                kind: components["schemas"]["ContentKind"];
+                /** @description 內容 id（UUID）；HOME／TEMPLE／SITE_SETTINGS 也可用 singleton */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已永久刪除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 找不到資料（NOT_FOUND） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 與目前狀態衝突：EDIT_CONFLICT（附 error.current）、CONTENT_IN_USE（附 error.references）、INVALID_TRANSITION、CONFLICT（SERVICE 未確認的未來預約，附 error.futureActiveAppointments） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentErrorResponseDto"];
                 };
             };
             /** @description 錯誤（格式見 ErrorResponseDto） */

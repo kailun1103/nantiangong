@@ -29,9 +29,11 @@ import {
   STEPS,
   firstErrorField,
   focusField,
+  keepAvailableRange,
   mapApiFieldErrors,
   nextSubmissionKey,
   reconcileSelection,
+  selectedRange,
   stepOfField,
   toPayload,
   validateStep,
@@ -102,8 +104,10 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
   const services = servicesQuery.data
   const preset = presetSlug ? services?.find((s) => s.slug === presetSlug) : undefined
   const serviceId = serviceTouched || draft.serviceId ? draft.serviceId : (preset?.serviceId ?? '')
-  const current: AppointmentDraft = { ...draft, serviceId }
   const selectedService = services?.find((s) => s.serviceId === serviceId)
+  /** 服務可從一個時段起連續預約多個時段；不可時長度一律視為 1（服務設定改變時也不會帶著舊的長度送出） */
+  const allowMultiSlot = Boolean(selectedService?.allowMultiSlot)
+  const current: AppointmentDraft = { ...draft, serviceId, slotCount: allowMultiSlot ? draft.slotCount : 1 }
 
   const slotsQuery = useQuery({
     queryKey: publicBookingKeys.slots(serviceId),
@@ -112,7 +116,7 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
     staleTime: 15_000,
     networkMode: NETWORK_MODE,
   })
-  const selectedSlot = slotsQuery.data?.find((s) => s.id === current.slotId)
+  const selectedSlots = slotsQuery.data ? selectedRange(slotsQuery.data, current.slotId, current.slotCount) : undefined
 
   const submitMutation = useMutation({
     mutationFn: ({ payload, key }: { payload: AppointmentPayload; key: string }) => createAppointment(payload, key),
@@ -152,19 +156,26 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
 
   function changeService(nextId: string) {
     const cached = queryClient.getQueryData<SlotOption[]>(publicBookingKeys.slots(nextId))
+    const nextAllowsMultiSlot = Boolean(services?.find((s) => s.serviceId === nextId)?.allowMultiSlot)
     setServiceTouched(true)
-    setDraft((d) => ({ ...d, serviceId: nextId, ...reconcileSelection(d, cached) }))
+    setDraft((d) => ({ ...d, serviceId: nextId, ...reconcileSelection(d, cached, nextAllowsMultiSlot) }))
     clearErrors('service', 'date', 'time')
     setProblem(null)
   }
 
+  // 改日期或開始時段時，預約長度回到 1
   function changeDate(date: string) {
-    setDraft((d) => ({ ...d, serviceId, date, slotId: '' }))
+    setDraft((d) => ({ ...d, serviceId, date, slotId: '', slotCount: 1 }))
     clearErrors('date', 'time')
   }
 
   function changeSlot(slotId: string) {
-    setDraft((d) => ({ ...d, serviceId, slotId }))
+    setDraft((d) => ({ ...d, serviceId, slotId, slotCount: 1 }))
+    clearErrors('time')
+  }
+
+  function changeSlotCount(slotCount: number) {
+    setDraft((d) => ({ ...d, serviceId, slotCount }))
     clearErrors('time')
   }
 
@@ -238,33 +249,55 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
 
   /** 服務已暫停線上預約：帶回第一步改選服務，聯絡資料保留 */
   function serviceUnavailable() {
-    setDraft((d) => ({ ...d, serviceId: '', date: '', slotId: '' }))
+    setDraft((d) => ({ ...d, serviceId: '', date: '', slotId: '', slotCount: 1 }))
     setServiceTouched(true)
     setProblem(null)
     void queryClient.invalidateQueries({ queryKey: publicBookingKeys.services })
     showErrors({ service: '這項服務目前暫停線上預約，請改選其他服務或聯繫本宮；已填寫的聯絡資料會保留。' }, 0)
   }
 
-  /** 名額已滿或時段關閉：帶回時段步驟並保留聯絡資料 */
-  function backToSlots(message: string) {
-    setDraft((d) => ({ ...d, serviceId, slotId: '' }))
+  /**
+   * 名額已滿或時段關閉：帶回時段步驟並保留聯絡資料。
+   * 連續多個時段時，伺服器不會說是哪一個時段出問題：先查最新時段，起始時段仍可預約就保留，
+   * 長度縮短到仍可連續預約的範圍，並說明是哪個時段不能預約；查不到或看不出問題時，與單一時段相同，清除所選時段。
+   */
+  async function backToSlots(message: string) {
+    if (current.slotCount > 1) {
+      setChecking(true)
+      try {
+        const fresh = await recheckSlots()
+        const precise = fresh ? validateStep(1, current, { slots: fresh }).time : undefined
+        if (fresh && precise) {
+          setDraft((d) => ({ ...d, serviceId, ...keepAvailableRange(d, fresh, true) }))
+          showErrors({ time: `${precise}；聯絡資料已為您保留。` }, 1)
+          return
+        }
+      } catch {
+        // 查不到最新時段：改為清除所選時段，回到時段步驟後會重新查詢
+      } finally {
+        setChecking(false)
+      }
+    }
+    setDraft((d) => ({ ...d, serviceId, slotId: '', slotCount: 1 }))
     void queryClient.invalidateQueries({ queryKey: publicBookingKeys.slots(serviceId) })
     showErrors({ time: message }, 1)
   }
 
-  function handleSubmitError(error: unknown) {
+  async function handleSubmitError(error: unknown) {
     if (error instanceof ApiError) {
       switch (error.code) {
         case 'SLOT_FULL':
-          backToSlots('您選的時段剛剛額滿，請改選其他時段；聯絡資料已為您保留。')
+          await backToSlots('您選的時段剛剛被預約了，請改選其他時段；聯絡資料已為您保留。')
           return
         case 'SLOT_CLOSED':
-          backToSlots('您選的時段已暫停受理，請改選其他時段；聯絡資料已為您保留。')
+          await backToSlots('您選的時段已暫停受理，請改選其他時段；聯絡資料已為您保留。')
           return
         case 'SERVICE_UNAVAILABLE':
           serviceUnavailable()
           return
         case 'VALIDATION_ERROR': {
+          // 連續時段數不被接受（例如服務剛關閉連續預約）：重新取得服務設定
+          if ('slotCount' in error.fieldErrors) void queryClient.invalidateQueries({ queryKey: publicBookingKeys.services })
           const fieldErrors = mapApiFieldErrors(error.fieldErrors)
           const first = firstErrorField(fieldErrors)
           if (first) {
@@ -332,9 +365,13 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
           return
         }
       }
-      const slotErrors = validateStep(1, current, { slots: freshSlots })
+      // 以最新的服務設定判斷能否連續預約多個時段
+      const freshService = freshServices?.find((s) => s.serviceId === serviceId)
+      const multiSlot = freshService ? freshService.allowMultiSlot : allowMultiSlot
+      const slotErrors = validateStep(1, current, { slots: freshSlots, allowMultiSlot: multiSlot })
       if (firstErrorField(slotErrors)) {
-        setDraft((d) => ({ ...d, serviceId, slotId: '' }))
+        // 起始時段已不能預約就清除；仍可預約（連續時段中後面的時段出問題）就保留並縮短長度
+        setDraft((d) => ({ ...d, serviceId, ...keepAvailableRange(d, freshSlots, multiSlot) }))
         showErrors(slotErrors, 1)
         return
       }
@@ -351,7 +388,7 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
       try {
         result = await submitMutation.mutateAsync({ payload, key: key.key })
       } catch (error) {
-        handleSubmitError(error)
+        await handleSubmitError(error)
         return
       }
 
@@ -427,27 +464,26 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
           onRetry={() => void slotsQuery.refetch()}
           onChooseService={serviceUnavailable}
           specialDateOnly={Boolean(selectedService?.specialDateOnly)}
+          allowMultiSlot={allowMultiSlot}
           date={current.date}
           slotId={current.slotId}
+          slotCount={current.slotCount}
           errors={{ date: errors.date, time: errors.time }}
           onDate={changeDate}
           onSlot={changeSlot}
+          onSlotCount={changeSlotCount}
         />
       )
     }
     if (step === 2) return <StepContact data={current} errors={errors} onChange={changeContact} />
-    return <StepReview data={current} service={selectedService} slot={selectedSlot} locked={busy} onEdit={goTo} />
+    return <StepReview data={current} service={selectedService} slots={selectedSlots} locked={busy} onEdit={goTo} />
   }
 
   const hideActions = step === 0 && (!services || noServices)
 
   return (
     <>
-      <PageHeader title="線上預約" description="選擇服務、日期與時段並留下聯絡方式，送出後由宮方人工確認。">
-        <Notice className="mt-8 max-w-2xl">
-          <p>線上送出的是預約申請，宮方以電話或 LINE 確認後才算成立。找不到合適時段，或想先詢問服務內容，歡迎直接聯繫本宮。</p>
-        </Notice>
-      </PageHeader>
+      <PageHeader title="線上預約" description="選擇服務、日期與時段並留下聯絡方式，送出後由宮方人工確認。" />
 
       <section aria-label="線上預約" className="wrap grid grid-cols-1 gap-12 pb-24 md:pb-28 lg:grid-cols-12 lg:gap-16">
         <div ref={panelRef} tabIndex={-1} className="min-w-0 scroll-mt-28 outline-none lg:col-span-8">

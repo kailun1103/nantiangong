@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
-import { LoaderCircle, RefreshCw } from 'lucide-react'
+import { Check, LoaderCircle, RefreshCw } from 'lucide-react'
 import { getErrorMessage } from '../../lib/api/errors'
 import { dateParts, formatDate } from '../../lib/date'
 import Notice from '../ui/Notice'
 import { isServiceUnavailable, type SlotOption, type SlotState } from './api'
 import ContactFallback from './ContactFallback'
 import FieldError from './FieldError'
+import { consecutiveRun, durationOptions, rangeSummary, runLimitText } from './form'
 
 interface Props {
   slots: SlotOption[] | undefined
@@ -16,11 +17,16 @@ interface Props {
   /** 服務已暫停預約時，回到第一步改選服務 */
   onChooseService: () => void
   specialDateOnly: boolean
+  /** 服務可從一個時段起連續預約多個時段：選好開始的時段後，再選要預約多久 */
+  allowMultiSlot: boolean
   date: string
   slotId: string
+  /** 從 slotId 起連續預約的時段數 */
+  slotCount: number
   errors: { date?: string; time?: string }
   onDate: (iso: string) => void
   onSlot: (slotId: string) => void
+  onSlotCount: (count: number) => void
 }
 
 interface DateGroup {
@@ -30,9 +36,17 @@ interface DateGroup {
   state: SlotState
 }
 
-const STATE_LABEL: Record<SlotState, string> = {
+/** 日期的整體狀態：當天時段全部被預約為「已約滿」 */
+const DATE_LABEL: Record<SlotState, string> = {
   available: '可預約',
-  full: '額滿',
+  full: '已約滿',
+  closed: '暫停受理',
+}
+
+/** 時段的狀態：沒有名額（已被預約）為「已預約」；可預約的時段改顯示剩餘名額 */
+const SLOT_LABEL: Record<SlotState, string> = {
+  available: '可預約',
+  full: '已預約',
   closed: '暫停受理',
 }
 
@@ -54,11 +68,14 @@ function groupByDate(slots: SlotOption[]): DateGroup[] {
 
 function slotStatusText(slot: SlotOption): string {
   if (slot.state === 'available') return `剩 ${slot.remaining} 位`
-  return STATE_LABEL[slot.state]
+  return SLOT_LABEL[slot.state]
 }
 
-const chip =
-  'flex flex-col items-center justify-center rounded-[2px] border border-line-strong bg-white transition-colors peer-checked:border-vermilion peer-checked:bg-vermilion peer-checked:text-paper peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-vermilion peer-disabled:border-line peer-disabled:bg-paper-2 peer-disabled:text-ink-muted'
+const chipBase =
+  'flex flex-col items-center justify-center rounded-[2px] border transition-colors peer-checked:border-vermilion peer-checked:bg-vermilion peer-checked:text-paper peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-vermilion peer-disabled:border-line peer-disabled:bg-paper-2 peer-disabled:text-ink-muted'
+const chip = `${chipBase} border-line-strong bg-white`
+/** 包含在所選時間內、但不是開始的時段：淡色底，並以「已包含」文字標示（不只靠顏色） */
+const chipIncluded = `${chipBase} border-vermilion bg-[#fbf3f1]`
 
 export default function StepDateTime({
   slots,
@@ -67,14 +84,25 @@ export default function StepDateTime({
   onRetry,
   onChooseService,
   specialDateOnly,
+  allowMultiSlot,
   date,
   slotId,
+  slotCount,
   errors,
   onDate,
   onSlot,
+  onSlotCount,
 }: Props) {
   const groups = useMemo(() => (slots ? groupByDate(slots) : []), [slots])
   const selectedGroup = groups.find((g) => g.iso === date)
+  // 可連續預約的服務：從所選的開始時段往後，最多可以連續預約的時段
+  const run = useMemo(
+    () => (allowMultiSlot && slots && slotId ? consecutiveRun(slots, slotId) : undefined),
+    [allowMultiSlot, slots, slotId],
+  )
+  // 所選長度仍在可連續預約的範圍內才標示整段；超出（名額剛變動）時不標示，請使用者重新選擇長度
+  const range = run && slotCount >= 1 && slotCount <= run.slots.length ? run.slots.slice(0, slotCount) : undefined
+  const includedIds = new Set(range?.slice(1).map((s) => s.id))
 
   const heading = (
     <div>
@@ -153,7 +181,7 @@ export default function StepDateTime({
       </p>
 
       {noneAvailable && (
-        <ContactFallback title="近期時段都已額滿或暫停受理">
+        <ContactFallback title="近期時段都已約滿或暫停受理">
           <p>請透過 LINE 或電話與本宮聯繫，詢問其他可辦理的日期。</p>
         </ContactFallback>
       )}
@@ -179,10 +207,10 @@ export default function StepDateTime({
                   <span className="text-sm">{month}月</span>
                   <span className="font-serif text-2xl leading-tight tabular-nums">{day}</span>
                   <span className="text-sm">週{weekday}</span>
-                  <span className="mt-0.5 text-xs">{STATE_LABEL[g.state]}</span>
+                  <span className="mt-0.5 text-xs">{DATE_LABEL[g.state]}</span>
                 </span>
                 <span className="sr-only">
-                  {formatDate(g.iso)}，{STATE_LABEL[g.state]}
+                  {formatDate(g.iso)}，{DATE_LABEL[g.state]}
                 </span>
               </label>
             )
@@ -193,10 +221,14 @@ export default function StepDateTime({
 
       <fieldset id="field-time" className="min-w-0" aria-describedby={errors.time ? 'err-time' : undefined}>
         <legend className="text-lg font-medium">預約時段</legend>
+        {allowMultiSlot && selectedGroup && (
+          <p className="mt-1 text-[0.9375rem] text-ink-muted">這項服務可以連續預約多個時段：先選開始的時段，再選要預約多久。</p>
+        )}
         {selectedGroup ? (
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
             {selectedGroup.slots.map((s) => {
               const enabled = s.state === 'available'
+              const included = includedIds.has(s.id)
               return (
                 <label key={s.id} className={`relative ${enabled ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
                   <input
@@ -208,14 +240,19 @@ export default function StepDateTime({
                     onChange={() => onSlot(s.id)}
                     className="peer sr-only"
                   />
-                  <span className={`${chip} min-h-16 px-2 py-2`} aria-hidden="true">
+                  <span className={`${included ? chipIncluded : chip} min-h-16 px-2 py-2`} aria-hidden="true">
                     <span className="font-medium tabular-nums">
                       {s.start}–{s.end}
                     </span>
-                    <span className="text-sm">{slotStatusText(s)}</span>
+                    {included ? (
+                      <span className="text-sm font-medium text-vermilion-deep">已包含</span>
+                    ) : (
+                      <span className="text-sm">{slotStatusText(s)}</span>
+                    )}
                   </span>
                   <span className="sr-only">
                     {s.start} 到 {s.end}，{slotStatusText(s)}
+                    {included && '，已包含在您選的時間內'}
                   </span>
                 </label>
               )
@@ -228,6 +265,47 @@ export default function StepDateTime({
         )}
         <FieldError id="err-time" message={errors.time} />
       </fieldset>
+
+      {run && run.slots.length > 0 && (
+        <div className="space-y-6">
+          <fieldset id="field-slot-count" className="min-w-0" aria-describedby="slot-count-hint">
+            <legend className="text-lg font-medium">要預約多久？</legend>
+            {/* 依文字寬度排列，選項文字（含勾號）不換行 */}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {durationOptions(run).map((option) => (
+                <label key={option.count} className="relative cursor-pointer">
+                  <input
+                    type="radio"
+                    name="slotCount"
+                    value={option.count}
+                    checked={slotCount === option.count}
+                    onChange={() => onSlotCount(option.count)}
+                    className="peer sr-only"
+                  />
+                  <span className={`${chip} min-h-12 min-w-28 whitespace-nowrap px-4 py-2 text-center font-medium tabular-nums`}>
+                    {/* 勾號：選取狀態不只靠顏色辨識 */}
+                    <span className="inline-flex items-center gap-1.5">
+                      {slotCount === option.count && <Check size={16} strokeWidth={2.5} aria-hidden="true" className="shrink-0" />}
+                      {option.label}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p id="slot-count-hint" className="mt-3 text-[0.9375rem] text-ink-muted">
+              {runLimitText(run)}
+            </p>
+          </fieldset>
+          {/* 所選時間的摘要；改長度時由螢幕閱讀器念出 */}
+          <div aria-live="polite">
+            {range && (
+              <p className="border-l-2 border-vermilion bg-white px-5 py-4">
+                您選的時間：<span className="font-medium tabular-nums">{rangeSummary(range)}</span>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

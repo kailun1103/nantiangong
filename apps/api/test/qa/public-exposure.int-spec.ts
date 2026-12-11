@@ -210,7 +210,7 @@ describe('QA：公開 API 不洩漏內部欄位', () => {
     // 公開圖片只給衍生圖網址；匿名取得原檔被拒，衍生圖可讀
     const detail = responses.find(([label]) => label === `services/${slug}`)?.[1]
     const image = readPath(detail?.body, 'data', 'image')
-    expect(Object.keys(Object(image)).sort()).toEqual(['alt', 'focalX', 'focalY', 'height', 'mediaId', 'src', 'srcSet', 'width'])
+    expect(Object.keys(Object(image)).sort()).toEqual(['alt', 'focalX', 'focalY', 'height', 'mediaId', 'src', 'srcSet', 'width', 'zoom'])
     expect(String(readPath(image, 'src'))).toMatch(new RegExp(`^/media/${mediaId}/w\\d+`))
     expect((await t.http().get(`/media/${mediaId}/original`)).status).toBeGreaterThanOrEqual(400)
     await t.http().get(`/media/${mediaId}/w400`).expect(200)

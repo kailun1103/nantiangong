@@ -9,6 +9,16 @@ import type { PublicImage } from './image'
 /** 長文 JSON（Tiptap doc）；由 lib/rich-text 驗證後輸出 */
 export type RichTextDoc = unknown
 
+/** 官網顯示的社群帳號（Instagram、Facebook） */
+export interface SocialAccount {
+  /** 帳號說明，例如「南天宮」；未填時為 null */
+  label: string | null
+  /** 帳號 https 網址 */
+  url: string
+  /** 顯示用帳號名稱，例如「@nantiangong」；網址看不出帳號時為網址本身（不含 https://） */
+  handle: string
+}
+
 /**
  * 官網共用的宮廟與聯絡資訊（已發布的宮廟資料與網站設定）。
  * 由 hooks/useSiteInfo.ts 提供給各元件；預約流程（booking-ui）也使用，欄位只增不改。
@@ -26,6 +36,10 @@ export interface SiteInfo {
   phoneHref: string
   /** 官方 LINE（https 網址） */
   lineUrl: string
+  /** Instagram 帳號，依顯示順序；未設定時為空陣列 */
+  instagramAccounts: SocialAccount[]
+  /** Facebook 帳號，依顯示順序；未設定時為空陣列 */
+  facebookAccounts: SocialAccount[]
   /** 完整地址（含樓層），例如「台北市文山區景福街162號2樓」 */
   address: string
   /** 地址第一行（縣市區），例如「台北市文山區」 */

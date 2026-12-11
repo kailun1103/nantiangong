@@ -4,7 +4,7 @@ import type { ApiContentKind } from '../../../pages/admin/content/kinds'
 import type { DraftSaveRequest } from './draftSaveQueue'
 import { parseEntry, parseListItem, parseRevision, parseRevisionDetail, type ContentListItem } from './parse'
 import { parsePayload } from './parsePayload'
-import { contentCall } from './request'
+import { contentCall, contentCallEmpty } from './request'
 
 /*
  * 內容 API 的請求函式（不含快取處理；快取由 hooks 處理）。
@@ -150,6 +150,14 @@ export async function archiveContent<K extends ApiContentKind>(
 export async function unarchiveContent<K extends ApiContentKind>(kind: K, id: string, expectedVersion: number) {
   const body = await contentCall(apiClient.POST(`${BASE}/unarchive`, { ...path(kind, id), body: { expectedVersion } }))
   return parseEntry(kind, body.data)
+}
+
+/**
+ * 永久刪除（主管）：只限從未發布過的多筆內容，草稿與所有版本一併移除；成功回 204。
+ * 發布過、仍被引用或 SERVICE 已有預約紀錄時回 409（INVALID_TRANSITION／CONTENT_IN_USE），版本不符回 EDIT_CONFLICT。
+ */
+export async function deleteContent(kind: ApiContentKind, id: string, expectedVersion: number): Promise<void> {
+  await contentCallEmpty(apiClient.DELETE(BASE, { params: { path: { kind, id }, query: { expectedVersion } } }))
 }
 
 export async function fetchPublishCheck(kind: ApiContentKind, id: string, signal?: AbortSignal) {

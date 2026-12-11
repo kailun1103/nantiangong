@@ -10,6 +10,8 @@ function payloadOf(patch: Partial<SiteSettingsPayload> = {}): SiteSettingsPayloa
     phoneDisplay: '',
     phoneTel: '',
     lineUrl: '',
+    instagramAccounts: [],
+    facebookAccounts: [],
     address: { line1: '台北市文山區', line2: '景福街162號', floor: '2樓' },
     mapQuery: '台北市文山區景福街162號',
     mrt: '',

@@ -9,7 +9,7 @@ export default function UpcomingEvents({ events }: { events: EventSummary[] }) {
 
   return (
     <section aria-labelledby="home-events" className="border-t border-line">
-      <div className="wrap py-20 md:py-28">
+      <div className="wrap py-20">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <SectionTitle id="home-events" title="近期法會" />
           <Link to="/events" className="text-link">

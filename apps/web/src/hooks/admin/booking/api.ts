@@ -99,13 +99,20 @@ export async function changeAppointmentStatus(id: string, payload: StatusChangeP
 export interface ReschedulePayload {
   expectedVersion: number
   serviceId: string
+  /** 新的第一個時段 */
   slotId: string
+  /** 從 slotId 起連續占用的時段數；畫面一律帶上（API 未提供時會維持目前的時段數） */
+  slotCount: number
   reason: string
 }
 
+type RescheduleBody = operations['adminAppointmentsReschedule']['requestBody']['content']['application/json']
+
 export async function rescheduleAppointment(id: string, payload: ReschedulePayload): Promise<AppointmentDetail> {
-  const body = await unwrap(apiClient.PATCH('/api/v1/admin/appointments/{id}/reschedule', { params: { path: { id } }, body: payload }))
-  return body.data
+  // 一律送出 slotCount：API 未提供時維持目前的時段數，縮成一個時段也要明確指定
+  const body: RescheduleBody = payload
+  const result = await unwrap(apiClient.PATCH('/api/v1/admin/appointments/{id}/reschedule', { params: { path: { id } }, body }))
+  return result.data
 }
 
 export interface NotesPayload {
@@ -192,6 +199,8 @@ export interface BookingServiceUpdatePayload {
   expectedVersion: number
   bookingEnabled: boolean
   specialDateOnly: boolean
+  /** 可連續預約多個時段；關閉只影響之後的新申請 */
+  allowMultiSlot: boolean
 }
 
 export async function updateBookingService(id: string, payload: BookingServiceUpdatePayload): Promise<AdminBookingService> {

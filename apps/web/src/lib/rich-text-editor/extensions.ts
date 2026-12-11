@@ -1,4 +1,5 @@
 import { Node, mergeAttributes, type Extensions } from '@tiptap/core'
+import { Placeholder } from '@tiptap/extensions'
 import StarterKit from '@tiptap/starter-kit'
 import { RICH_TEXT_LIMITS, isAllowedHref, isMediaId, mediaPreviewUrl, type MediaImageAttrs } from './allowlist'
 
@@ -80,8 +81,20 @@ export const MediaImage = Node.create({
   },
 })
 
-/** 編輯器使用的全部 extension；mediaImage 可傳入加上 node view 的版本 */
-export function createRichTextExtensions(mediaImage: typeof MediaImage = MediaImage): Extensions {
+export interface RichTextExtensionOptions {
+  /** 加上 node view 的 mediaImage 版本 */
+  mediaImage?: typeof MediaImage
+  /**
+   * 是否提供標題。關閉時 schema 不含 heading：打「## 」或貼上 <h2> 都會變成一般段落；
+   * 舊內容的標題要先以 headingsToParagraphs 轉換，否則 Tiptap 會因不認得的節點而清空內容。
+   */
+  headings?: boolean
+  /** 編輯器空白時的提示文字 */
+  placeholder?: string
+}
+
+/** 編輯器使用的全部 extension */
+export function createRichTextExtensions({ mediaImage = MediaImage, headings = true, placeholder }: RichTextExtensionOptions = {}): Extensions {
   return [
     StarterKit.configure({
       blockquote: false,
@@ -90,7 +103,7 @@ export function createRichTextExtensions(mediaImage: typeof MediaImage = MediaIm
       horizontalRule: false,
       strike: false,
       underline: false,
-      heading: { levels: [2, 3] },
+      heading: headings ? { levels: [2, 3] } : false,
       link: {
         openOnClick: false,
         autolink: true,
@@ -103,5 +116,7 @@ export function createRichTextExtensions(mediaImage: typeof MediaImage = MediaIm
       },
     }),
     mediaImage,
+    // 只在整份文件空白時顯示（樣式見 RichTextEditor 的 is-editor-empty）
+    ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
   ]
 }

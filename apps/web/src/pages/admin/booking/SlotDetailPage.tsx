@@ -16,6 +16,7 @@ import SlotCopyPanel from '../../../components/admin/booking/SlotCopyPanel'
 import SlotForm from '../../../components/admin/booking/SlotForm'
 import { SlotOpenBadge, SlotUsage } from '../../../components/admin/booking/SlotBits'
 import { STALE_MESSAGE, bookingErrorMessage, isStaleError } from '../../../components/admin/booking/bookingErrors'
+import { formatClockRange } from '../../../components/admin/booking/labels'
 import { mapSlotFieldErrors, slotToForm, toUpdateSlotInput, type SlotFormErrors } from '../../../components/admin/booking/slotFormModel'
 import { monthOf, slotClock } from '../../../components/admin/booking/slotUtils'
 
@@ -104,6 +105,7 @@ function SlotEditor({ slot, services }: { slot: AdminSlotDetail; services: Admin
 
 function SlotView({ slot }: { slot: AdminSlotDetail }) {
   const services = useBookingServices()
+  const hasMultiSlot = slot.activeAppointments.some((a) => a.slotCount > 1)
   return (
     <div className="flex flex-col gap-8">
       <section aria-labelledby="slot-usage-title" className="border border-line bg-paper-2/50 p-4 md:p-6">
@@ -116,6 +118,7 @@ function SlotView({ slot }: { slot: AdminSlotDetail }) {
             <SlotOpenBadge isOpen={slot.isOpen} />
           </span>
         </p>
+        {hasMultiSlot && <p className="mt-2 text-[0.9375rem] text-ink-muted">連續預約多個時段的申請，在涵蓋的每個時段都各占一個名額，所以也會列在這裡。</p>}
         {slot.activeAppointments.length > 0 ? (
           <ul className="mt-3 divide-y divide-line border-y border-line">
             {slot.activeAppointments.map((a) => (
@@ -123,6 +126,7 @@ function SlotView({ slot }: { slot: AdminSlotDetail }) {
                 <Link to={`/admin/appointments/${a.id}`} className="text-link">
                   {a.reference} {a.participantName}
                 </Link>
+                <span className="tabular-nums text-ink-soft">{formatClockRange(a.startTime, a.endTime, a.slotCount)}</span>
                 <span className="text-ink-soft">{a.serviceName}</span>
                 <AppointmentStatusBadge status={a.status} />
               </li>

@@ -13,6 +13,8 @@ interface Props {
   /** API 傳來的長文 JSON（Tiptap doc）；格式不符時不輸出任何內容 */
   doc: unknown
   className?: string
+  /** 文字顏色：soft 為一般內文（預設）；ink 為較深的主要內文 */
+  tone?: 'soft' | 'ink'
 }
 
 function LinkText({ link, children }: { link: SafeLink; children: ReactNode }) {
@@ -112,9 +114,10 @@ function renderBlocks(blocks: Block[]): ReactNode[] {
   return blocks.map(renderBlock)
 }
 
-export default function RichText({ doc, className = '' }: Props) {
+export default function RichText({ doc, className = '', tone = 'soft' }: Props) {
   const blocks = parseRichText(doc)
   if (!blocks.length) return null
-  const classes = ['space-y-4 leading-relaxed text-ink-soft', className].filter(Boolean).join(' ')
+  // wrap-anywhere：長串數字或網址也能斷行，並縮小最小內容寬度；放在手機版單欄 grid 時不會把整欄撐得比螢幕寬
+  const classes = ['space-y-4 leading-relaxed wrap-anywhere', tone === 'ink' ? 'text-ink' : 'text-ink-soft', className].filter(Boolean).join(' ')
   return <div className={classes}>{renderBlocks(blocks)}</div>
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeHrefProblem, isAllowedHref } from './allowlist'
-import { normalizeRichTextDoc, richTextIssues, richTextStats, richTextToPlainText } from './normalize'
+import { headingsToParagraphs, normalizeRichTextDoc, richTextIssues, richTextStats, richTextToPlainText } from './normalize'
 
 const MEDIA_ID = '3f2b8c1e-7a4d-4e2b-9c1a-0d5e6f7a8b9c'
 
@@ -142,5 +142,31 @@ describe('richTextToPlainText', () => {
       ],
     })
     expect(richTextToPlainText(doc)).toBe('### 準備\n• 香\n• 金紙\n［圖片：正殿／2026］')
+  })
+})
+
+describe('headingsToParagraphs', () => {
+  it('標題（含清單內）改成段落，文字與格式保留，其他區塊不變', () => {
+    const doc = normalizeRichTextDoc({
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '師承', marks: [{ type: 'bold' }] }] },
+        { type: 'heading', attrs: { level: 3 } },
+        {
+          type: 'bulletList',
+          content: [{ type: 'listItem', content: [{ type: 'paragraph' }, { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: '入道' }] }] }],
+        },
+        { type: 'mediaImage', attrs: { mediaId: MEDIA_ID, alt: '道長' } },
+      ],
+    })
+    expect(headingsToParagraphs(doc).content).toEqual([
+      { type: 'paragraph', content: [{ type: 'text', text: '師承', marks: [{ type: 'bold' }] }] },
+      { type: 'paragraph' },
+      {
+        type: 'bulletList',
+        content: [{ type: 'listItem', content: [{ type: 'paragraph' }, { type: 'paragraph', content: [{ type: 'text', text: '入道' }] }] }],
+      },
+      { type: 'mediaImage', attrs: { mediaId: MEDIA_ID, alt: '道長' } },
+    ])
   })
 })

@@ -210,6 +210,30 @@ export class SiteAddressDto {
   floor!: string
 }
 
+export class SiteInstagramAccountDto {
+  @Text(MAX.site.instagramLabel, 'Instagram 帳號說明', '官網顯示在帳號旁的簡短說明，例如「南天宮」；可為空字串')
+  label!: string
+
+  @ApiProperty({ maxLength: MAX.site.instagramUrl, description: 'Instagram 帳號網址（https）；草稿可為空字串，發布時必填' })
+  @IsString({ message: 'Instagram 網址必須是文字' })
+  @MaxLength(MAX.site.instagramUrl, { message: `Instagram 網址不可超過 ${MAX.site.instagramUrl} 字` })
+  @ValidateIf((_object: object, value: unknown) => value !== '')
+  @IsHttpsUrlValue({ message: 'Instagram 網址必須是 https 開頭的網址' })
+  url!: string
+}
+
+export class SiteFacebookAccountDto {
+  @Text(MAX.site.facebookLabel, 'Facebook 帳號說明', '官網顯示在帳號旁的簡短說明，例如「南天宮」；可為空字串')
+  label!: string
+
+  @ApiProperty({ maxLength: MAX.site.facebookUrl, description: 'Facebook 粉絲專頁或個人檔案網址（https）；草稿可為空字串，發布時必填' })
+  @IsString({ message: 'Facebook 網址必須是文字' })
+  @MaxLength(MAX.site.facebookUrl, { message: `Facebook 網址不可超過 ${MAX.site.facebookUrl} 字` })
+  @ValidateIf((_object: object, value: unknown) => value !== '')
+  @IsHttpsUrlValue({ message: 'Facebook 網址必須是 https 開頭的網址' })
+  url!: string
+}
+
 export class SiteSeoDefaultsDto {
   @Text(MAX.site.siteTitle, '網站標題', '首頁 title 與各頁標題後綴')
   siteTitle!: string
@@ -254,6 +278,30 @@ export class SiteSettingsPayloadDto {
   @ValidateIf((_object: object, value: unknown) => value !== '')
   @IsHttpsUrlValue({ message: 'LINE 網址必須是 https 開頭的網址' })
   lineUrl!: string
+
+  @ApiProperty({
+    type: () => [SiteInstagramAccountDto],
+    maxItems: MAX.site.instagramAccounts,
+    description: 'Instagram 帳號，依官網顯示順序；空陣列表示未設定',
+  })
+  @IsArray({ message: 'Instagram 帳號格式不正確' })
+  @ArrayMaxSize(MAX.site.instagramAccounts, { message: `Instagram 帳號最多 ${MAX.site.instagramAccounts} 個` })
+  @IsObject({ each: true, message: 'Instagram 帳號格式不正確' })
+  @ValidateNested({ each: true })
+  @Type(() => SiteInstagramAccountDto)
+  instagramAccounts!: SiteInstagramAccountDto[]
+
+  @ApiProperty({
+    type: () => [SiteFacebookAccountDto],
+    maxItems: MAX.site.facebookAccounts,
+    description: 'Facebook 帳號，依官網顯示順序；空陣列表示未設定',
+  })
+  @IsArray({ message: 'Facebook 帳號格式不正確' })
+  @ArrayMaxSize(MAX.site.facebookAccounts, { message: `Facebook 帳號最多 ${MAX.site.facebookAccounts} 個` })
+  @IsObject({ each: true, message: 'Facebook 帳號格式不正確' })
+  @ValidateNested({ each: true })
+  @Type(() => SiteFacebookAccountDto)
+  facebookAccounts!: SiteFacebookAccountDto[]
 
   @ApiProperty({ type: () => SiteAddressDto })
   @IsObject({ message: '地址格式不正確' })

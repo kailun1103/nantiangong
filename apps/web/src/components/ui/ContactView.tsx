@@ -6,6 +6,7 @@ import InfoList, { Pending } from './InfoList'
 import LineQrCode from './LineQrCode'
 import PageHeader from './PageHeader'
 import NewWindowHint from './NewWindowHint'
+import SocialPills from './SocialPills'
 
 /**
  * 聯絡交通內容；官網聯絡頁與網站設定草稿預覽共用。
@@ -39,17 +40,15 @@ export default function ContactView() {
                 ),
               },
               {
-                label: '官方 LINE',
+                label: '社群',
                 value: (
-                  <a
-                    href={contact.lineUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="break-all underline decoration-gold underline-offset-4 hover:text-vermilion"
-                  >
-                    {contact.lineUrl.replace(/^https:\/\//, '')}
-                    <NewWindowHint />
-                  </a>
+                  <SocialPills
+                    instagram={contact.instagramAccounts}
+                    facebook={contact.facebookAccounts}
+                    lineUrl={contact.lineUrl}
+                    // 按鈕比一行字高，往上下各收一點，第一排按鈕文字與左邊的「社群」對齊
+                    className="-my-1.5"
+                  />
                 ),
               },
               { label: '開放時間', value: contact.openingHours ?? <Pending>{FALLBACK.visit}</Pending> },

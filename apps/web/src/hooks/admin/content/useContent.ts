@@ -9,6 +9,7 @@ import type { DraftSaveRequest } from './draftSaveQueue'
 import {
   archiveContent,
   createContent,
+  deleteContent,
   duplicateContent,
   fetchContentEntry,
   fetchAllContent,
@@ -26,6 +27,7 @@ import {
   unpublishContent,
   type ContentListQuery,
 } from './api'
+import { mediaKeys } from '../media/keys'
 import { contentKeys } from './keys'
 import { parseImpact, parsePublishCheck } from './parse'
 
@@ -173,6 +175,23 @@ export function useDuplicateContent<K extends ApiContentKind>(kind: K) {
     onSuccess: (entry) => {
       storeEntry(queryClient, kind, entry.id, entry)
       invalidateCollections(queryClient, kind)
+    },
+  })
+}
+
+/** 永久刪除從未發布過的內容（主管）；expectedVersion 為列表上的草稿版本 */
+export function useDeleteContent(kind: ApiContentKind) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { id: string; expectedVersion: number }) => deleteContent(kind, input.id, input.expectedVersion),
+    onSuccess: (_result, { id }) => {
+      // 這筆已不存在：直接移除詳細與版本快取，不重新取得（只會得到 404）
+      queryClient.removeQueries({ queryKey: contentKeys.detail(kind, id) })
+      queryClient.removeQueries({ queryKey: contentKeys.revisions(kind, id) })
+      queryClient.removeQueries({ queryKey: ['content', kind, 'revision', id] })
+      invalidateCollections(queryClient, kind)
+      // 這筆內容用到的照片少了使用位置（媒體庫的使用位置、使用中篩選）
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
     },
   })
 }

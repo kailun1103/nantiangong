@@ -1,4 +1,6 @@
 import type { ApiSchemas } from '@nantiangong/contracts'
+import { facebookName } from '../facebook'
+import { instagramHandle } from '../instagram'
 import type { PublicImage } from './image'
 import type {
   DeityView,
@@ -45,6 +47,7 @@ export function toImage(dto: ImageDto | null | undefined): PublicImage | null {
     alt: dto.alt,
     focalX: dto.focalX,
     focalY: dto.focalY,
+    zoom: dto.zoom,
     width: dto.width,
     height: dto.height,
     src: dto.src,
@@ -69,6 +72,13 @@ export function toSiteInfo(dto: SiteDto['info']): SiteInfo {
     phoneDisplay: dto.phoneDisplay,
     phoneHref: dto.phoneHref,
     lineUrl: dto.lineUrl,
+    // 舊版 API 回應沒有這些欄位時視為沒有帳號
+    instagramAccounts: (dto.instagramAccounts ?? [])
+      .filter((account) => account.url.trim() !== '')
+      .map((account) => ({ label: text(account.label), url: account.url, handle: instagramHandle(account.url) })),
+    facebookAccounts: (dto.facebookAccounts ?? [])
+      .filter((account) => account.url.trim() !== '')
+      .map((account) => ({ label: text(account.label), url: account.url, handle: facebookName(account.url) })),
     address: dto.address,
     addressLine1: dto.addressLine1,
     addressLine2: dto.addressLine2,

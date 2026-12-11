@@ -34,7 +34,12 @@ export default function BookingServicesPage() {
     {
       key: 'booking',
       header: '線上預約',
-      cell: (s) => (s.bookingEnabled ? <StatusBadge tone="success">開啟</StatusBadge> : <StatusBadge tone="muted">關閉</StatusBadge>),
+      cell: (s) => (
+        <div className="flex flex-col items-start gap-1">
+          {s.bookingEnabled ? <StatusBadge tone="success">開啟</StatusBadge> : <StatusBadge tone="muted">關閉</StatusBadge>}
+          {s.allowMultiSlot && <span className="text-sm text-ink-soft">可連續預約多個時段</span>}
+        </div>
+      ),
     },
     { key: 'special', header: '特殊日限制', cell: (s) => (s.specialDateOnly ? '僅特定日期' : '—') },
     {

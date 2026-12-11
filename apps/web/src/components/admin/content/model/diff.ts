@@ -39,8 +39,9 @@ function describeMediaRef(value: JsonRecord): string {
     typeof value.focalX === 'number' && typeof value.focalY === 'number'
       ? `，焦點 ${Math.round(value.focalX * 100)}%／${Math.round(value.focalY * 100)}%`
       : ''
+  const zoom = typeof value.zoom === 'number' && value.zoom > 1 ? `，放大 ${Math.round(value.zoom * 100) / 100} 倍` : ''
   const id = typeof value.mediaId === 'string' ? value.mediaId.slice(0, 8) : ''
-  return `照片 ${id}（${alt}${focal}）`
+  return `照片 ${id}（${alt}${focal}${zoom}）`
 }
 
 function labelFor(path: string, labels: FieldLabels): string {

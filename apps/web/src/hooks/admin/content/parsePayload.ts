@@ -2,6 +2,7 @@ import { InvalidResponseError } from '../../../lib/api/errors'
 import { normalizeRichTextDoc } from '../../../lib/rich-text-editor/normalize'
 import type { RichTextDoc } from '../../../lib/rich-text-editor/allowlist'
 import type { ContentMediaRef } from '../../../components/admin/content/model/media'
+import { CONTENT_LIMITS } from '../../../components/admin/content/model/limits'
 import {
   DEITY_CATEGORIES,
   HOME_SECTION_TYPES,
@@ -11,6 +12,7 @@ import {
   type EventPayload,
   type HomePayload,
   type HomeSection,
+  type SocialAccountInput,
   type PayloadByApiKind,
   type PriestPayload,
   type SeoPayload,
@@ -57,9 +59,15 @@ function unit(value: unknown): number {
   return Math.min(1, Math.max(0, n))
 }
 
+/** 放大倍率；舊資料沒有此欄位時為 1 */
+function zoom(value: unknown): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : 1
+  return Math.min(CONTENT_LIMITS.imageZoom.max, Math.max(CONTENT_LIMITS.imageZoom.min, n))
+}
+
 export function parseMediaRef(value: unknown): ContentMediaRef | null {
   if (!isRecord(value) || typeof value.mediaId !== 'string' || !value.mediaId) return null
-  return { mediaId: value.mediaId, alt: str(value.alt), focalX: unit(value.focalX), focalY: unit(value.focalY) }
+  return { mediaId: value.mediaId, alt: str(value.alt), focalX: unit(value.focalX), focalY: unit(value.focalY), zoom: zoom(value.zoom) }
 }
 
 function actionLink(value: unknown): ActionLink | null {
@@ -78,6 +86,11 @@ function seo(value: unknown): SeoPayload {
 
 function record(value: unknown): JsonRecord {
   return isRecord(value) ? value : {}
+}
+
+function socialAccounts(value: unknown): SocialAccountInput[] {
+  if (!Array.isArray(value)) return []
+  return value.filter(isRecord).map((item) => ({ label: str(item.label), url: str(item.url) }))
 }
 
 function deityCategory(value: unknown): DeityCategory {
@@ -135,6 +148,8 @@ const PARSERS: { [K in ApiContentKind]: (raw: JsonRecord) => PayloadByApiKind[K]
       phoneDisplay: str(raw.phoneDisplay),
       phoneTel: str(raw.phoneTel),
       lineUrl: str(raw.lineUrl),
+      instagramAccounts: socialAccounts(raw.instagramAccounts),
+      facebookAccounts: socialAccounts(raw.facebookAccounts),
       address: { line1: str(address.line1), line2: str(address.line2), floor: str(address.floor) },
       mapQuery: str(raw.mapQuery),
       mrt: str(raw.mrt),

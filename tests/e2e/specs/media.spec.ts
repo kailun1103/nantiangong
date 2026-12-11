@@ -26,7 +26,7 @@ import {
  *   U01：本檔在 desktop-chromium 與 mobile-chromium（390px）都執行。
  * 測試圖片執行時以 sharp 產生（support/media.ts），內容唯一，不使用 assets 下的原始照片。
  * 名稱依 media agent 回覆：上傳照片、處理中／可使用、使用位置、移到回收桶／還原、
- * MediaPicker 的「選擇圖片」對話框、使用這張圖片、替代文字、水平焦點／垂直焦點（0–1）。
+ * MediaPicker 的「選擇圖片」對話框（下一步：調整顯示 → 水平焦點／垂直焦點（0–1）、放大 → 使用這張圖片）、替代文字。
  */
 
 /** 對話框內名稱為標題的可選項目（option、radio 或 button 皆可） */
@@ -94,20 +94,29 @@ test.describe('媒體庫', () => {
     await page.goto(`/admin/content/events/${entry.id}`)
     const cover = page.getByRole('group', { name: /封面圖片/ })
     await cover.getByRole('button', { name: '選擇圖片' }).click()
-    const picker = page.getByRole('dialog', { name: /選擇圖片/ })
+    const picker = page.getByRole('dialog', { name: /選擇圖片|調整顯示/ })
     await picker.getByLabel('搜尋').fill(mediaTitle)
     await pickerItem(picker, mediaTitle).click()
+    await picker.getByRole('button', { name: '下一步：調整顯示' }).click()
+    await expect(picker.getByRole('heading', { name: '調整顯示' })).toBeVisible()
+    await picker.getByLabel('水平焦點').fill('0.25')
+    await picker.getByLabel('垂直焦點').fill('0.75')
+    await picker.getByLabel('放大', { exact: true }).fill('1.5')
     await picker.getByRole('button', { name: '使用這張圖片' }).click()
     await expect(picker).toBeHidden()
 
     const alt = `E2E 封面替代文字 ${unique.suffix}`
     await cover.getByLabel('替代文字').fill(alt)
-    await cover.getByLabel('水平焦點').fill('0.25')
-    await cover.getByLabel('垂直焦點').fill('0.75')
     await expectSaved(page)
     await expect
       .poll(async () => readPath((await readEntry(db, entry.id)).draftPayload, 'cover'))
-      .toMatchObject({ mediaId, alt, focalX: 0.25, focalY: 0.75 })
+      .toMatchObject({ mediaId, alt, focalX: 0.25, focalY: 0.75, zoom: 1.5 })
+
+    // 再次開啟「調整顯示」：帶入目前的設定，取消不會改動
+    await cover.getByRole('button', { name: '調整顯示' }).click()
+    await expect(picker.getByLabel('放大', { exact: true })).toHaveValue('1.5')
+    await picker.getByRole('button', { name: '取消' }).click()
+    await expect(picker).toBeHidden()
 
     await publishFromEditor(page)
     await expect.poll(async () => (await readEntry(db, entry.id)).publishedRevisionId).not.toBeNull()
@@ -123,6 +132,7 @@ test.describe('媒體庫', () => {
       expect(current?.mediaId).toBe(mediaId)
       if (testInfo.project.name === 'mobile-chromium') expect(current?.variant).not.toBe('w2400')
     expect(await img.evaluate((element) => getComputedStyle(element).objectPosition)).toBe('25% 75%')
+    expect(await img.evaluate((element) => getComputedStyle(element).scale)).toBe('1.5')
 
     // M05：發布後公開圖可匿名載入，原檔仍需登入
     const publicVariant = await request.get(mediaUrl(mediaId, 'w960'))

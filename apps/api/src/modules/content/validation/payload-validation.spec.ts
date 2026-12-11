@@ -3,7 +3,7 @@ import { requiredFieldIssues } from '../content-publish-check'
 import { collectEntryRefs, collectMediaRefs } from '../content-refs'
 import { CONTENT_KINDS } from '../content-kinds'
 import { isAllowedActionHref } from './links'
-import { defaultPayload, jsonEquals, validatePayload } from './payload-validation'
+import { defaultPayload, jsonEquals, readPayload, validatePayload } from './payload-validation'
 
 const MEDIA_ID = '3f1c2b9e-8d7a-4c6b-9e5f-1a2b3c4d5e6f'
 const ENTRY_ID = '6a0d8b8e-1111-4c6b-9e5f-1a2b3c4d5e6f'
@@ -103,6 +103,17 @@ describe('validatePayload', () => {
     const image = { mediaId: MEDIA_ID, alt: '', focalX: 1.5, focalY: 0.5 }
     expect(fieldErrorsOf(validatePayload('PRIEST', { ...defaultPayload('PRIEST'), image }))).toHaveProperty('image')
   })
+
+  it('圖片放大倍率可省略（舊資料）；有填時必須在 1..3', () => {
+    const base = { mediaId: MEDIA_ID, alt: '', focalX: 0.5, focalY: 0.5 }
+    expect(validatePayload('PRIEST', { ...defaultPayload('PRIEST'), image: base }).ok).toBe(true)
+    const zoomed = validatePayload('PRIEST', { ...defaultPayload('PRIEST'), image: { ...base, zoom: 2.5 } })
+    expect(zoomed.ok).toBe(true)
+    if (zoomed.ok && zoomed.payload.kind === 'PRIEST') expect(zoomed.payload.image?.zoom).toBe(2.5)
+    for (const zoom of [0.5, 3.5, Number.NaN, '2']) {
+      expect(fieldErrorsOf(validatePayload('PRIEST', { ...defaultPayload('PRIEST'), image: { ...base, zoom } }))).toHaveProperty('image')
+    }
+  })
 })
 
 describe('引用與發布必填', () => {
@@ -128,6 +139,75 @@ describe('引用與發布必填', () => {
     if (!result.ok) return
     const paths = requiredFieldIssues(result.payload, null, true).map((issue) => issue.path)
     expect(paths).toEqual(['slug', 'title', 'date', 'location', 'summary', 'description'])
+  })
+
+  it('網站資訊的 Instagram 帳號：https 網址、說明長度、最多 4 個；草稿可留空網址，發布時要求填寫', () => {
+    const base = defaultPayload('SITE_SETTINGS')
+    const withAccounts = (instagramAccounts: unknown): Record<string, unknown> => ({ ...base, instagramAccounts })
+    const two = [
+      { label: '南天宮', url: 'https://www.instagram.com/nantiangong/' },
+      { label: '', url: 'https://www.instagram.com/heguang/' },
+    ]
+    const ok = validatePayload('SITE_SETTINGS', withAccounts(two))
+    expect(ok.ok).toBe(true)
+    if (ok.ok && ok.payload.kind === 'SITE_SETTINGS') expect(ok.payload.instagramAccounts).toEqual(two)
+
+    const errorKeys = (value: unknown): string[] => Object.keys(fieldErrorsOf(validatePayload('SITE_SETTINGS', withAccounts(value))))
+    expect(errorKeys([{ label: '', url: 'http://instagram.com/x' }]).some((key) => key.startsWith('instagramAccounts'))).toBe(true)
+    expect(errorKeys([{ label: '說'.repeat(21), url: '' }]).some((key) => key.startsWith('instagramAccounts'))).toBe(true)
+    expect(errorKeys(Array.from({ length: 5 }, () => ({ label: '', url: '' }))).some((key) => key.startsWith('instagramAccounts'))).toBe(true)
+    expect(errorKeys([{ label: '', url: '', extra: 1 }]).some((key) => key.startsWith('instagramAccounts'))).toBe(true)
+    expect(errorKeys(['https://www.instagram.com/x/']).some((key) => key.startsWith('instagramAccounts'))).toBe(true)
+
+    const draft = validatePayload('SITE_SETTINGS', withAccounts([{ label: '禾光道室', url: '' }]))
+    expect(draft.ok).toBe(true)
+    if (!draft.ok) return
+    expect(requiredFieldIssues(draft.payload, null, false).map((issue) => issue.path)).toContain('instagramAccounts.0.url')
+  })
+
+  it('網站資訊的 Facebook 帳號：https 網址、說明長度、最多 4 個；草稿可留空網址，發布時要求填寫', () => {
+    const base = defaultPayload('SITE_SETTINGS')
+    const withAccounts = (facebookAccounts: unknown): Record<string, unknown> => ({ ...base, facebookAccounts })
+    const two = [
+      { label: '南天宮', url: 'https://www.facebook.com/nantiangong/' },
+      { label: '', url: 'https://www.facebook.com/profile.php?id=100064000000000' },
+    ]
+    const ok = validatePayload('SITE_SETTINGS', withAccounts(two))
+    expect(ok.ok).toBe(true)
+    if (ok.ok && ok.payload.kind === 'SITE_SETTINGS') expect(ok.payload.facebookAccounts).toEqual(two)
+
+    const errorKeys = (value: unknown): string[] => Object.keys(fieldErrorsOf(validatePayload('SITE_SETTINGS', withAccounts(value))))
+    expect(errorKeys([{ label: '', url: 'http://facebook.com/x' }]).some((key) => key.startsWith('facebookAccounts'))).toBe(true)
+    expect(errorKeys([{ label: '說'.repeat(21), url: '' }]).some((key) => key.startsWith('facebookAccounts'))).toBe(true)
+    expect(errorKeys(Array.from({ length: 5 }, () => ({ label: '', url: '' }))).some((key) => key.startsWith('facebookAccounts'))).toBe(true)
+    expect(errorKeys([{ label: '', url: '', extra: 1 }]).some((key) => key.startsWith('facebookAccounts'))).toBe(true)
+    expect(errorKeys(['https://www.facebook.com/x/']).some((key) => key.startsWith('facebookAccounts'))).toBe(true)
+
+    const draft = validatePayload('SITE_SETTINGS', withAccounts([{ label: '禾光道室', url: '' }]))
+    expect(draft.ok).toBe(true)
+    if (!draft.ok) return
+    expect(requiredFieldIssues(draft.payload, null, false).map((issue) => issue.path)).toContain('facebookAccounts.0.url')
+  })
+
+  it('之前保存、沒有 instagramAccounts 或 facebookAccounts 的網站資訊視為沒有帳號', () => {
+    const legacy = defaultPayload('SITE_SETTINGS')
+    delete legacy.instagramAccounts
+    delete legacy.facebookAccounts
+    expect(readPayload('SITE_SETTINGS', legacy)).toMatchObject({ instagramAccounts: [], facebookAccounts: [] })
+    const result = validatePayload('SITE_SETTINGS', legacy)
+    expect(result.ok).toBe(true)
+    if (result.ok && result.payload.kind === 'SITE_SETTINGS') {
+      expect(result.payload.instagramAccounts).toEqual([])
+      expect(result.payload.facebookAccounts).toEqual([])
+    }
+
+    // 只有 Instagram 的版本（Facebook 加入前保存的）也一樣
+    const instagramOnly: Record<string, unknown> = { ...defaultPayload('SITE_SETTINGS'), instagramAccounts: [{ label: '', url: 'https://www.instagram.com/x/' }] }
+    delete instagramOnly.facebookAccounts
+    expect(readPayload('SITE_SETTINGS', instagramOnly)).toMatchObject({
+      instagramAccounts: [{ label: '', url: 'https://www.instagram.com/x/' }],
+      facebookAccounts: [],
+    })
   })
 
   it('jsonEquals 不受鍵順序影響', () => {

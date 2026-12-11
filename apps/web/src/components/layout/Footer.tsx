@@ -4,7 +4,7 @@ import { usePublicSite } from '../../hooks/useSiteInfo'
 import { taipeiToday } from '../../lib/date'
 import { isRootLoaderData } from '../../lib/seo'
 import BrandMark from './BrandMark'
-import NewWindowHint from '../ui/NewWindowHint'
+import SocialPills from '../ui/SocialPills'
 
 export default function Footer() {
   const { info, temple } = usePublicSite()
@@ -58,16 +58,8 @@ export default function Footer() {
                 {info.phoneDisplay}
               </a>
             </li>
-            <li>
-              <a
-                href={info.lineUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-gold underline-offset-4 hover:text-vermilion"
-              >
-                官方 LINE
-                <NewWindowHint />
-              </a>
+            <li className="pt-2">
+              <SocialPills instagram={info.instagramAccounts} facebook={info.facebookAccounts} lineUrl={info.lineUrl} />
             </li>
           </ul>
         </div>

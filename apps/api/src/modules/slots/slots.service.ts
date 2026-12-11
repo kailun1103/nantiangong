@@ -124,17 +124,33 @@ export class SlotsService {
     const [dto] = await this.toAdminSlots(client, [slot])
     if (dto === undefined) throw new AppError('NOT_FOUND', SLOT_NOT_FOUND)
     const services = await serviceMap(client)
+    // 占用此時段的有效預約（含從較早時段連續占用到此時段的預約）
     const active = await client.appointment.findMany({
-      where: { slotId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
+      where: { slotHolds: { some: { slotId: id } }, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { id: true, reference: true, participantName: true, status: true, serviceId: true },
+      select: {
+        id: true,
+        reference: true,
+        participantName: true,
+        status: true,
+        serviceId: true,
+        slot: { select: { startsAt: true } },
+        endSlot: { select: { endsAt: true } },
+        _count: { select: { slotHolds: true } },
+      },
     })
     return {
       ...dto,
-      activeAppointments: active.map((appointment) => ({
-        ...appointment,
-        serviceName: services.get(appointment.serviceId)?.name ?? '',
-      })),
+      activeAppointments: active.map(({ slot: first, endSlot, _count, ...appointment }) => {
+        const clock = toSlotClock(first.startsAt, endSlot.endsAt)
+        return {
+          ...appointment,
+          serviceName: services.get(appointment.serviceId)?.name ?? '',
+          startTime: clock.startTime,
+          endTime: clock.endTime,
+          slotCount: Math.max(1, _count.slotHolds),
+        }
+      }),
       updatedBy: await this.lastEditor(client, id, slot.createdById),
     }
   }
@@ -411,14 +427,19 @@ export class SlotsService {
   private async toAdminSlots(client: DbClient, slots: SlotWithServices[]): Promise<AdminSlotDto[]> {
     if (slots.length === 0) return []
     const ids = slots.map((slot) => slot.id)
-    const [services, activeCounts, totals, movedAway] = await Promise.all([
+    // 預約紀錄以占用計算（多時段預約的每個時段都算）；改期離開的時段由紀錄的第一／最後時段判斷
+    const [services, activeCounts, totals, movedAway, movedAwayEnd] = await Promise.all([
       serviceMap(client),
       countActiveBySlot(client, ids),
-      client.appointment.groupBy({ by: ['slotId'], where: { slotId: { in: ids } }, _count: { _all: true } }),
+      client.appointmentSlotHold.groupBy({ by: ['slotId'], where: { slotId: { in: ids } }, _count: { _all: true } }),
       client.appointmentLog.groupBy({ by: ['fromSlotId'], where: { fromSlotId: { in: ids } }, _count: { _all: true } }),
+      client.appointmentLog.groupBy({ by: ['fromEndSlotId'], where: { fromEndSlotId: { in: ids } }, _count: { _all: true } }),
     ])
     const totalBySlot = new Map(totals.map((group) => [group.slotId, group._count._all]))
-    const movedBySlot = new Map(movedAway.map((group) => [group.fromSlotId, group._count._all]))
+    const movedBySlot = new Map<string | null, number>(movedAway.map((group) => [group.fromSlotId, group._count._all]))
+    for (const group of movedAwayEnd) {
+      movedBySlot.set(group.fromEndSlotId, (movedBySlot.get(group.fromEndSlotId) ?? 0) + group._count._all)
+    }
     const order = [...services.keys()]
 
     return slots.map((slot) => {
@@ -500,11 +521,14 @@ function overlapError(conflicts: ReadonlyArray<{ startsAt: Date; endsAt: Date }>
   return new AppError('SLOT_OVERLAP', { message, fieldErrors: { startTime: [message] } })
 }
 
-// 時段已有預約（含終態）或曾有預約改期離開時，起訖時間固定
+// 時段目前（或曾以終態）被預約占用、或曾是改期前後的第一／最後時段時，起訖時間固定。
+// 多時段預約改期離開後，原本中間的時段不再固定：預約紀錄只以第一與最後時段顯示時間，改動中間時段不影響紀錄
 async function hasAppointmentHistory(client: DbClient, slotId: string): Promise<boolean> {
-  const appointments = await client.appointment.count({ where: { slotId } })
-  if (appointments > 0) return true
-  const logs = await client.appointmentLog.count({ where: { OR: [{ fromSlotId: slotId }, { toSlotId: slotId }] } })
+  const holds = await client.appointmentSlotHold.count({ where: { slotId } })
+  if (holds > 0) return true
+  const logs = await client.appointmentLog.count({
+    where: { OR: [{ fromSlotId: slotId }, { toSlotId: slotId }, { fromEndSlotId: slotId }, { toEndSlotId: slotId }] },
+  })
   return logs > 0
 }
 
@@ -523,7 +547,11 @@ async function applyServiceChange(
   if (added.length > 0) await assertServicesExist(tx, added)
   if (removed.length > 0) {
     const affected = await tx.appointment.findMany({
-      where: { slotId: slot.id, serviceId: { in: removed }, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
+      where: {
+        slotHolds: { some: { slotId: slot.id } },
+        serviceId: { in: removed },
+        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { reference: true },
     })

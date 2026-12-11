@@ -17,6 +17,16 @@ describe('DTO 轉換', () => {
       phoneDisplay: '02-1234-5678',
       phoneHref: 'tel:+886212345678',
       lineUrl: 'https://lin.ee/test',
+      instagramAccounts: [
+        { label: '  南天宮 ', url: 'https://www.instagram.com/nantiangong/' },
+        { label: '', url: 'https://instagram.com/heguang?igsh=x' },
+        { label: '未填網址', url: '  ' },
+      ],
+      facebookAccounts: [
+        { label: ' 南天宮', url: 'https://www.facebook.com/nantiangong/' },
+        { label: '', url: 'https://www.facebook.com/profile.php?id=100064000000000' },
+        { label: '未填網址', url: '' },
+      ],
       address: '台北市測試街1號',
       addressLine1: '台北市',
       addressLine2: '測試街1號',
@@ -32,6 +42,20 @@ describe('DTO 轉換', () => {
     expect(info.mrt).toBeNull()
     expect(info.parking).toBeNull()
     expect(info.openingHours).toBe('每日 9:00–17:00')
+    // Instagram：網址空白的帳號不顯示；說明空白轉成 null；顯示 @帳號
+    expect(info.instagramAccounts).toEqual([
+      { label: '南天宮', url: 'https://www.instagram.com/nantiangong/', handle: '@nantiangong' },
+      { label: null, url: 'https://instagram.com/heguang?igsh=x', handle: '@heguang' },
+    ])
+    // Facebook：同樣規則；看不出專頁名稱時顯示網址
+    expect(info.facebookAccounts).toEqual([
+      { label: '南天宮', url: 'https://www.facebook.com/nantiangong/', handle: '@nantiangong' },
+      {
+        label: null,
+        url: 'https://www.facebook.com/profile.php?id=100064000000000',
+        handle: 'www.facebook.com/profile.php?id=100064000000000',
+      },
+    ])
   })
 
   it('服務代表字未填時用名稱第一個字；預約資訊只保留特定日期標記', () => {
@@ -43,7 +67,7 @@ describe('DTO 轉換', () => {
       tagline: '以命盤為本。',
       image: null,
       sortOrder: 0,
-      booking: { serviceId: 'c1d2e3f4-0000-4000-8000-000000000002', enabled: true, specialDateOnly: false },
+      booking: { serviceId: 'c1d2e3f4-0000-4000-8000-000000000002', enabled: true, specialDateOnly: false, allowMultiSlot: false },
     })
     expect(summary).toEqual({ slug: 'mingpan', name: '命盤論事', mark: '命', tagline: '以命盤為本。', specialDateOnly: false, image: null })
   })

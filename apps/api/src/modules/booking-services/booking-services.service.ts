@@ -55,14 +55,14 @@ export class BookingServicesService {
     return this.load(this.prisma, id, now)
   }
 
-  // 只改預約政策（開關、特殊日期）；與內容草稿無關。FOR UPDATE 鎖服務列並檢查版本
+  // 只改預約政策（開關、特殊日期、可連續預約多個時段）；與內容草稿無關。FOR UPDATE 鎖服務列並檢查版本
   async update(
     id: string,
     dto: UpdateBookingServiceDto,
     actorId: string,
     requestId: string | undefined,
   ): Promise<BookingServiceDto> {
-    if (dto.bookingEnabled === undefined && dto.specialDateOnly === undefined) {
+    if (dto.bookingEnabled === undefined && dto.specialDateOnly === undefined && dto.allowMultiSlot === undefined) {
       throw AppError.validation({ bookingEnabled: ['請至少修改一個設定'] })
     }
     return runInTransactionWithRetry(this.prisma, async (tx) => {
@@ -77,6 +77,10 @@ export class BookingServicesService {
       if (dto.specialDateOnly !== undefined && dto.specialDateOnly !== current.specialDateOnly) {
         changes.specialDateOnly = { from: current.specialDateOnly, to: dto.specialDateOnly }
       }
+      // 關閉只影響之後的新申請；既有的多時段預約保留
+      if (dto.allowMultiSlot !== undefined && dto.allowMultiSlot !== current.allowMultiSlot) {
+        changes.allowMultiSlot = { from: current.allowMultiSlot, to: dto.allowMultiSlot }
+      }
       // 值沒有變化時不遞增版本、不寫紀錄
       if (Object.keys(changes).length === 0) return this.load(tx, id, new Date())
 
@@ -85,6 +89,7 @@ export class BookingServicesService {
         data: {
           ...(dto.bookingEnabled === undefined ? {} : { bookingEnabled: dto.bookingEnabled }),
           ...(dto.specialDateOnly === undefined ? {} : { specialDateOnly: dto.specialDateOnly }),
+          ...(dto.allowMultiSlot === undefined ? {} : { allowMultiSlot: dto.allowMultiSlot }),
           version: { increment: 1 },
         },
       })
@@ -121,8 +126,8 @@ async function loadServiceStats(client: DbClient, ids: readonly string[], now: D
         WHERE ss."service_id" = bs."id" AND s."starts_at" > ${now}) AS "future_slot_count",
       (SELECT COUNT(*)::int FROM "slot_services" ss JOIN "appointment_slots" s ON s."id" = ss."slot_id"
         WHERE ss."service_id" = bs."id" AND s."starts_at" > ${now} AND s."is_open") AS "future_open_slot_count",
-      (SELECT COUNT(*)::int FROM "appointments" a JOIN "appointment_slots" s ON s."id" = a."slot_id"
-        WHERE a."service_id" = bs."id" AND s."starts_at" > ${now}
+      (SELECT COUNT(*)::int FROM "appointments" a JOIN "appointment_slots" s ON s."id" = a."end_slot_id"
+        WHERE a."service_id" = bs."id" AND s."ends_at" > ${now}
           AND a."status"::text = ANY(${[...ACTIVE_APPOINTMENT_STATUSES]}::text[])) AS "future_active_appointment_count"
     FROM "booking_services" bs
     WHERE bs."id" = ANY(${[...ids]}::uuid[])
@@ -147,6 +152,7 @@ function toBookingServiceDto(summary: BookingServiceSummary, stats: ServiceStats
     publicStatus: summary.publicStatus,
     bookingEnabled: summary.bookingEnabled,
     specialDateOnly: summary.specialDateOnly,
+    allowMultiSlot: summary.allowMultiSlot,
     bookable: isServiceBookable(summary),
     futureSlotCount: stats.futureSlotCount,
     futureOpenSlotCount: stats.futureOpenSlotCount,

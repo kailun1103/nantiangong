@@ -5,7 +5,7 @@ import ConfirmDialog from '../ui/ConfirmDialog'
 import { useToast } from '../ui/useToast'
 import { RESCHEDULE_TRIGGER_ID } from './rescheduleTrigger'
 import { STALE_MESSAGE, bookingErrorMessage, isStaleError } from './bookingErrors'
-import { APPOINTMENT_STATUS_LABELS, REASON_MAX, formatSlotRef, type AppointmentAction } from './labels'
+import { APPOINTMENT_STATUS_LABELS, REASON_MAX, formatAppointmentTime, type AppointmentAction } from './labels'
 
 interface Props {
   appointment: AppointmentDetail
@@ -30,7 +30,7 @@ const COPY: Record<AppointmentTargetStatus, ActionCopy> = {
     button: '確認預約',
     done: '已確認預約',
     title: '確認這筆預約？',
-    description: (a) => `已與 ${a.participantName} 聯繫並確認 ${formatSlotRef(a.slot)} 的「${a.service.name}」。確認後狀態改為「已確認」，名額維持占用。`,
+    description: (a) => `已與 ${a.participantName} 聯繫並確認 ${formatAppointmentTime(a)} 的「${a.service.name}」。確認後狀態改為「已確認」，名額維持占用。`,
     tone: 'default',
     reason: false,
     buttonClass: 'btn-primary',

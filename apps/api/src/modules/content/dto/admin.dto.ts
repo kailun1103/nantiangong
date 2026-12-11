@@ -223,6 +223,9 @@ export class ContentBookingDto {
 
   @ApiProperty()
   specialDateOnly!: boolean
+
+  @ApiProperty({ description: '可連續預約多個時段' })
+  allowMultiSlot!: boolean
 }
 
 export class ContentEntryDetailDto {
@@ -325,6 +328,13 @@ export class SaveDraftDto {
 
 export class ExpectedVersionDto {
   @ExpectedVersion()
+  expectedVersion!: number
+}
+
+// 永久刪除（DELETE 不帶 body）：版本放在查詢參數
+export class DeleteContentQueryDto {
+  @ExpectedVersion()
+  @Type(() => Number)
   expectedVersion!: number
 }
 

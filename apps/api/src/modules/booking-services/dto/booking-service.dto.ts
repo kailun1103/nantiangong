@@ -41,6 +41,9 @@ export class BookingServiceDto {
   @ApiProperty({ description: '特殊日期服務（只出現在明確加入此服務的時段，由宮方排定）' })
   specialDateOnly!: boolean
 
+  @ApiProperty({ description: '可連續預約多個時段（例如以一小時為單位、可約多個小時）；關閉時一筆只占一個時段' })
+  allowMultiSlot!: boolean
+
   @ApiProperty({ description: '內容已發布且預約開啟，民眾可以申請' })
   bookable!: boolean
 
@@ -50,7 +53,7 @@ export class BookingServiceDto {
   @ApiProperty({ type: 'integer', minimum: 0, description: '其中開放中的時段數' })
   futureOpenSlotCount!: number
 
-  @ApiProperty({ type: 'integer', minimum: 0, description: '此服務尚未開始的有效預約數（待確認＋已確認）' })
+  @ApiProperty({ type: 'integer', minimum: 0, description: '此服務尚未結束的有效預約數（待確認＋已確認；連續多個時段的預約以最後一個時段的結束判斷）' })
   futureActiveAppointmentCount!: number
 
   @ApiProperty({ type: 'integer', minimum: 1, description: '樂觀鎖版本；PATCH 時帶 expectedVersion' })
@@ -82,4 +85,9 @@ export class UpdateBookingServiceDto {
   @IsOptional()
   @IsBoolean({ message: '特殊日期設定必須是 true 或 false' })
   specialDateOnly?: boolean
+
+  @ApiPropertyOptional({ description: '可連續預約多個時段；關閉只影響新申請，既有的多時段預約保留' })
+  @IsOptional()
+  @IsBoolean({ message: '連續預約設定必須是 true 或 false' })
+  allowMultiSlot?: boolean
 }

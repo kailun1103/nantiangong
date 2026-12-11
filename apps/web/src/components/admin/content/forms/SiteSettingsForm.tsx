@@ -5,6 +5,7 @@ import StatusBadge from '../../ui/StatusBadge'
 import ContentMediaPicker from '../fields/ContentMediaPicker'
 import { USAGE_PREVIEWS } from '../model/media'
 import FormSection from '../fields/FormSection'
+import SocialAccountsField from '../fields/SocialAccountsField'
 import RichTextField from '../fields/RichTextField'
 import TextField from '../fields/TextField'
 import { fieldError } from '../model/issues'
@@ -139,6 +140,26 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
           description="https:// 開頭；官網的 LINE 按鈕與 QR Code 都使用這個網址。"
           placeholder="https://"
           error={fieldError(errors, 'lineUrl') ?? lineUrlHint}
+          readOnly={readOnly}
+        />
+        <SocialAccountsField
+          platform="instagram"
+          accounts={payload.instagramAccounts}
+          onChange={(instagramAccounts) => set('instagramAccounts', instagramAccounts)}
+          maxAccounts={MAX.instagramAccounts}
+          maxLabelLength={MAX.instagramLabel}
+          maxUrlLength={MAX.instagramUrl}
+          errors={errors}
+          readOnly={readOnly}
+        />
+        <SocialAccountsField
+          platform="facebook"
+          accounts={payload.facebookAccounts}
+          onChange={(facebookAccounts) => set('facebookAccounts', facebookAccounts)}
+          maxAccounts={MAX.facebookAccounts}
+          maxLabelLength={MAX.facebookLabel}
+          maxUrlLength={MAX.facebookUrl}
+          errors={errors}
           readOnly={readOnly}
         />
       </FormSection>

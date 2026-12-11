@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength, ValidateIf } from 'class-validator'
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator'
 import { PaginationQueryDto } from '../../../common/http/pagination.dto'
 import { AppointmentLogAction, AppointmentStatus } from '../../../generated/prisma/enums'
 import { IsCalendarDate, QueryBoolean, Trim, TrimToNull } from '../../booking-services/booking-validators'
@@ -12,6 +12,8 @@ export const INTERNAL_NOTE_MAX = 1000
 export const REASON_MAX = 500
 export const PHONE_INPUT_MAX = 30
 export const EXPORT_ROW_LIMIT = 5000
+// 一筆預約最多連續占用的時段數（技術上限，避免異常請求；營運上不設上限）
+export const SLOT_COUNT_MAX = 24
 
 export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key'
 export const APPOINTMENT_SORT_FIELDS = ['startsAt', 'createdAt', 'updatedAt'] as const
@@ -29,9 +31,23 @@ export class CreateAppointmentDto {
   @IsUUID('all', { message: '請選擇服務' })
   serviceId!: string
 
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', description: '第一個時段' })
   @IsUUID('all', { message: '請選擇時段' })
   slotId!: string
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: SLOT_COUNT_MAX,
+    description:
+      '從 slotId 起連續占用的時段數（含 slotId），未提供時為 1。後續時段必須緊接前一個時段的結束時間、接受同一服務、開放且有名額；' +
+      '服務未開啟「可連續預約多個時段」（allowMultiSlot）時只能是 1',
+  })
+  @IsOptional()
+  @IsInt({ message: '時段數必須是整數' })
+  @Min(1, { message: '至少要預約一個時段' })
+  @Max(SLOT_COUNT_MAX, { message: `一次最多預約 ${SLOT_COUNT_MAX} 個時段` })
+  slotCount?: number
 
   @ApiProperty({ minLength: 1, maxLength: PARTICIPANT_NAME_MAX, description: '接受服務者姓名（一筆一位）' })
   @Trim()
@@ -80,10 +96,10 @@ export class AppointmentReceiptDto {
   @ApiProperty({ format: 'date', description: '台北日期' })
   date!: string
 
-  @ApiProperty({ example: '09:00' })
+  @ApiProperty({ example: '09:00', description: '第一個時段的開始' })
   startTime!: string
 
-  @ApiProperty({ example: '10:00' })
+  @ApiProperty({ example: '10:00', description: '最後一個時段的結束（多時段時為整段的結束）' })
   endTime!: string
 
   @ApiProperty({ format: 'date-time' })
@@ -190,8 +206,14 @@ export class AppointmentListItemDto {
   @ApiProperty({ type: () => AppointmentServiceRefDto, description: '目前服務' })
   service!: AppointmentServiceRefDto
 
-  @ApiProperty({ type: () => AppointmentSlotRefDto, description: '目前時段' })
+  @ApiProperty({ type: () => AppointmentSlotRefDto, description: '目前的第一個時段；預約時間為 slot.startsAt ～ endSlot.endsAt' })
   slot!: AppointmentSlotRefDto
+
+  @ApiProperty({ type: () => AppointmentSlotRefDto, description: '目前的最後一個時段；只占一個時段時與 slot 相同' })
+  endSlot!: AppointmentSlotRefDto
+
+  @ApiProperty({ type: 'integer', minimum: 1, description: '占用的連續時段數' })
+  slotCount!: number
 
   @ApiProperty({ description: '建立時的服務名稱' })
   serviceNameSnapshot!: string
@@ -281,11 +303,17 @@ export class AppointmentLogDto {
   @ApiProperty({ enum: AppointmentStatus, enumName: 'AppointmentStatus', nullable: true })
   toStatus!: AppointmentStatus | null
 
-  @ApiProperty({ type: () => AppointmentSlotRefDto, nullable: true })
+  @ApiProperty({ type: () => AppointmentSlotRefDto, nullable: true, description: '改期前的第一個時段' })
   fromSlot!: AppointmentSlotRefDto | null
 
-  @ApiProperty({ type: () => AppointmentSlotRefDto, nullable: true })
+  @ApiProperty({ type: () => AppointmentSlotRefDto, nullable: true, description: '改期後（或建立時）的第一個時段' })
   toSlot!: AppointmentSlotRefDto | null
+
+  @ApiProperty({ type: () => AppointmentSlotRefDto, nullable: true, description: '改期前的最後一個時段；時間為 fromSlot.startsAt ～ fromEndSlot.endsAt' })
+  fromEndSlot!: AppointmentSlotRefDto | null
+
+  @ApiProperty({ type: () => AppointmentSlotRefDto, nullable: true, description: '改期後（或建立時）的最後一個時段' })
+  toEndSlot!: AppointmentSlotRefDto | null
 
   @ApiProperty({ type: () => AppointmentServiceRefDto, nullable: true })
   fromService!: AppointmentServiceRefDto | null
@@ -331,9 +359,23 @@ export class RescheduleAppointmentDto {
   @IsUUID('all', { message: '請選擇服務' })
   serviceId!: string
 
-  @ApiProperty({ format: 'uuid', description: '新的時段' })
+  @ApiProperty({ format: 'uuid', description: '新的第一個時段' })
   @IsUUID('all', { message: '請選擇時段' })
   slotId!: string
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: SLOT_COUNT_MAX,
+    description:
+      '從 slotId 起連續占用的時段數，未提供時維持目前的時段數；規則同建立申請（服務需允許連續預約多個時段才可大於 1；' +
+      '服務已關閉此設定時，維持原服務可保持或縮短原本的長度，不能變長）',
+  })
+  @IsOptional()
+  @IsInt({ message: '時段數必須是整數' })
+  @Min(1, { message: '至少要預約一個時段' })
+  @Max(SLOT_COUNT_MAX, { message: `一次最多預約 ${SLOT_COUNT_MAX} 個時段` })
+  slotCount?: number
 
   @ApiProperty({ minLength: 1, maxLength: REASON_MAX })
   @Trim()

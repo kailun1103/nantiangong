@@ -3,6 +3,7 @@ import { PENDING_CONFIRMATION_NOTE } from '../../data/appointment'
 import { formatDate } from '../../lib/date'
 import type { AppointmentReceipt } from './api'
 import ContactFallback from './ContactFallback'
+import { formatTimeSpan } from './form'
 
 interface Props {
   receipt: AppointmentReceipt
@@ -28,9 +29,7 @@ export default function DoneScreen({ receipt, onRestart }: Props) {
         <dt className="text-ink-muted">日期</dt>
         <dd>{formatDate(receipt.date)}</dd>
         <dt className="text-ink-muted">時段</dt>
-        <dd className="tabular-nums">
-          {receipt.start}–{receipt.end}
-        </dd>
+        <dd className="tabular-nums">{formatTimeSpan(receipt, receipt.slotCount)}</dd>
         <dt className="text-ink-muted">狀態</dt>
         <dd>待宮方確認</dd>
       </dl>

@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { ServerResponse, type IncomingMessage } from 'node:http'
-import type { Socket } from 'node:net'
+import { isIP, type Socket } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
@@ -42,6 +42,17 @@ export function readWebPort(): number {
     throw new Error(`WEB_PORT 必須是 1–65535 的整數，目前是「${raw}」`)
   }
   return port
+}
+
+/**
+ * TRUST_TUNNEL_PROXY：web 前面接 ngrok、Cloudflare Tunnel 這類「在本機執行的通道程式」時設 true。
+ * 未設定時為 false，維持「一律以實際連線覆寫 X-Forwarded-*」的行為。
+ */
+export function readTrustTunnelProxy(): boolean {
+  const raw = process.env.TRUST_TUNNEL_PROXY
+  if (raw === undefined || raw === '' || raw === 'false') return false
+  if (raw === 'true') return true
+  throw new Error(`TRUST_TUNNEL_PROXY 必須是 true 或 false，目前是「${raw}」`)
 }
 
 export function readInternalApiOrigin(): string {
@@ -92,22 +103,62 @@ function respondApiUnavailable(error: Error, req: IncomingMessage, res: ServerRe
   res.end(body)
 }
 
+export interface ForwardedValues {
+  for: string | undefined
+  host: string | undefined
+  proto: 'http' | 'https'
+  port: string
+}
+
+/** 逗號分隔標頭的最後一筆：通道程式把訪客資訊附加在最後（或直接覆寫成一筆），前面的可能是訪客自己偽造的 */
+function lastHeaderEntry(value: string | string[] | undefined): string | undefined {
+  const joined = Array.isArray(value) ? value.join(',') : value
+  const last = joined?.split(',').at(-1)?.trim()
+  return last ? last : undefined
+}
+
+function isLoopback(address: string | undefined): boolean {
+  if (!address) return false
+  return address === '::1' || address.startsWith('127.') || address.startsWith('::ffff:127.')
+}
+
 /**
- * web 伺服器是瀏覽器直接連線的第一站，X-Forwarded-* 一律以本次連線的實際值覆寫。
+ * 決定轉給 API 的 X-Forwarded-For／Host／Proto／Port。
+ *
+ * 預設：web 伺服器是瀏覽器直接連線的第一站，一律以本次連線的實際值為準。
  * 不能沿用（或附加在）瀏覽器自帶的值：API 信任 loopback 代理，若保留偽造的 X-Forwarded-For，
  * 從本機連線的請求就能任意指定來源 IP，繞過登入與公開表單的限流。
+ *
+ * trustTunnelProxy：前面接在本機執行的通道程式（ngrok 等）時，所有訪客都從 loopback 連進來，
+ * 實際連線一律是本機的 http，登入 Cookie（Secure）會被拒絕、所有訪客也會共用同一個限流額度。
+ * 這時只對 loopback 連線採用通道送來的值，而且只取最後一筆（通道自己加的那筆）；
+ * IP 格式不對或缺少時，退回實際連線的值。非 loopback 連線照舊不信任。
  */
-function setForwardedHeaders(req: IncomingMessage): void {
+export function resolveForwardedValues(req: IncomingMessage, trustTunnelProxy: boolean): ForwardedValues {
   const socket = req.socket
   const encrypted = 'encrypted' in socket && socket.encrypted === true
+  let clientIp = socket.remoteAddress
+  let proto: 'http' | 'https' = encrypted ? 'https' : 'http'
+
+  if (trustTunnelProxy && isLoopback(socket.remoteAddress)) {
+    const forwardedFor = lastHeaderEntry(req.headers['x-forwarded-for'])
+    if (forwardedFor && isIP(forwardedFor) !== 0) clientIp = forwardedFor
+    const forwardedProto = lastHeaderEntry(req.headers['x-forwarded-proto'])?.toLowerCase()
+    if (forwardedProto === 'https' || forwardedProto === 'http') proto = forwardedProto
+  }
+
   const host = req.headers.host
-  const port = host?.match(/:(\d+)$/)?.[1] ?? (encrypted ? '443' : '80')
-  if (socket.remoteAddress) req.headers['x-forwarded-for'] = socket.remoteAddress
+  const port = host?.match(/:(\d+)$/)?.[1] ?? (proto === 'https' ? '443' : '80')
+  return { for: clientIp, host, proto, port }
+}
+
+function applyForwardedHeaders(req: IncomingMessage, values: ForwardedValues): void {
+  if (values.for) req.headers['x-forwarded-for'] = values.for
   else delete req.headers['x-forwarded-for']
-  if (host) req.headers['x-forwarded-host'] = host
+  if (values.host) req.headers['x-forwarded-host'] = values.host
   else delete req.headers['x-forwarded-host']
-  req.headers['x-forwarded-proto'] = encrypted ? 'https' : 'http'
-  req.headers['x-forwarded-port'] = port
+  req.headers['x-forwarded-proto'] = values.proto
+  req.headers['x-forwarded-port'] = values.port
 }
 
 /**
@@ -131,10 +182,11 @@ export function securityHeaders(): (req: IncomingMessage, res: ServerResponse, n
 /**
  * /api 與 /media 代理到 Nest API：
  * - 保留原始路徑、Cookie 與 Set-Cookie；
- * - 送出本次連線的 X-Forwarded-For／Host／Proto／Port（覆寫瀏覽器自帶的值），API 據此記錄來源與限流；
+ * - 送出 X-Forwarded-For／Host／Proto／Port（覆寫瀏覽器自帶的值，規則見 resolveForwardedValues），API 據此記錄來源與限流；
  * - 移除套件預設的純文字錯誤回應，改用上方的 JSON 502。
  */
-export function createApiProxy(target: string): RequestHandler {
+export function createApiProxy(target: string, options: { trustTunnelProxy?: boolean } = {}): RequestHandler {
+  const trustTunnelProxy = options.trustTunnelProxy ?? false
   return createProxyMiddleware({
     target,
     // 不用套件的 xfwd：它會把新值附加在瀏覽器送來的標頭後面；改在 start 事件（建立轉送請求前）自行設定
@@ -142,6 +194,9 @@ export function createApiProxy(target: string): RequestHandler {
     pathFilter: (pathname) => isProxiedPath(pathname),
     ejectPlugins: true,
     plugins: [debugProxyErrorsPlugin, proxyEventsPlugin],
-    on: { start: setForwardedHeaders, error: respondApiUnavailable },
+    on: {
+      start: (req) => applyForwardedHeaders(req, resolveForwardedValues(req, trustTunnelProxy)),
+      error: respondApiUnavailable,
+    },
   })
 }

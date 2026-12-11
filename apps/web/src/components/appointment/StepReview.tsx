@@ -2,12 +2,13 @@ import type { ReactNode } from 'react'
 import { formatDate } from '../../lib/date'
 import { formatPhone } from '../../lib/phone'
 import type { BookableService, SlotOption } from './api'
-import type { AppointmentDraft } from './form'
+import { formatTimeSpan, spanOf, type AppointmentDraft } from './form'
 
 interface Props {
   data: AppointmentDraft
   service: BookableService | undefined
-  slot: SlotOption | undefined
+  /** 所選的時段（連續多個時段時為整段，依開始時間排列）；查不到時為 undefined */
+  slots: SlotOption[] | undefined
   /** 送出中不可改回前面的步驟 */
   locked: boolean
   onEdit: (step: number) => void
@@ -53,7 +54,8 @@ function Row({ label, value }: { label: string; value?: string }) {
   )
 }
 
-export default function StepReview({ data, service, slot, locked, onEdit }: Props) {
+export default function StepReview({ data, service, slots, locked, onEdit }: Props) {
+  const span = slots ? spanOf(slots) : undefined
   return (
     <div>
       <h2 className="font-serif text-[1.625rem] tracking-[0.1em]">確認資料</h2>
@@ -66,7 +68,7 @@ export default function StepReview({ data, service, slot, locked, onEdit }: Prop
         </Group>
         <Group title="日期時段" step={1} locked={locked} onEdit={onEdit}>
           <Row label="日期" value={data.date ? formatDate(data.date) : undefined} />
-          <Row label="時段" value={slot ? `${slot.start}–${slot.end}` : undefined} />
+          <Row label="時段" value={span && slots ? formatTimeSpan(span, slots.length) : undefined} />
         </Group>
         <Group title="聯絡資料" step={2} locked={locked} onEdit={onEdit}>
           <Row label="姓名" value={data.name.trim()} />

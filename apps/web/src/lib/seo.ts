@@ -160,7 +160,7 @@ export function buildPlaceOfWorshipJsonLd(site: PublicSite, appOrigin?: string):
     },
     hasMap: info.mapsDirectionsUrl,
     // 開放時間為自由文字，不符合 schema.org openingHours 格式，不輸出
-    sameAs: [info.lineUrl],
+    sameAs: [info.lineUrl, ...[...info.instagramAccounts, ...info.facebookAccounts].map((account) => account.url)].filter((url) => url !== ''),
   }
   // 放進 <script> 時避免 </script> 等字元提前結束標籤
   return JSON.stringify(data).replace(/</g, '\\u003c')

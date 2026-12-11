@@ -4,7 +4,8 @@ import { addDays, taipeiToday, toTaipeiDateString, type DateString } from '../..
 import type { PrismaService } from '../../database/prisma.service'
 import type { TransactionClient } from '../../database/transactions'
 
-// 預約領域共用規則：占用狀態、預約窗口、服務可預約判斷與 FOR SHARE 鎖。
+// 預約領域共用規則：占用狀態、預約窗口、服務可預約判斷、連續時段與 FOR SHARE 鎖。
+// 名額以 appointment_slot_holds 計算：一筆預約占一個或多個連續時段，每個時段各算一位。
 // 鎖定順序（全系統共用）：content_entries → booking_services → appointment_slots（依 id）→ appointments → media_assets
 
 export type DbClient = PrismaService | TransactionClient
@@ -71,6 +72,7 @@ export interface BookingServiceSummary {
   publicStatus: BookingServicePublicStatus
   bookingEnabled: boolean
   specialDateOnly: boolean
+  allowMultiSlot: boolean
   version: number
   updatedAt: Date
 }
@@ -86,6 +88,7 @@ interface ServiceSummaryRow {
   archived: boolean
   booking_enabled: boolean
   special_date_only: boolean
+  allow_multi_slot: boolean
   version: number
   updated_at: Date
 }
@@ -98,7 +101,7 @@ export async function loadServiceSummaries(client: DbClient, ids?: readonly stri
     SELECT bs."id"::text AS "id", bs."code", bs."content_entry_id"::text AS "content_entry_id", ce."slug",
       pr."payload"->>'name' AS "published_name", ce."draft_payload"->>'name' AS "draft_name",
       (ce."published_revision_id" IS NOT NULL) AS "has_published", (ce."archived_at" IS NOT NULL) AS "archived",
-      bs."booking_enabled", bs."special_date_only", bs."version", bs."updated_at"
+      bs."booking_enabled", bs."special_date_only", bs."allow_multi_slot", bs."version", bs."updated_at"
     FROM "booking_services" bs
     JOIN "content_entries" ce ON ce."id" = bs."content_entry_id"
     LEFT JOIN "content_revisions" pr ON pr."id" = ce."published_revision_id"
@@ -114,6 +117,7 @@ export async function loadServiceSummaries(client: DbClient, ids?: readonly stri
     publicStatus: row.archived ? 'ARCHIVED' : row.has_published ? 'PUBLISHED' : 'UNPUBLISHED',
     bookingEnabled: row.booking_enabled,
     specialDateOnly: row.special_date_only,
+    allowMultiSlot: row.allow_multi_slot,
     version: row.version,
     updatedAt: row.updated_at,
   }))
@@ -148,28 +152,89 @@ export async function lockBookingServicesForShare(tx: TransactionClient, ids: re
 
 // ---- 名額 ----
 
-// 計算時段的有效（占用）預約數；呼叫前應已鎖定該時段
+// 計算占用此時段的有效預約數（含從較早時段連續占用到此時段的預約）；呼叫前應已鎖定該時段
 export async function countActiveAppointments(client: DbClient, slotId: string, excludeAppointmentId?: string): Promise<number> {
-  return client.appointment.count({
+  return client.appointmentSlotHold.count({
     where: {
       slotId,
-      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-      ...(excludeAppointmentId === undefined ? {} : { id: { not: excludeAppointmentId } }),
+      appointment: { status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
+      ...(excludeAppointmentId === undefined ? {} : { appointmentId: { not: excludeAppointmentId } }),
     },
   })
 }
 
-// 多個時段的有效預約數
+// 多個時段各自被占用的有效預約數
 export async function countActiveBySlot(client: DbClient, slotIds: readonly string[]): Promise<Map<string, number>> {
   const result = new Map<string, number>()
   if (slotIds.length === 0) return result
-  const groups = await client.appointment.groupBy({
+  const groups = await client.appointmentSlotHold.groupBy({
     by: ['slotId'],
-    where: { slotId: { in: [...slotIds] }, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
+    where: { slotId: { in: [...slotIds] }, appointment: { status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } } },
     _count: { _all: true },
   })
   for (const group of groups) result.set(group.slotId, group._count._all)
   return result
+}
+
+// ---- 連續時段 ----
+
+export interface RunSlot {
+  id: string
+  startsAt: Date
+  endsAt: Date
+  capacity: number
+  isOpen: boolean
+  // 是否接受指定的服務
+  acceptsService: boolean
+}
+
+// 從第一個時段起，依時間順序取 count 個時段的 id（時段全域不重疊，因此連續的時段必定是時間上緊接的下一個）。
+// 不鎖定、不驗證是否相接，只用來決定要鎖哪些列；鎖定後要再以 loadSlotRun 讀取並驗證。第一個時段不存在時回空陣列
+export async function findSlotRunIds(client: DbClient, firstSlotId: string, count: number): Promise<string[]> {
+  const first = await client.appointmentSlot.findUnique({ where: { id: firstSlotId }, select: { id: true, startsAt: true } })
+  if (first === null) return []
+  if (count <= 1) return [first.id]
+  const slots = await client.appointmentSlot.findMany({
+    where: { startsAt: { gte: first.startsAt } },
+    orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    take: count,
+    select: { id: true },
+  })
+  return slots.map((slot) => slot.id)
+}
+
+// 讀取（已鎖定的）時段，依時間排序後回傳從第一個時段起「前後相接」且與第一個時段同一個台北日期的部分；
+// 第一個時段不存在時回空陣列。回傳長度小於要求的數量，表示後面沒有足夠的連續時段（中間有空檔、跨日、時段不存在或期間有變動）
+export async function loadSlotRun(client: DbClient, ids: readonly string[], firstSlotId: string, serviceId: string): Promise<RunSlot[]> {
+  if (ids.length === 0) return []
+  const rows = await client.appointmentSlot.findMany({
+    where: { id: { in: [...ids] } },
+    orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      startsAt: true,
+      endsAt: true,
+      capacity: true,
+      isOpen: true,
+      slotServices: { where: { serviceId }, select: { serviceId: true } },
+    },
+  })
+  const run: RunSlot[] = []
+  for (const row of rows) {
+    const previous = run.at(-1)
+    if (previous === undefined ? row.id !== firstSlotId : row.startsAt.getTime() !== previous.endsAt.getTime()) break
+    // 不跨過台北的午夜：一筆預約的時間都在同一天
+    if (run[0] !== undefined && toTaipeiDateString(row.startsAt) !== toTaipeiDateString(run[0].startsAt)) break
+    run.push({
+      id: row.id,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      capacity: row.capacity,
+      isOpen: row.isOpen,
+      acceptsService: row.slotServices.length > 0,
+    })
+  }
+  return run
 }
 
 // ---- 小工具 ----

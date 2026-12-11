@@ -2,15 +2,17 @@ import { Injectable } from '@nestjs/common'
 import { AppointmentStatus } from '../../generated/prisma/enums'
 import { AppError } from '../../common/errors/app-error'
 import { isUniqueViolation } from '../../database/database-errors'
-import { lockRowForUpdate } from '../../database/locking'
+import { lockRowsForUpdate } from '../../database/locking'
 import { PrismaService } from '../../database/prisma.service'
 import { runInTransactionWithRetry, type TransactionClient } from '../../database/transactions'
 import {
   countActiveAppointments,
+  findSlotRunIds,
   isRecord,
   isServiceBookable,
   isWithinBookingWindow,
   loadServiceSummary,
+  loadSlotRun,
   lockBookingServicesForShare,
   readBookingWindow,
 } from '../booking-services/booking-rules'
@@ -28,6 +30,15 @@ import {
 const IDEMPOTENCY_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // 申請編號撞號時重新產生的次數上限（機率極低）
 const REFERENCE_ATTEMPTS = 3
+
+// 連續多個時段的申請，與單一時段不同的錯誤訊息（單一時段沿用原本的訊息）
+const RUN_MESSAGES = {
+  incomplete: '從所選時段開始沒有足夠的連續時段，請減少時數或重新選擇',
+  service: '所選時間中有時段不提供此服務，請減少時數或重新選擇',
+  closed: '所選時間中有時段已暫停受理，請減少時數或重新選擇',
+  window: '所選時間超出開放申請的日期範圍，請減少時數或重新選擇',
+  full: '所選時間中有時段已額滿，請減少時數或重新選擇',
+} as const
 
 // 寫進 create_receipt 的回執（type alias 才能直接當 Prisma JSON 寫入）
 type StoredReceipt = {
@@ -99,11 +110,13 @@ export class AppointmentsService {
     })
   }
 
-  // 鎖定順序：booking_services（FOR SHARE）→ appointment_slots（FOR UPDATE）；鎖內重新檢查所有條件
+  // 鎖定順序：booking_services（FOR SHARE）→ appointment_slots（FOR UPDATE，依 id）；鎖內重新檢查所有條件。
+  // 服務在鎖內先檢查（含是否允許多個時段），通過後才找出並鎖定時段，避免不合規的請求鎖住一長串時段。
+  // 連續多個時段時，每個時段都要接受此服務、開放、在窗口內且有名額，任一不符整筆不建立
   private async createInTransaction(tx: TransactionClient, context: CreateContext): Promise<AppointmentReceiptDto> {
     const { request, now } = context
+    const multi = request.slotCount > 1
     const lockedServices = await lockBookingServicesForShare(tx, [request.serviceId])
-    const slotExists = await lockRowForUpdate(tx, 'appointment_slots', request.slotId)
 
     const replay = await tx.appointment.findUnique({
       where: { idempotencyKey: context.idempotencyKey },
@@ -114,40 +127,42 @@ export class AppointmentsService {
     if (lockedServices.length === 0) throw new AppError('SERVICE_UNAVAILABLE')
     const service = await loadServiceSummary(tx, request.serviceId)
     if (service === undefined || !isServiceBookable(service)) throw new AppError('SERVICE_UNAVAILABLE')
+    if (multi && !service.allowMultiSlot) throw AppError.validation({ slotCount: ['此服務一次只能預約一個時段'] })
 
-    if (!slotExists) throw new AppError('SLOT_CLOSED', '此時段不存在或已不開放申請，請重新選擇')
-    const slot = await tx.appointmentSlot.findUniqueOrThrow({
-      where: { id: request.slotId },
-      select: {
-        startsAt: true,
-        endsAt: true,
-        capacity: true,
-        isOpen: true,
-        slotServices: { where: { serviceId: request.serviceId }, select: { serviceId: true } },
-      },
-    })
-    if (slot.slotServices.length === 0) throw new AppError('SLOT_CLOSED', '此時段不提供所選服務，請重新選擇')
-    if (!slot.isOpen) throw new AppError('SLOT_CLOSED')
+    const runIds = await findSlotRunIds(tx, request.slotId, request.slotCount)
+    await lockRowsForUpdate(tx, 'appointment_slots', runIds)
+    const run = await loadSlotRun(tx, runIds, request.slotId, request.serviceId)
+    const first = run[0]
+    const last = run.at(-1)
+    if (first === undefined || last === undefined) throw new AppError('SLOT_CLOSED', '此時段不存在或已不開放申請，請重新選擇')
+    if (run.length < request.slotCount) throw new AppError('SLOT_CLOSED', RUN_MESSAGES.incomplete)
     const window = await readBookingWindow(tx, now)
-    if (!isWithinBookingWindow(slot.startsAt, window, now)) {
-      throw new AppError('SLOT_CLOSED', '此時段不在開放申請的日期範圍內，請重新選擇')
+    for (const slot of run) {
+      if (!slot.acceptsService) {
+        throw new AppError('SLOT_CLOSED', multi ? RUN_MESSAGES.service : '此時段不提供所選服務，請重新選擇')
+      }
+      if (!slot.isOpen) throw multi ? new AppError('SLOT_CLOSED', RUN_MESSAGES.closed) : new AppError('SLOT_CLOSED')
+      if (!isWithinBookingWindow(slot.startsAt, window, now)) {
+        throw new AppError('SLOT_CLOSED', multi ? RUN_MESSAGES.window : '此時段不在開放申請的日期範圍內，請重新選擇')
+      }
+      const active = await countActiveAppointments(tx, slot.id)
+      if (active >= slot.capacity) throw multi ? new AppError('SLOT_FULL', RUN_MESSAGES.full) : new AppError('SLOT_FULL')
     }
-    const active = await countActiveAppointments(tx, request.slotId)
-    if (active >= slot.capacity) throw new AppError('SLOT_FULL')
 
     const receipt: StoredReceipt = {
       reference: context.reference,
       status: AppointmentStatus.PENDING,
       serviceName: service.name,
-      ...toSlotClock(slot.startsAt, slot.endsAt),
-      startsAt: slot.startsAt.toISOString(),
-      endsAt: slot.endsAt.toISOString(),
+      ...toSlotClock(first.startsAt, last.endsAt),
+      startsAt: first.startsAt.toISOString(),
+      endsAt: last.endsAt.toISOString(),
     }
     const appointment = await tx.appointment.create({
       data: {
         reference: context.reference,
         serviceId: request.serviceId,
-        slotId: request.slotId,
+        slotId: first.id,
+        endSlotId: last.id,
         participantName: request.participantName,
         phoneNormalized: request.phone,
         lineId: request.lineId,
@@ -155,11 +170,12 @@ export class AppointmentsService {
         status: AppointmentStatus.PENDING,
         serviceCodeSnapshot: service.code,
         serviceNameSnapshot: service.name,
-        slotStartsAtSnapshot: slot.startsAt,
-        slotEndsAtSnapshot: slot.endsAt,
+        slotStartsAtSnapshot: first.startsAt,
+        slotEndsAtSnapshot: last.endsAt,
         idempotencyKey: context.idempotencyKey,
         requestHash: context.requestHash,
         createReceipt: receipt,
+        slotHolds: { create: run.map((slot) => ({ slotId: slot.id })) },
       },
       select: { id: true },
     })
@@ -169,7 +185,8 @@ export class AppointmentsService {
         action: 'CREATED',
         actorId: null,
         toStatus: AppointmentStatus.PENDING,
-        toSlotId: request.slotId,
+        toSlotId: first.id,
+        toEndSlotId: last.id,
         toServiceId: request.serviceId,
       },
     })
@@ -197,6 +214,7 @@ export function normalizeCreateRequest(dto: CreateAppointmentDto): NormalizedApp
   return {
     serviceId: dto.serviceId.toLowerCase(),
     slotId: dto.slotId.toLowerCase(),
+    slotCount: dto.slotCount ?? 1,
     participantName,
     phone,
     lineId: normalizeOptionalText(dto.lineId),

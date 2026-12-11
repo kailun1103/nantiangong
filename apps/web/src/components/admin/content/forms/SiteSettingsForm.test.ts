@@ -29,6 +29,8 @@ function payloadOf(patch: Partial<SiteSettingsPayload> = {}): SiteSettingsPayloa
     phoneDisplay: '',
     phoneTel: '',
     lineUrl: '',
+    instagramAccounts: [],
+    facebookAccounts: [],
     address: { line1: '', line2: '', floor: '' },
     mapQuery: '',
     mrt: '',
@@ -118,6 +120,51 @@ describe('SiteSettingsForm', () => {
     const valid = render({ payload: payloadOf({ phoneTel: '+886212345678', lineUrl: 'https://line.example/abc' }) })
     expect(valid).not.toContain('aria-invalid="true"')
     expect(valid).toContain('tel:+886212345678')
+  })
+
+  it('Instagram 帳號：每個帳號有說明與網址，顯示官網上的帳號名稱；網址格式不符時提示', () => {
+    const empty = render()
+    expect(empty).toContain('新增 Instagram 帳號')
+    expect(empty).not.toContain('帳號 1')
+    const html = render({
+      payload: payloadOf({
+        instagramAccounts: [
+          { label: '南天宮', url: 'https://www.instagram.com/nantiangong/' },
+          { label: '', url: 'http://instagram.com/x' },
+        ],
+      }),
+    })
+    expect(html).toContain('帳號 1')
+    expect(html).toContain('帳號 2')
+    expect(html).toContain('value="南天宮"')
+    expect(html).toContain('官網顯示為：@nantiangong')
+    expect(html).toContain('請輸入 https:// 開頭的完整網址')
+    const serverError = render({
+      payload: payloadOf({ instagramAccounts: [{ label: '', url: '' }] }),
+      errors: { 'instagramAccounts.0.url': '請填寫 Instagram 網址，或刪除這個帳號' },
+    })
+    expect(serverError).toContain('請填寫 Instagram 網址，或刪除這個帳號')
+  })
+
+  it('Facebook 帳號：與 Instagram 分開填寫，顯示官網上的專頁名稱；伺服器錯誤對應到 Facebook 欄位', () => {
+    const empty = render()
+    expect(empty).toContain('新增 Facebook 帳號')
+    const html = render({
+      payload: payloadOf({
+        facebookAccounts: [
+          { label: '南天宮', url: 'https://www.facebook.com/nantiangong/' },
+          { label: '', url: 'https://www.facebook.com/profile.php?id=100064000000000' },
+        ],
+      }),
+    })
+    expect(html).toContain('placeholder="https://www.facebook.com/粉絲專頁名稱/"')
+    expect(html).toContain('官網顯示為：@nantiangong')
+    expect(html).toContain('官網顯示為：www.facebook.com/profile.php?id=100064000000000')
+    const serverError = render({
+      payload: payloadOf({ facebookAccounts: [{ label: '', url: '' }] }),
+      errors: { 'facebookAccounts.0.url': '請填寫 Facebook 網址，或刪除這個帳號' },
+    })
+    expect(serverError).toContain('請填寫 Facebook 網址，或刪除這個帳號')
   })
 
   it('預約窗口：開始天數 0–14、可預約天數 1–180，並以白話說明目前設定', () => {

@@ -20,7 +20,7 @@ function user(overrides: Partial<AdminUser>): AdminUser {
 describe('帳號表單規則', () => {
   it('新密碼：長度、確認一致', () => {
     expect(validateNewPassword('', '')).toEqual({ newPassword: '請輸入新密碼', confirmPassword: '請再次輸入新密碼' })
-    expect(validateNewPassword('short', 'short').newPassword).toContain('12')
+    expect(validateNewPassword('short', 'short').newPassword).toContain('10')
     expect(validateNewPassword('a long enough passphrase', 'different').confirmPassword).toBe('兩次輸入的密碼不一致')
     expect(validateNewPassword('a long enough passphrase', 'a long enough passphrase')).toEqual({})
   })

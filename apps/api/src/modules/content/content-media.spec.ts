@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type PublicMediaInfo, toPublicImage } from './content-media'
+import { type PublicMediaInfo, resolveImageRef, toPublicImage } from './content-media'
 
 const MEDIA_ID = '0a1b2c3d-0000-4000-8000-000000000001'
 const IMAGE = { mediaId: MEDIA_ID, alt: '廟埕', focalX: 0.5, focalY: 0.4 }
@@ -50,5 +50,24 @@ describe('toPublicImage', () => {
     expect(toPublicImage(IMAGE, mediaMap({ ready: false, width: 10, height: 10, variants: [{ variant: 'w400', width: 10, height: 10 }] }))).toBeNull()
     expect(toPublicImage(IMAGE, mediaMap({ ready: true, width: 10, height: 10, variants: [] }))).toBeNull()
     expect(toPublicImage(null, new Map())).toBeNull()
+  })
+
+  it('放大倍率：舊資料沒有時為 1，有設定時照用', () => {
+    const media = mediaMap({ ready: true, width: 1600, height: 1000, variants: [{ variant: 'w1600', width: 1600, height: 1000 }] })
+    expect(toPublicImage(IMAGE, media)?.zoom).toBe(1)
+    expect(toPublicImage({ ...IMAGE, zoom: 1.75 }, media)?.zoom).toBe(1.75)
+  })
+})
+
+describe('resolveImageRef', () => {
+  const locked = { id: MEDIA_ID, status: 'READY' as const, trashed: false, defaultAlt: '媒體庫預設' }
+
+  it('替代文字空白時帶入預設值，焦點與放大倍率不變', () => {
+    expect(resolveImageRef({ ...IMAGE, alt: ' ', zoom: 2 }, locked)).toEqual({ ...IMAGE, alt: '媒體庫預設', zoom: 2 })
+  })
+
+  it('已填替代文字時原樣保留', () => {
+    const image = { ...IMAGE, zoom: 1.5 }
+    expect(resolveImageRef(image, locked)).toBe(image)
   })
 })

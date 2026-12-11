@@ -2,6 +2,8 @@
 export const CONTENT_LIMITS = {
   slug: 80,
   imageAlt: 200,
+  // 圖片在版面內的放大倍率（1 為填滿版面框，不放大）
+  imageZoom: { min: 1, max: 3 },
   seoTitle: 70,
   seoDescription: 200,
   actionLabel: 20,
@@ -12,6 +14,12 @@ export const CONTENT_LIMITS = {
   site: {
     phoneDisplay: 30,
     lineUrl: 500,
+    instagramAccounts: 4,
+    instagramLabel: 20,
+    instagramUrl: 500,
+    facebookAccounts: 4,
+    facebookLabel: 20,
+    facebookUrl: 500,
     addressLine1: 60,
     addressLine2: 80,
     floor: 20,

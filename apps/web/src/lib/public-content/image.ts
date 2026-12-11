@@ -1,8 +1,9 @@
+import type { CSSProperties } from 'react'
 import { hasControlChars } from '../rich-text/links'
 
 /*
  * 公開圖片 DTO 與回應式圖片的計算。
- * API 回傳：{ mediaId, alt, focalX, focalY, width, height, src, srcSet: [{ url, width }] }
+ * API 回傳：{ mediaId, alt, focalX, focalY, zoom, width, height, src, srcSet: [{ url, width }] }
  * url 為 /media/{mediaId}/{variant}（w400／w960／w1600／w2400，依實際存在的衍生圖）。
  */
 
@@ -17,6 +18,8 @@ export interface PublicImage {
   /** 焦點（0..1），裁切時依此設定 object-position */
   focalX: number
   focalY: number
+  /** 放大倍率（1–3）：1 為填滿版面框；大於 1 時以焦點為中心放大 */
+  zoom: number
   width: number
   height: number
   src: string
@@ -64,6 +67,18 @@ export function toObjectPosition(image: Pick<PublicImage, 'focalX' | 'focalY'>):
   const x = Math.round(clamp01(image.focalX) * 1000) / 10
   const y = Math.round(clamp01(image.focalY) * 1000) / 10
   return `${x}% ${y}%`
+}
+
+/**
+ * 圖片的裁切樣式：object-position 依焦點；放大時以 CSS scale 放大，原點設在同一焦點，
+ * 讓焦點留在原位、周圍畫面放大（倍率 ≥ 1，放大後仍填滿外框，不露底）。
+ * 用 scale 屬性而不是 transform，與滑鼠移入的 transform 動畫可以疊加。
+ */
+export function toImageStyle(image: Pick<PublicImage, 'focalX' | 'focalY' | 'zoom'>): CSSProperties {
+  const position = toObjectPosition(image)
+  const zoom = Number.isFinite(image.zoom) ? Math.min(3, Math.max(1, image.zoom)) : 1
+  if (zoom <= 1) return { objectPosition: position }
+  return { objectPosition: position, transformOrigin: position, scale: String(Math.round(zoom * 100) / 100) }
 }
 
 /** 長文圖片的衍生圖網址；mediaId 已在 parse 時驗證為 UUID */

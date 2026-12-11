@@ -1,20 +1,20 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { AlertTriangle, ImagePlus, Repeat, Trash2 } from 'lucide-react'
+import { AlertTriangle, Crop, ImagePlus, Repeat, Trash2 } from 'lucide-react'
 import type { MediaListItem } from '../../../hooks/admin/media/api'
 import { mediaVariantUrl } from '../../../hooks/admin/media/api'
 import { useMediaDetail } from '../../../hooks/admin/media/useMedia'
 import { ApiError } from '../../../lib/api/errors'
 import CropPreviews from './CropPreviews'
-import FocalPointEditor from './FocalPointEditor'
-import MediaPickerDialog from './MediaPickerDialog'
-import { clampFocal, formatDimensions, type MediaAspect, type UsagePreview } from './mediaFormat'
+import MediaPickerDialog, { type PickerStep } from './MediaPickerDialog'
+import { clampFocal, clampZoom, formatDimensions, formatFocal, formatZoom, type MediaAspect, type MediaDisplay, type UsagePreview } from './mediaFormat'
 
-/** 內容 payload 中的圖片引用：媒體 id＋此用途的替代文字與焦點（0–1） */
+/** 內容 payload 中的圖片引用：媒體 id＋此用途的替代文字、焦點（0–1）與放大倍率（1–3） */
 export interface MediaRef {
   mediaId: string
   alt: string
   focalX: number
   focalY: number
+  zoom: number
 }
 
 export type { MediaAspect, UsagePreview }
@@ -26,34 +26,38 @@ interface Props {
   aspect?: 'hero' | 'square' | 'portrait' | 'cover'
   /** 此用途在官網的實際比例，例如 [{ label: '手機', ratio: '4 / 3' }, { label: '桌面', ratio: '5 / 4' }]；有傳入時裁切預覽只顯示這些 */
   previews?: readonly UsagePreview[]
+  /** 是否可調整焦點與放大（長文內的圖片不裁切，設為 false） */
+  adjustable?: boolean
 }
 
 const ALT_MAX = 200
 
 /**
- * 選圖元件：開啟媒體庫選圖，選用後可在此用途補替代文字、調整焦點並看裁切預覽。
- * 這些設定只存在內容草稿，發布時隨版本固化；不修改媒體庫的預設值與原圖。
+ * 選圖元件：開啟媒體庫選圖（可直接上傳），選圖後在同一個對話框調整此用途的焦點與放大倍率並看官網裁切預覽；
+ * 表單上可補替代文字、看目前的裁切結果。這些設定只存在內容草稿，發布時隨版本固化；不修改媒體庫的預設值與原圖。
  */
-export default function MediaPicker({ value, onChange, aspect, previews }: Props) {
-  const [open, setOpen] = useState(false)
+export default function MediaPicker({ value, onChange, aspect, previews, adjustable = true }: Props) {
+  // 對話框開啟時的步驟；null 為關閉
+  const [openStep, setOpenStep] = useState<PickerStep | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   // 選圖或移除後，原本的按鈕（選擇圖片／更換圖片）會換成另一個，焦點移到新出現的對應按鈕，避免掉回頁首
-  function focusAction(action: 'choose' | 'replace') {
+  function focusAction(action: 'choose' | 'replace' | 'adjust') {
     requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[data-picker-action="${action}"]`)?.focus())
   }
 
-  function handleSelect(item: MediaListItem) {
+  function handleConfirm(item: MediaListItem, display: MediaDisplay | null) {
     const same = value !== null && value.mediaId === item.id
     onChange({
       mediaId: item.id,
       // 換圖時帶入媒體庫的預設值；同一張圖保留此用途已填的設定
       alt: same ? value.alt : item.defaultAlt,
-      focalX: same ? value.focalX : clampFocal(item.focalX),
-      focalY: same ? value.focalY : clampFocal(item.focalY),
+      focalX: display ? display.focalX : same ? value.focalX : clampFocal(item.focalX),
+      focalY: display ? display.focalY : same ? value.focalY : clampFocal(item.focalY),
+      zoom: display ? clampZoom(display.zoom) : same ? value.zoom : 1,
     })
-    setOpen(false)
-    focusAction('replace')
+    focusAction(openStep === 'adjust' && same ? 'adjust' : 'replace')
+    setOpenStep(null)
   }
 
   function handleRemove() {
@@ -66,7 +70,7 @@ export default function MediaPicker({ value, onChange, aspect, previews }: Props
       {value === null ? (
         <div className="flex flex-col items-start gap-2 border border-dashed border-line-strong bg-paper-2/50 p-4">
           <p className="text-[0.9375rem] text-ink-muted">尚未選擇圖片</p>
-          <button type="button" data-picker-action="choose" onClick={() => setOpen(true)} className="btn btn-sm btn-outline">
+          <button type="button" data-picker-action="choose" onClick={() => setOpenStep('select')} className="btn btn-sm btn-outline">
             <ImagePlus size={18} aria-hidden="true" />
             選擇圖片
           </button>
@@ -76,16 +80,22 @@ export default function MediaPicker({ value, onChange, aspect, previews }: Props
           value={value}
           aspect={aspect}
           previews={previews}
+          adjustable={adjustable}
           onChange={onChange}
           onRemove={handleRemove}
-          onReplace={() => setOpen(true)}
+          onReplace={() => setOpenStep('select')}
+          onAdjust={() => setOpenStep('adjust')}
         />
       )}
       <MediaPickerDialog
-        open={open}
-        initialSelectedId={value?.mediaId ?? null}
-        onClose={() => setOpen(false)}
-        onSelect={handleSelect}
+        open={openStep !== null}
+        current={value ? { mediaId: value.mediaId, display: { focalX: value.focalX, focalY: value.focalY, zoom: value.zoom } } : null}
+        initialStep={openStep ?? 'select'}
+        adjustable={adjustable}
+        aspect={aspect}
+        previews={previews}
+        onClose={() => setOpenStep(null)}
+        onConfirm={handleConfirm}
       />
     </div>
   )
@@ -95,16 +105,20 @@ function SelectedMedia({
   value,
   aspect,
   previews,
+  adjustable,
   onChange,
   onRemove,
   onReplace,
+  onAdjust,
 }: {
   value: MediaRef
   aspect: MediaAspect | undefined
   previews: readonly UsagePreview[] | undefined
+  adjustable: boolean
   onChange: (next: MediaRef) => void
   onRemove: () => void
   onReplace: () => void
+  onAdjust: () => void
 }) {
   const detail = useMediaDetail(value.mediaId)
   const altId = useId()
@@ -133,6 +147,12 @@ function SelectedMedia({
           )}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
+          {adjustable && !unavailable && (
+            <button type="button" data-picker-action="adjust" onClick={onAdjust} className="btn btn-sm btn-outline">
+              <Crop size={16} aria-hidden="true" />
+              調整顯示
+            </button>
+          )}
           <button type="button" data-picker-action="replace" onClick={onReplace} className="btn btn-sm btn-outline">
             <Repeat size={16} aria-hidden="true" />
             更換圖片
@@ -191,17 +211,16 @@ function SelectedMedia({
         </div>
       </div>
 
-      {!notFound && (
-        <>
-          <FocalPointEditor
-            src={previewSrc}
-            focalX={value.focalX}
-            focalY={value.focalY}
-            imageLabel={media?.title}
-            onChange={(next) => onChange({ ...value, ...next })}
-          />
-          <CropPreviews src={previewSrc} focalX={value.focalX} focalY={value.focalY} primary={aspect} usage={previews} />
-        </>
+      {adjustable && !notFound && (
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <p className="font-medium">官網顯示</p>
+            <p className="text-sm text-ink-muted tabular-nums">
+              焦點 水平 {formatFocal(value.focalX)}・垂直 {formatFocal(value.focalY)}・放大 {formatZoom(value.zoom)}
+            </p>
+          </div>
+          <CropPreviews src={previewSrc} focalX={value.focalX} focalY={value.focalY} zoom={value.zoom} primary={aspect} usage={previews} className="mt-2" />
+        </div>
       )}
     </div>
   )

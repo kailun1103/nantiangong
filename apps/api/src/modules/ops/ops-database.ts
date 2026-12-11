@@ -12,6 +12,7 @@ export const COUNTED_TABLES = [
   'appointment_slots',
   'slot_services',
   'appointments',
+  'appointment_slot_holds',
   'appointment_logs',
   'content_entries',
   'content_revisions',

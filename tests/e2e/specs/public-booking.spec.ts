@@ -18,7 +18,8 @@ import {
 
 /*
  * B06：民眾預約的錯誤情境——驗證錯誤、暫停受理、網路失敗重送，以及公開回應不含內部資料。
- * 額滿退回時段步驟在 booking-flow.spec.ts；手機版即 mobile-chromium（390px）project。
+ * 時段剛被預約時退回時段步驟在 booking-flow.spec.ts，連續預約多個時段在 multi-slot-public.spec.ts；
+ * 手機版即 mobile-chromium（390px）project。
  * 網路失敗依 verification §5 以 page.route 模擬：請求照常送到真實 API，只把回應改成連線中斷，
  * 驗證重送沿用同一個 Idempotency-Key 且只建立一筆申請（不以 mock 取代後端）。
  */

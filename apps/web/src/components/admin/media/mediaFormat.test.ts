@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { toMediaQuery } from '../../../hooks/admin/media/api'
 import {
   clampFocal,
+  clampZoom,
   cropFrames,
+  cropImageStyle,
   describeUsageField,
   focalToObjectPosition,
   formatBytes,
@@ -10,7 +12,10 @@ import {
   mediaFieldsText,
   mediaMergePatch,
   parseTags,
+  formatZoom,
   previewAspects,
+  ratioValue,
+  visibleRegion,
 } from './mediaFormat'
 
 describe('mediaFormat', () => {
@@ -97,5 +102,44 @@ describe('mediaFormat', () => {
       q: '天公',
     })
     expect(toMediaQuery({ status: 'DONE', pageSize: 500, trashed: 'yes' })).toEqual({})
+  })
+})
+
+describe('放大倍率與可見範圍', () => {
+  it('clampZoom：限制在 1–3、取到小數第二位；無效值為 1', () => {
+    expect(clampZoom(0.5)).toBe(1)
+    expect(clampZoom(5)).toBe(3)
+    expect(clampZoom(1.234)).toBe(1.23)
+    expect(clampZoom(Number.NaN)).toBe(1)
+    expect(formatZoom(1)).toBe('1 倍')
+    expect(formatZoom(1.5)).toBe('1.5 倍')
+  })
+
+  it('cropImageStyle：不放大時只有 object-position；放大時以焦點為原點', () => {
+    expect(cropImageStyle({ focalX: 0.3, focalY: 0.6, zoom: 1 })).toEqual({ objectPosition: '30% 60%' })
+    expect(cropImageStyle({ focalX: 0.3, focalY: 0.6, zoom: 2 })).toEqual({ objectPosition: '30% 60%', transformOrigin: '30% 60%', scale: '2' })
+  })
+
+  it('ratioValue：接受「寬 / 高」與單一數字，拒絕其他字串', () => {
+    expect(ratioValue('4 / 3')).toBeCloseTo(4 / 3)
+    expect(ratioValue('1.91 / 1')).toBeCloseTo(1.91)
+    expect(ratioValue('1.5')).toBe(1.5)
+    expect(ratioValue('0 / 1')).toBeNull()
+    expect(ratioValue('calc(1)')).toBeNull()
+  })
+
+  it('visibleRegion：橫圖放進方框時左右裁切，焦點決定位置', () => {
+    // 2:1 的圖放進 1:1 的框：寬度只看得到一半
+    expect(visibleRegion(2, 1, { focalX: 0.5, focalY: 0.5, zoom: 1 })).toEqual({ left: 0.25, top: 0, width: 0.5, height: 1 })
+    expect(visibleRegion(2, 1, { focalX: 0, focalY: 0.5, zoom: 1 })).toEqual({ left: 0, top: 0, width: 0.5, height: 1 })
+    expect(visibleRegion(2, 1, { focalX: 1, focalY: 0.5, zoom: 1 })).toEqual({ left: 0.5, top: 0, width: 0.5, height: 1 })
+  })
+
+  it('visibleRegion：放大 2 倍時範圍減半，焦點留在原位', () => {
+    const region = visibleRegion(1, 1, { focalX: 0.8, focalY: 0.2, zoom: 2 })
+    expect(region).toEqual({ left: 0.4, top: 0.1, width: 0.5, height: 0.5 })
+    // 焦點在可見範圍內的相對位置與焦點本身相同（object-position 的定義）
+    if (region) expect((0.8 - region.left) / region.width).toBeCloseTo(0.8)
+    expect(visibleRegion(0, 1, { focalX: 0.5, focalY: 0.5, zoom: 1 })).toBeNull()
   })
 })

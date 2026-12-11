@@ -1,9 +1,9 @@
 import { AlertTriangle, Phone } from 'lucide-react'
 import { formatPhone, phoneHref } from '../../../lib/phone'
-import { formatWaitingTime } from '../ui/format'
+import { formatCalendarDay, formatWaitingTime } from '../ui/format'
 import StatusBadge from '../ui/StatusBadge'
 import type { AppointmentSlotRef, AppointmentStatus } from '../../../hooks/admin/booking/types'
-import { APPOINTMENT_STATUS_LABELS, APPOINTMENT_STATUS_TONES, formatSlotRef } from './labels'
+import { APPOINTMENT_STATUS_LABELS, APPOINTMENT_STATUS_TONES, appointmentTimeParts, formatSlotRef, type AppointmentTimeSource } from './labels'
 
 /* 預約後台共用的小元件：狀態、電話、等待提示、時段時間 */
 
@@ -44,4 +44,19 @@ export function WaitingHint({ status, createdAt, overdue }: { status: Appointmen
 /** 台北日期時間＋結束時分：2026/12/08（二）14:00–15:00 */
 export function SlotTime({ slot }: { slot: Pick<AppointmentSlotRef, 'date' | 'startTime' | 'endTime'> }) {
   return <span className="tabular-nums">{formatSlotRef(slot)}</span>
+}
+
+/**
+ * 預約整段時間：2026/12/11（五）10:00–13:00（3 小時）。
+ * 只占一個時段時與 SlotTime 相同；占多個時段時加上總長度（文字與 formatAppointmentTime 一致）。
+ */
+export function AppointmentTime({ appointment, withDate = true }: { appointment: AppointmentTimeSource; withDate?: boolean }) {
+  const { date, startTime, endTime, duration } = appointmentTimeParts(appointment)
+  return (
+    <span className="tabular-nums">
+      {withDate && formatCalendarDay(date)}
+      {startTime}–{endTime}
+      {duration && <span className="text-ink-soft">（{duration}）</span>}
+    </span>
+  )
 }

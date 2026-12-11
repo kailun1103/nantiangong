@@ -261,7 +261,7 @@ export default function HomeForm({ value, onChange, errors, readOnly }: KindForm
           value={payload.heroImage}
           onChange={(heroImage) => set('heroImage', heroImage)}
           error={fieldError(errors, 'heroImage')}
-          description="首頁最上方的大圖；調整焦點，讓手機與桌面的裁切都保留重點。"
+          description="首頁最上方的大圖，手機、平板、桌面都會滿版顯示：宮名壓在右上、標語與按鈕壓在左下。調整焦點，讓重點落在照片中段，各尺寸的裁切都保留得到。"
           aspect="hero"
           previews={USAGE_PREVIEWS.homeHero}
           readOnly={readOnly}

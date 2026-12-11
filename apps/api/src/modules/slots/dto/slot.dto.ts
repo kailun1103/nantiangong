@@ -175,6 +175,15 @@ export class SlotActiveAppointmentDto {
 
   @ApiProperty({ description: '服務目前名稱' })
   serviceName!: string
+
+  @ApiProperty({ example: '09:00', description: '這筆預約整段的開始（可能早於此時段）' })
+  startTime!: string
+
+  @ApiProperty({ example: '12:00', description: '這筆預約整段的結束（可能晚於此時段）' })
+  endTime!: string
+
+  @ApiProperty({ type: 'integer', minimum: 1, description: '這筆預約占用的連續時段數' })
+  slotCount!: number
 }
 
 export class SlotActorDto {
@@ -189,7 +198,7 @@ export class AdminSlotDetailDto extends AdminSlotDto {
   @ApiProperty({
     type: () => SlotActiveAppointmentDto,
     isArray: true,
-    description: '有效預約；移除服務前需先處理使用該服務的預約',
+    description: '占用此時段的有效預約（含從較早時段開始、連續占用到此時段的預約）；移除服務前需先處理使用該服務的預約',
   })
   activeAppointments!: SlotActiveAppointmentDto[]
 

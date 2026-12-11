@@ -61,8 +61,17 @@ describe('parsePayload', () => {
 
   it('圖片焦點限制在 0–1，缺少 mediaId 的圖片視為未選', () => {
     const payload = parsePayload('DEITY', { kind: 'DEITY', image: { mediaId: 'abc', alt: '神像', focalX: 2, focalY: -1 }, category: 'X' })
-    expect(payload.image).toEqual({ mediaId: 'abc', alt: '神像', focalX: 1, focalY: 0 })
+    expect(payload.image).toEqual({ mediaId: 'abc', alt: '神像', focalX: 1, focalY: 0, zoom: 1 })
     expect(payload.category).toBe('MAIN')
     expect(parsePayload('DEITY', { kind: 'DEITY', image: { alt: '沒有 id' } }).image).toBeNull()
+  })
+
+  it('圖片放大倍率：舊資料沒有時為 1，超出範圍時夾在 1–3', () => {
+    const image = (zoom: unknown) => parsePayload('PRIEST', { kind: 'PRIEST', image: { mediaId: 'abc', alt: '', focalX: 0.5, focalY: 0.5, zoom } }).image?.zoom
+    expect(image(undefined)).toBe(1)
+    expect(image(1.75)).toBe(1.75)
+    expect(image(0.2)).toBe(1)
+    expect(image(10)).toBe(3)
+    expect(image('2')).toBe(1)
   })
 })

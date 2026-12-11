@@ -17,8 +17,11 @@ import type {
 // 待確認超過此時間顯示提醒（不自動失效）
 export const OVERDUE_MS = 24 * 60 * 60 * 1000
 
+// 第一個與最後一個時段，以及占用的時段數；預約時間為 slot.startsAt ～ endSlot.endsAt
 export const appointmentWithSlot = {
   slot: { select: { id: true, startsAt: true, endsAt: true } },
+  endSlot: { select: { id: true, startsAt: true, endsAt: true } },
+  _count: { select: { slotHolds: true } },
 } satisfies Prisma.AppointmentInclude
 
 export type AppointmentWithSlot = Prisma.AppointmentGetPayload<{ include: typeof appointmentWithSlot }>
@@ -66,6 +69,8 @@ export function toListItem(
     status: appointment.status,
     service: toServiceRef(services, appointment.serviceId),
     slot: toSlotRef(appointment.slot),
+    endSlot: toSlotRef(appointment.endSlot),
+    slotCount: Math.max(1, appointment._count.slotHolds),
     serviceNameSnapshot: appointment.serviceNameSnapshot,
     waitingOverdue: isWaitingOverdue(appointment, now),
     version: appointment.version,

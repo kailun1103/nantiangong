@@ -4,6 +4,8 @@ import { sha256Hex } from '../../common/security/tokens'
 export interface NormalizedAppointmentRequest {
   serviceId: string
   slotId: string
+  // 從 slotId 起連續占用的時段數（至少 1）
+  slotCount: number
   participantName: string
   phone: string
   lineId: string | null
@@ -23,7 +25,8 @@ export function normalizeOptionalText(value: string | null | undefined): string 
   return normalized === '' ? null : normalized
 }
 
-// 以固定欄位順序的 JSON 陣列計算，避免物件鍵順序影響結果
+// 以固定欄位順序的 JSON 陣列計算，避免物件鍵順序影響結果。
+// 時段數只在大於 1 時加在最後，單一時段的申請與加入多時段前算出的 hash 相同（既有 key 重送不受影響）
 export function computeRequestHash(request: NormalizedAppointmentRequest): string {
   const canonical = JSON.stringify([
     HASH_VERSION,
@@ -33,6 +36,7 @@ export function computeRequestHash(request: NormalizedAppointmentRequest): strin
     request.phone,
     request.lineId,
     request.note,
+    ...(request.slotCount > 1 ? [request.slotCount] : []),
   ])
   return sha256Hex(canonical)
 }

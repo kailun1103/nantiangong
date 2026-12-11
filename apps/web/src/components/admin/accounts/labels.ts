@@ -28,8 +28,8 @@ export function isAdminStatus(value: string): value is AdminStatus {
   return value === 'INVITED' || value === 'ACTIVE' || value === 'DISABLED'
 }
 
-/** 新密碼規則（與 API 相同）：12–256 字元 */
-export const PASSWORD_MIN_LENGTH = 12
+/** 新密碼規則（與 API 相同）：10–256 字元 */
+export const PASSWORD_MIN_LENGTH = 10
 export const PASSWORD_MAX_LENGTH = 256
 export const PASSWORD_RULE_TEXT = `至少 ${PASSWORD_MIN_LENGTH} 個字元；可用一句好記的長句，空白與中文都可以。`
 export const DISPLAY_NAME_MAX_LENGTH = 50

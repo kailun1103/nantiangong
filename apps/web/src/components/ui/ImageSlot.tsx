@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { toObjectPosition, toSrcSet, isSafeImageUrl, type PublicImage } from '../../lib/public-content/image'
+import { toImageStyle, toSrcSet, isSafeImageUrl, type PublicImage } from '../../lib/public-content/image'
 
 interface Props {
   /** 已發布的圖片；未提供時顯示佔位圖 */
@@ -21,7 +21,7 @@ interface Props {
 }
 
 /**
- * 照片區塊：已發布圖片以 srcset／sizes 輸出，依焦點設定 object-position；
+ * 照片區塊：已發布圖片以 srcset／sizes 輸出，依焦點設定 object-position、依放大倍率放大；
  * 沒有圖片顯示「照片待提供」，載入失敗顯示「照片暫時無法顯示」，不留下破圖。
  */
 export default function ImageSlot({
@@ -70,7 +70,7 @@ export default function ImageSlot({
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : undefined}
           decoding={priority ? 'auto' : 'async'}
-          style={{ objectPosition: toObjectPosition(usable) }}
+          style={toImageStyle(usable)}
           // 首屏主圖（priority）下載完就直接顯示，不等 hydration 後的淡入；其餘圖片載入後淡入
           className={`${priority ? '' : 'img-fade '}absolute inset-0 h-full w-full object-cover ${media}`}
           onLoad={(e) => {

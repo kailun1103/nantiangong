@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Copy, ListOrdered, Plus } from 'lucide-react'
+import { Copy, Eye, ListOrdered, Plus, Trash2 } from 'lucide-react'
 import type { Route } from './+types/ContentListPage'
 import { adminMeta } from '../../../lib/seo'
 import { getErrorMessage, isForbidden } from '../../../lib/api/errors'
@@ -20,9 +20,10 @@ import { useListParams } from '../../../components/admin/ui/useListParams'
 import { useToast } from '../../../components/admin/ui/useToast'
 import ContentListFilters, { type ContentFilterKey } from '../../../components/admin/content/ContentListFilters'
 import ContentStatusBadges from '../../../components/admin/content/ContentStatusBadges'
+import DeleteContentDialog, { type DeleteContentTarget } from '../../../components/admin/content/DeleteContentDialog'
 import PublishOrderDialog, { type OrderItem } from '../../../components/admin/content/PublishOrderDialog'
 import { DEITY_CATEGORIES, DEITY_CATEGORY_LABELS } from '../../../components/admin/content/model/payloads'
-import { API_KIND_OF, CONTENT_ITEM_LABELS, CONTENT_KIND_LABELS, contentKindFromPath, editPath, type ContentKind } from './kinds'
+import { API_KIND_OF, CONTENT_ITEM_LABELS, CONTENT_KIND_LABELS, contentKindFromPath, editPath, previewPath, type ContentKind } from './kinds'
 
 /* 多筆內容列表（活動、服務、神明、道長）；種類取自網址 */
 
@@ -87,6 +88,10 @@ function ContentList({ kind }: { kind: ContentKind }) {
   const [order, setOrder] = useState<{ published: OrderItem[]; unpublished: OrderItem[]; versions: Map<string, number> } | null>(null)
   const [orderLoading, setOrderLoading] = useState(false)
   const [orderError, setOrderError] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<DeleteContentTarget | null>(null)
+  // 剛刪除的列：在對話框關閉的同一次更新中先隱藏，不等列表重新取得（觸發按鈕已不在，焦點才會改到列表區）
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(() => new Set())
+  const resultsRef = useRef<HTMLElement>(null)
   const kindLabel = CONTENT_KIND_LABELS[kind]
   const itemLabel = CONTENT_ITEM_LABELS[kind]
   const isSupervisor = admin.role === 'SUPERVISOR'
@@ -135,6 +140,18 @@ function ContentList({ kind }: { kind: ContentKind }) {
       toast.error('無法複製', isForbidden(error) ? '沒有權限執行這個操作。' : getErrorMessage(error))
     }
   }
+
+  function handleDeleted(target: DeleteContentTarget) {
+    setRemovedIds((ids) => new Set(ids).add(target.id))
+    setDeleteTarget(null)
+    // 刪掉本頁最後一筆：回到上一頁，不停在空白頁
+    const remaining = (query.data?.items ?? []).filter((item) => item.id !== target.id && !removedIds.has(item.id))
+    if (remaining.length === 0 && list.page > 1) list.setPage(list.page - 1)
+  }
+
+  const visibleItems = (items: ContentListItem[]) => (removedIds.size ? items.filter((item) => !removedIds.has(item.id)) : items)
+  // 版本衝突後列表重新取得：對話框改用最新的草稿版本與標題
+  const liveDeleteTarget = deleteTarget && (query.data?.items.find((item) => item.id === deleteTarget.id) ?? deleteTarget)
 
   const titleLink = (row: ContentListItem) => (
     <Link to={editPath(kind, row.id)} state={linkState} className="font-medium text-ink underline decoration-gold underline-offset-4 hover:text-vermilion">
@@ -216,55 +233,70 @@ function ContentList({ kind }: { kind: ContentKind }) {
         onClear={list.clearFilters}
       />
 
-      <QueryState
-        query={query}
-        isEmpty={(data) => data.items.length === 0}
-        filtered={list.hasActiveFilters}
-        onClearFilters={list.clearFilters}
-        emptyTitle={`還沒有${itemLabel}`}
-        emptyDescription={<p>新增後會先存成草稿，送審並由主管發布後才會出現在官網。</p>}
-        emptyAction={
-          <Link to={newPath} state={linkState} className="btn btn-primary btn-sm">
-            新增{itemLabel}
-          </Link>
-        }
-        loadingLabel={`正在載入${kindLabel}…`}
-      >
-        {(data) => (
-          <>
-            <DataTable
-              caption={`${kindLabel}列表`}
-              columns={columns}
-              rows={data.items}
-              getRowKey={(row) => row.id}
-              cardTitle={titleLink}
-              actions={(row) => (
-                <div className="flex flex-wrap gap-2">
-                  <Link to={editPath(kind, row.id)} state={linkState} className="btn btn-outline btn-sm">
-                    編輯<span className="sr-only"> {row.title}</span>
-                  </Link>
-                  {kind === 'events' && (
-                    <button type="button" onClick={() => void duplicateEntry(row)} disabled={duplicate.isPending} className="btn btn-outline btn-sm">
-                      <Copy size={16} aria-hidden="true" />
-                      複製為新草稿<span className="sr-only"> {row.title}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-              sort={list.sort}
-              onSortChange={list.setSort}
-            />
-            <Pagination
-              page={list.page}
-              pageSize={list.pageSize}
-              total={data.total}
-              onPageChange={list.setPage}
-              onPageSizeChange={list.setPageSize}
-              className="mt-4"
-            />
-          </>
-        )}
-      </QueryState>
+      {/* 刪除後該列消失，焦點移到這個區塊 */}
+      <section ref={resultsRef} tabIndex={-1} aria-label={`${kindLabel}列表`} className="outline-none">
+        <QueryState
+          query={query}
+          isEmpty={(data) => data.items.length === 0}
+          filtered={list.hasActiveFilters}
+          onClearFilters={list.clearFilters}
+          emptyTitle={`還沒有${itemLabel}`}
+          emptyDescription={<p>新增後會先存成草稿，送審並由主管發布後才會出現在官網。</p>}
+          emptyAction={
+            <Link to={newPath} state={linkState} className="btn btn-primary btn-sm">
+              新增{itemLabel}
+            </Link>
+          }
+          loadingLabel={`正在載入${kindLabel}…`}
+        >
+          {(data) => (
+            <>
+              <DataTable
+                caption={`${kindLabel}列表`}
+                columns={columns}
+                rows={visibleItems(data.items)}
+                getRowKey={(row) => row.id}
+                cardTitle={titleLink}
+                actions={(row) => (
+                  // 最小寬度讓按鈕最多兩行（「編輯 預覽」／「複製為新草稿 刪除」），窄螢幕不會一顆一行
+                  <div className="flex flex-wrap gap-2 md:min-w-[17rem] md:justify-end">
+                    <Link to={editPath(kind, row.id)} state={linkState} className="btn btn-outline btn-sm">
+                      編輯<span className="sr-only"> {row.title}</span>
+                    </Link>
+                    <a href={previewPath(kind, row.id)} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm">
+                      <Eye size={16} aria-hidden="true" />
+                      預覽<span className="sr-only"> {row.title || `未命名${itemLabel}`}（另開分頁）</span>
+                    </a>
+                    {kind === 'events' && (
+                      <button type="button" onClick={() => void duplicateEntry(row)} disabled={duplicate.isPending} className="btn btn-outline btn-sm">
+                        <Copy size={16} aria-hidden="true" />
+                        複製為新草稿<span className="sr-only"> {row.title}</span>
+                      </button>
+                    )}
+                    {/* 發布過的內容不能刪除，改用編輯頁的下架或封存 */}
+                    {isSupervisor && !row.status.everPublished && (
+                      <button type="button" onClick={() => setDeleteTarget(row)} className="btn btn-outline btn-sm text-vermilion hover:text-paper">
+                        <Trash2 size={16} aria-hidden="true" />
+                        刪除<span className="sr-only"> {row.title || `未命名${itemLabel}`}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                sort={list.sort}
+                onSortChange={list.setSort}
+              />
+              <Pagination
+                page={list.page}
+                pageSize={list.pageSize}
+                total={data.total - (data.items.length - visibleItems(data.items).length)}
+                onPageChange={list.setPage}
+                onPageSizeChange={list.setPageSize}
+                className="mt-4"
+              />
+            </>
+          )}
+        </QueryState>
+      </section>
 
       <PublishOrderDialog
         open={order !== null}
@@ -273,6 +305,16 @@ function ContentList({ kind }: { kind: ContentKind }) {
         unpublished={order?.unpublished ?? []}
         onSubmit={submitOrder}
         onClose={() => setOrder(null)}
+      />
+
+      <DeleteContentDialog
+        apiKind={apiKind}
+        itemLabel={itemLabel}
+        target={liveDeleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={handleDeleted}
+        onStale={() => void query.refetch()}
+        fallbackFocusRef={resultsRef}
       />
     </>
   )

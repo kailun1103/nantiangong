@@ -158,7 +158,7 @@ export default function TempleForm({ value, onChange, errors, readOnly }: KindFo
           value={payload.image}
           onChange={(image) => set('image', image)}
           error={fieldError(errors, 'image')}
-          description="關於本宮沿革旁的照片；可調整焦點避免重要部分被裁切。"
+          description="關於本宮頁面標題旁的照片；可調整焦點避免重要部分被裁切。"
           aspect="cover"
           previews={USAGE_PREVIEWS.temple}
           readOnly={readOnly}

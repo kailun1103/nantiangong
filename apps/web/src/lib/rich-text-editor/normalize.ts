@@ -138,6 +138,23 @@ export function normalizeRichTextDoc(value: unknown): RichTextDoc {
   return content.length ? { type: 'doc', content } : emptyRichTextDoc()
 }
 
+function blockWithoutHeadings(block: RichTextBlock): RichTextBlock {
+  switch (block.type) {
+    case 'heading':
+      return block.content ? { type: 'paragraph', content: block.content } : { type: 'paragraph' }
+    case 'bulletList':
+    case 'orderedList':
+      return { ...block, content: block.content.map((item) => ({ ...item, content: item.content.map(blockWithoutHeadings) })) }
+    default:
+      return block
+  }
+}
+
+/** 標題改成一般段落（保留文字與行內格式）；給不提供標題的欄位載入舊內容用 */
+export function headingsToParagraphs(doc: RichTextDoc): RichTextDoc {
+  return { ...doc, content: doc.content.map(blockWithoutHeadings) }
+}
+
 export function isRichTextDoc(value: unknown): value is RichTextDoc {
   return isRecord(value) && value.type === 'doc' && Array.isArray(value.content)
 }

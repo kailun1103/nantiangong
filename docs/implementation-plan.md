@@ -229,11 +229,12 @@ nantiangong/
 | admin_users | id、email_normalized UNIQUE、display_name、password_hash、role、status、auth_version、created_at、updated_at |
 | admin_sessions | Session store 使用的 sid、sess、expire 與到期索引；資料結構符合採用 adapter |
 | auth_tokens | user_id、purpose（INVITE／PASSWORD_RESET）、token_hash UNIQUE、expires_at、used_at、revoked_at |
-| booking_services | id、code UNIQUE、content_entry_id UNIQUE、booking_enabled、special_date_only、version |
+| booking_services | id、code UNIQUE、content_entry_id UNIQUE、booking_enabled、special_date_only、allow_multi_slot（可連續預約多個時段，預設 false）、version |
 | appointment_slots | id、starts_at、ends_at、capacity、is_open、version、created_by、updated_at |
 | slot_services | slot_id＋service_id 複合主鍵，定義時段接受哪些服務 |
-| appointments | id、reference UNIQUE、service_id、slot_id、participant_name、phone_normalized、line_id、note、internal_note、status、version、建立時服務／時段快照、idempotency_key UNIQUE、request_hash、create_receipt、created_at、updated_at |
-| appointment_logs | appointment_id、action、actor_id、變更前後狀態／時段、reason、created_at |
+| appointments | id、reference UNIQUE、service_id、slot_id（第一個時段）、end_slot_id（最後一個時段；只占一個時段時與 slot_id 相同）、participant_name、phone_normalized、line_id、note、internal_note、status、version、建立時服務／時段快照（多時段時為整段起訖）、idempotency_key UNIQUE、request_hash、create_receipt、created_at、updated_at |
+| appointment_slot_holds | appointment_id＋slot_id 複合主鍵；一筆預約占用的每個時段，名額依此計算。改期時整組替換；取消等終態保留原列，作為時段的預約紀錄 |
+| appointment_logs | appointment_id、action、actor_id、變更前後狀態、變更前後的第一與最後時段（from／to_slot_id、from／to_end_slot_id）、reason、created_at |
 | content_entries | id、kind、key、slug、draft_payload JSONB、draft_version、published_revision_id、review_requested_version／by／at、archived_at、created_at、updated_at |
 | content_revisions | id、entry_id、revision_no、payload JSONB、created_by、created_at；發布與明確版本 checkpoint 使用不可變快照 |
 | content_media_refs | entry_id、scope（DRAFT／REVISION）、revision_id、field_path、media_id；可追查草稿與版本引用 |
@@ -265,13 +266,15 @@ JSONB 只用於經過型別與 runtime schema 驗證的內容 payload。每個 k
 
 - 時段 ends_at > starts_at、capacity >= 1；所有 slots 是同一組接待資源。
 - 時段區間以 [start, end) 判斷，允許前後相接，禁止重疊；用 PostgreSQL exclusion constraint 或等效的資料庫保證防止併發建立重疊。
-- 對 slot_id＋status、service_id、created_at、預約 reference、查詢用電話，以及內容 kind／slug、audit 時間建立必要索引。
+- 一筆預約占用的時段必須依時間前後相接（下一個時段的開始等於上一個的結束）、在同一個台北日期內（不跨午夜），而且都接受該預約的服務；由建立與改期的交易檢查。
+- 對 slot_id＋status、end_slot_id、appointment_slot_holds 的 slot_id、service_id、created_at、預約 reference、查詢用電話，以及內容 kind／slug、audit 時間建立必要索引。
 - content_entries 的 published_revision 必須屬於該 entry；revision_no 在 entry 內唯一。
 - DRAFT media ref 只能指目前草稿；REVISION ref 必須指同 entry 的版本。使用 partial unique indexes 表達 draft／revision 各自 field_path 的唯一性，避免 NULL 破壞唯一限制。
 - content_entry_refs 由後端從驗證後的 payload 產生，同樣分草稿與版本；發布時驗證引用對象可公開。仍被目前公開內容引用的對象，下架／封存前須先更新來源；歷史引用保留身份但不阻止單純下架。
 - 公開資料依 published_revision 取得；公開活動的時間篩選與排序也讀發布版本，不能讀尚未發布的 draft 值。
 - 歷史預約與內容版本使用 restrictive 外鍵或保留身份，不以 cascade 刪除營運歷史。
 - PostgreSQL 約束由 migration 管理；ORM 無法直接描述的限制以 SQL migration 建立。[PostgreSQL 約束](https://www.postgresql.org/docs/current/ddl-constraints.html)
+- 多時段預約由 migration `20261210000000_booking_multi_slot` 加入 allow_multi_slot、end_slot_id、appointment_slot_holds 與紀錄的 from／to_end_slot_id；既有預約與紀錄一律補成單一時段（end_slot_id 等於 slot_id，各占自己的 slot_id 一筆）。
 
 ## 7. 預約與名額規則
 
@@ -279,10 +282,11 @@ JSONB 只用於經過型別與 runtime schema 驗證的內容 payload。每個 k
 
 | 規則 | 初版 |
 | --- | --- |
-| 一筆預約 | 一位接受服務的人，占一個名額；同行者不另記為服務對象 |
+| 一筆預約 | 一位接受服務的人；預設占一個時段的一個名額。同行者不另記為服務對象 |
+| 連續多個時段 | 服務開啟「可連續預約多個時段」（allow_multi_slot，預設關閉）時，一筆可從開始時段起占同一天前後相接的多個時段，涵蓋的每個時段各占一個名額；初版只規劃為命盤論事開啟。關閉只影響新申請 |
 | 聯絡方式 | 姓名與電話必填，LINE ID／備註選填；家人可共用電話 |
 | 可預約日期 | 明天起 30 天，Asia/Taipei，公開窗口可由主管調整 |
-| 時段 | 宮方手動建立，預設 capacity=1，可調整；不根據農曆自動推算特殊日 |
+| 時段 | 宮方手動建立，預設 capacity=1，可調整；不根據農曆自動推算特殊日。以小時計的服務建立一小時一個的時段，再用複製擴到其他日期 |
 | 特殊服務 | 只顯示明確加入該服務的時段 |
 | 待確認 | 立即占名額，超過 24 小時顯示提醒，不自動失效 |
 | 正式成立 | 宮方手動確認 |
@@ -309,26 +313,27 @@ JSONB 只用於經過型別與 runtime schema 驗證的內容 payload。每個 k
 採「鎖住時段，再計數有效預約」策略，不另存容易漂移的 remaining_count：
 
 1. 開始資料庫交易，檢查並鎖定必要的服務／發布身份；預約允許條件變更採相容的鎖定順序。
-2. 用參數化 SQL 對時段 SELECT FOR UPDATE。
-3. 在鎖內再次檢查 idempotency、日期窗口、時段開放、服務已發布且可預約、服務屬於該時段。
-4. 計數 PENDING＋CONFIRMED，低於 capacity 才建立 PENDING。
+2. 用參數化 SQL 對這筆申請涵蓋的所有時段（依 id 排序）SELECT FOR UPDATE；只占一個時段時就是該時段。
+3. 在鎖內再次檢查 idempotency、服務已發布且可預約、多個時段時服務允許連續預約；每個時段都要前後相接、開放、在日期窗口內且接受該服務。
+4. 每個時段各自計數被 PENDING＋CONFIRMED 預約占用的數量（appointment_slot_holds），全部低於 capacity 才建立 PENDING 與占用紀錄；任一時段不符整筆不建立。
 5. 同交易寫入申請、建立回執與 appointment log，成功 commit 後才回成功。
 
 PostgreSQL row lock 可序列化同一時段的修改；單純「先查剩餘、再 insert」或只包 transaction 都不足以表達這個規則。[鎖定說明](https://www.postgresql.org/docs/current/explicit-locking.html)
 
 所有會影響名額的路徑都遵守此協定，包括取消、拒絕、完成、改期、名額調整、關閉及允許服務的修改。涉及多個時段時依 id 排序鎖定，再鎖既有預約並檢查 expectedVersion，避免不同操作以相反順序形成死鎖。
 
-- 改期在同一交易鎖新舊時段、重新驗證服務與容量；新時段失敗時原預約及名額保持原樣。
-- 新舊為同一時段時只鎖一次，容量檢查扣除該筆原占用，避免把自己判成額滿；新的服務仍須被該時段接受。
-- 時段已有歷史預約時，起訖時間固定；透過改期移動預約，不直接改時段時間。
-- capacity 不得降到目前有效預約數以下。
-- 關閉時段停止新申請，既有預約仍保留；移除時段服務前處理受影響的有效預約。
+- 改期在同一交易鎖原本占用與新安排的所有時段、重新驗證服務與容量；新安排可改時段數（slotCount）。任何一個新時段失敗時原預約及名額保持原樣。
+- 新舊時段重疊時同一時段只鎖一次，容量檢查扣除該筆原占用，避免把自己判成額滿；新的服務仍須被每個時段接受。原本已占用的時段不受「已關閉／已開始」限制。
+- 服務關閉連續預約後，維持原服務的既有多時段預約改期時可保留或縮短原本的時段數，不能加長。改期未帶 slotCount 時維持目前的時段數。
+- 時段目前被預約占用（含多時段預約的中間時段、終態預約），或曾是改期前後的第一／最後時段時，起訖時間固定；透過改期移動預約，不直接改時段時間。
+- capacity 不得降到目前有效預約數以下；連續占用到此時段的多時段預約也算。
+- 關閉時段停止新申請，既有預約仍保留；移除時段服務前處理受影響的有效預約，包括涵蓋此時段的多時段預約。
 - 下架／暫停服務停止新申請，已有預約保留供宮方處理，不自動取消。
 - 死鎖／序列化重試只限可重試的資料庫錯誤，採有限次數；驗證失敗不盲目重試。
 
 ### 7.4 重複送出
 
-前端同一次提交使用 UUID Idempotency-Key，網路重試沿用同 key；改動 payload 則建立新 key。後端對正規化 payload 計算 request_hash，UNIQUE key 處理併發：
+前端同一次提交使用 UUID Idempotency-Key，網路重試沿用同 key；改動 payload 則建立新 key。後端對正規化 payload 計算 request_hash，UNIQUE key 處理併發。slotCount 只在大於 1 時納入 hash，單一時段申請的 hash 與加入多時段前相同，既有 key 重送不受影響：
 
 - 相同 key、相同 hash：回傳同一建立回執，不能再次扣名額。
 - 相同 key、不同 hash：409 IDEMPOTENCY_CONFLICT。
@@ -411,11 +416,11 @@ PostgreSQL row lock 可序列化同一時段的修改；單純「先查剩餘、
 | 方法與路徑（省略 /api/v1） | 用途／權限 |
 | --- | --- |
 | GET /public/site | 已發布 HOME、TEMPLE、SITE_SETTINGS 的公開聚合 |
-| GET /public/services、/public/services/:slug | 已發布服務；含衍生的可預約狀態 |
+| GET /public/services、/public/services/:slug | 已發布服務；含衍生的可預約狀態與是否可連續預約多個時段 |
 | GET /public/events、/public/events/:slug | 已發布活動，分即將／過去 |
 | GET /public/deities、/public/priests | 已發布介紹 |
 | GET /slots?serviceId=&from=&to= | 公開窗口內的時段與剩餘名額，不含申請人 |
-| POST /appointments | 建立申請，要求 Idempotency-Key |
+| POST /appointments | 建立申請，要求 Idempotency-Key。選填 slotCount（1–24，預設 1）：從 slotId 起連續占用的時段數。服務不允許連續預約卻大於 1 回 VALIDATION_ERROR；後面的時段不相接、不接受該服務、關閉或在窗口外回 SLOT_CLOSED；任一時段額滿回 SLOT_FULL。回執的時間為整段起訖 |
 | GET /auth/csrf | 初始化 CSRF 保護 |
 | POST /auth/login、/auth/logout、/auth/logout-all | 管理員登入／登出 |
 | GET /auth/me | 目前管理員、角色與可用操作 |
@@ -425,15 +430,15 @@ PostgreSQL row lock 可序列化同一時段的修改；單純「先查剩餘、
 | GET /admin/dashboard | 營運／內容摘要 |
 | GET /admin/appointments、/:id、/:id/logs | 查詢、詳細與紀錄 |
 | PATCH /admin/appointments/:id/status | expectedVersion、目標狀態、原因 |
-| PATCH /admin/appointments/:id/reschedule | expectedVersion、serviceId、slotId、原因 |
+| PATCH /admin/appointments/:id/reschedule | expectedVersion、serviceId、slotId（新的第一個時段）、選填 slotCount（未提供時維持目前的時段數）、原因 |
 | PATCH /admin/appointments/:id/notes | expectedVersion、內部備註 |
 | GET /admin/appointments/export.csv | 主管匯出篩選結果，有筆數上限與 audit |
 | GET／POST /admin/slots | 列表／新增 |
-| GET /admin/slots/:id | 取得時段詳細與目前使用情況 |
+| GET /admin/slots/:id | 取得時段詳細與目前使用情況；有效預約含連續占用到此時段的多時段預約及其整段時間 |
 | PATCH /admin/slots/:id | 時段容量、開關、允許服務與限制檢查 |
 | POST /admin/slots/copy | 將選定空白設定複製到指定日期，逐項回報衝突 |
 | GET /admin/booking-services | 包含未發布／停用服務的後台設定列表 |
-| GET／PATCH /admin/booking-services/:id | 預約政策，與內容發布分開 |
+| GET／PATCH /admin/booking-services/:id | 預約政策（bookingEnabled、specialDateOnly、allowMultiSlot），與內容發布分開 |
 | GET／POST /admin/content/:kind | 該種類的後台列表／建立 |
 | GET /admin/content/:kind/:id | draft、版本與目前公開狀態 |
 | PUT /admin/content/:kind/:id/draft | expectedVersion＋型別化 payload |
@@ -550,7 +555,7 @@ SMTP 由 mail service 與 Nodemailer 包裝，本機指到 Mailpit；真實供�
 
 | 測試群組 | 必須驗證 |
 | --- | --- |
-| 名額 | 最後一名額的平行申請、不同服務共用容量、取消／拒絕與改期競爭 |
+| 名額 | 最後一名額的平行申請、不同服務共用容量、取消／拒絕與改期競爭、連續多個時段的申請與改期 |
 | 防重 | 相同 key 重試、併發同 key、同 key 不同 payload、家人共用電話 |
 | 時段 | 特殊日映射、台北跨日、重疊時段競爭、容量下調、關閉後既有預約 |
 | 身分 | 未登入／錯角色、CSRF、到期／撤銷 session、登入限流 |

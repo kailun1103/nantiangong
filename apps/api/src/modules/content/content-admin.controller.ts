@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Query, UseFilters } from '@nestjs/common'
-import { ApiExtraModels, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post, Put, Query, UseFilters } from '@nestjs/common'
+import { ApiExtraModels, ApiNoContentResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import type { AuthenticatedUser } from '../../common/auth/authenticated-user'
 import { CurrentUser, Roles } from '../../common/auth/decorators'
 import { PaginationQueryDto } from '../../common/http/pagination.dto'
@@ -24,6 +24,7 @@ import {
   ContentRevisionDetailDto,
   ContentRevisionListItemDto,
   CreateContentDto,
+  DeleteContentQueryDto,
   ExpectedVersionDto,
   PublishOrderDto,
   PublishOrderResultDto,
@@ -33,7 +34,7 @@ import {
 } from './dto/admin.dto'
 import { CONTENT_PAYLOAD_MODELS } from './dto/payloads.dto'
 
-// 後台內容管理：草稿、送審、發布、下架、封存、版本、排序與預覽。主管操作以 @Roles('SUPERVISOR') 限定（ADMIN 回 403）
+// 後台內容管理：草稿、送審、發布、下架、封存、刪除（限從未發布）、版本、排序與預覽。主管操作以 @Roles('SUPERVISOR') 限定（ADMIN 回 403）
 @ApiTags('admin-content')
 @ApiExtraModels(...CONTENT_PAYLOAD_MODELS)
 @UseFilters(ContentErrorFilter)
@@ -222,6 +223,30 @@ export class ContentAdminController {
     @RequestId() requestId: string,
   ): Promise<DataResponse<ContentEntryDetailDto>> {
     return ok(await this.workflow.duplicate(parseKindParam(kind), id, user, requestId))
+  }
+
+  @Delete(':kind/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles('SUPERVISOR')
+  @ApiOperation({
+    summary: '主管永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）',
+    description:
+      '只限從未發布過（firstPublishedAt 為 null）的 SERVICE／EVENT／DEITY／PRIEST；發布過的請用下架或封存。' +
+      '單筆種類或發布過回 409 INVALID_TRANSITION；仍被其他內容的目前草稿或公開版本引用回 409 CONTENT_IN_USE（附 error.references）；' +
+      'SERVICE 已有預約時段或預約紀錄回 409 INVALID_TRANSITION；expectedVersion 不一致回 409 EDIT_CONFLICT。',
+  })
+  @ApiKindParam()
+  @ApiEntryIdParam()
+  @ApiNoContentResponse({ description: '已永久刪除' })
+  @ApiContentErrors(400, 401, 403, 404, 409)
+  async remove(
+    @Param('kind') kind: string,
+    @Param('id') id: string,
+    @Query() query: DeleteContentQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @RequestId() requestId: string,
+  ): Promise<void> {
+    await this.workflow.remove(parseKindParam(kind), id, query, user, requestId)
   }
 
   @Get(':kind/:id/impact')

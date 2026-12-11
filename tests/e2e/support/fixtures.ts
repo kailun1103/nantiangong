@@ -32,11 +32,39 @@ export interface E2EFixtures {
    * 會修改首頁、網站設定等單筆內容的測試在修改前呼叫，結束時自動釋放，避免兩個 project 同時改同一份設定。
    */
   lockSiteSettings: () => Promise<void>
+  /**
+   * 取得「官網神明」鎖（同上，另一把鎖）。會修改既有神明公開內容（照片、介紹）的測試在修改前呼叫，
+   * 避免兩個 project 同時改同幾位神明；與全站設定鎖互不阻擋。
+   */
+  lockDeities: () => Promise<void>
 }
 
 // pg_advisory_lock(int, int) 的第一個鍵；與 API 使用的單一 bigint 鍵（例：72002001）屬於不同鍵空間
 const E2E_LOCK_CLASS = 20052
 const SITE_SETTINGS_LOCK_ID = 1
+const DEITIES_LOCK_ID = 2
+
+/**
+ * session 層級的 advisory lock fixture：測試內呼叫才取得（重複呼叫不會重複取鎖），測試結束自動釋放。
+ * 每把鎖用自己的連線；連線結束時 PostgreSQL 也會釋放 session 層級的 advisory lock。
+ */
+function advisoryLock(lockId: number) {
+  // eslint-disable-next-line no-empty-pattern -- Playwright 要求第一個參數為物件解構
+  return async ({}, use: (acquire: () => Promise<void>) => Promise<void>): Promise<void> => {
+    let client: Client | undefined
+    await use(async () => {
+      if (client) return
+      const connection = new Client({ connectionString: getE2EEnvironment().databaseUrl })
+      await connection.connect()
+      client = connection
+      await connection.query('select pg_advisory_lock($1, $2)', [E2E_LOCK_CLASS, lockId])
+    })
+    if (client) {
+      await client.query('select pg_advisory_unlock($1, $2)', [E2E_LOCK_CLASS, lockId]).catch(() => undefined)
+      await client.end()
+    }
+  }
+}
 
 export interface E2EWorkerFixtures {
   /** E2E 資料庫（每個 worker 一個連線池） */
@@ -101,22 +129,9 @@ export const test = base.extend<E2EFixtures, E2EWorkerFixtures>({
     await request.dispose()
   },
 
-  // eslint-disable-next-line no-empty-pattern -- Playwright 要求第一個參數為物件解構
-  lockSiteSettings: async ({}, use) => {
-    let client: Client | undefined
-    await use(async () => {
-      if (client) return
-      const connection = new Client({ connectionString: getE2EEnvironment().databaseUrl })
-      await connection.connect()
-      client = connection
-      await connection.query('select pg_advisory_lock($1, $2)', [E2E_LOCK_CLASS, SITE_SETTINGS_LOCK_ID])
-    })
-    if (client) {
-      // 連線結束時 PostgreSQL 也會釋放 session 層級的 advisory lock
-      await client.query('select pg_advisory_unlock($1, $2)', [E2E_LOCK_CLASS, SITE_SETTINGS_LOCK_ID]).catch(() => undefined)
-      await client.end()
-    }
-  },
+  lockSiteSettings: advisoryLock(SITE_SETTINGS_LOCK_ID),
+
+  lockDeities: advisoryLock(DEITIES_LOCK_ID),
 })
 
 export { expect }

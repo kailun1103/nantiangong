@@ -3,6 +3,7 @@ import { Type } from 'class-transformer'
 import {
   IsNumber,
   IsObject,
+  IsOptional,
   IsString,
   IsUUID,
   Max,
@@ -147,6 +148,17 @@ export class ImageRefDto {
   @Min(0, { message: '焦點必須是 0 到 1 的數字' })
   @Max(1, { message: '焦點必須是 0 到 1 的數字' })
   focalY!: number
+
+  @ApiPropertyOptional({
+    minimum: CONTENT_LIMITS.imageZoom.min,
+    maximum: CONTENT_LIMITS.imageZoom.max,
+    description: '放大倍率：1 為填滿版面框；大於 1 時以焦點為中心放大裁切。未填視為 1',
+  })
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false }, { message: `放大倍率必須是 ${CONTENT_LIMITS.imageZoom.min} 到 ${CONTENT_LIMITS.imageZoom.max} 的數字` })
+  @Min(CONTENT_LIMITS.imageZoom.min, { message: `放大倍率必須是 ${CONTENT_LIMITS.imageZoom.min} 到 ${CONTENT_LIMITS.imageZoom.max} 的數字` })
+  @Max(CONTENT_LIMITS.imageZoom.max, { message: `放大倍率必須是 ${CONTENT_LIMITS.imageZoom.min} 到 ${CONTENT_LIMITS.imageZoom.max} 的數字` })
+  zoom?: number
 }
 
 // 行動按鈕或報名連結

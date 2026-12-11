@@ -196,12 +196,15 @@ export default function SlotsPage() {
                 onMonthChange={(next) => setParam({ month: next === monthOf(today) ? '' : next, day: '' })}
                 onSelectDay={(day) => setParam({ day: day === selectedDay ? '' : day, month: monthOf(day) === monthOf(today) ? '' : monthOf(day) }, true)}
               />
-              <section aria-live="polite" aria-label="當天時段" className="border border-line p-4">
-                {selectedDay ? (
-                  <DaySlots day={selectedDay} slots={groupSlotsByDate(data).get(selectedDay) ?? []} today={today} serviceName={serviceName} />
-                ) : (
-                  <p className="text-ink-soft">點選日期查看當天的時段與名額使用情形。</p>
-                )}
+              {/* 寬螢幕時面板高度跟日曆對齊，清單在面板內捲動，不撐高整列 */}
+              <section aria-live="polite" aria-label="當天時段" className="relative border border-line">
+                <div className="p-4 xl:absolute xl:inset-0 xl:flex xl:flex-col">
+                  {selectedDay ? (
+                    <DaySlots day={selectedDay} slots={groupSlotsByDate(data).get(selectedDay) ?? []} today={today} serviceName={serviceName} />
+                  ) : (
+                    <p className="text-ink-soft">點選日期查看當天的時段與名額使用情形。</p>
+                  )}
+                </div>
               </section>
             </div>
           ) : (
@@ -215,13 +218,13 @@ export default function SlotsPage() {
 
 function DaySlots({ day, slots, today, serviceName }: { day: string; slots: AdminSlot[]; today: string; serviceName?: string }) {
   return (
-    <div>
+    <div className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
       <h2 className="font-sans text-lg font-medium tracking-[0.04em]">{formatDate(day)}</h2>
       {serviceName && <p className="text-sm text-ink-muted">只顯示接受「{serviceName}」的時段</p>}
       {slots.length === 0 ? (
         <p className="mt-3 text-ink-soft">這一天沒有時段。</p>
       ) : (
-        <ul className="mt-3 divide-y divide-line border-y border-line">
+        <ul className="mt-3 max-h-[32rem] divide-y divide-line overflow-y-auto overscroll-contain border-y border-line pr-2 xl:max-h-none xl:min-h-0">
           {slots.map((slot) => {
             const { start, end } = slotClock(slot)
             return (
@@ -248,7 +251,7 @@ function DaySlots({ day, slots, today, serviceName }: { day: string; slots: Admi
         </ul>
       )}
       {day >= today && (
-        <Link to={`/admin/slots/new?date=${day}`} className="btn btn-primary btn-sm mt-4">
+        <Link to={`/admin/slots/new?date=${day}`} className="btn btn-primary btn-sm mt-4 self-start">
           <Plus size={16} aria-hidden="true" />
           在這天新增時段
         </Link>

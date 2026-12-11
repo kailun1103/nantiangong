@@ -5,6 +5,7 @@ import { describeSummary, formatDuration, restoreCommand, runStatus } from './ma
 describe('操作紀錄格式', () => {
   it('動作標籤：已知動作、領域＋動詞組合、未知保留原文', () => {
     expect(actionLabel('content.published')).toBe('發布')
+    expect(actionLabel('content.deleted')).toBe('永久刪除內容')
     expect(actionLabel('appointment.rescheduled')).toBe('預約改期')
     expect(actionLabel('slot.deleted')).toBe('刪除時段')
     expect(actionLabel('media.archived')).toBe('媒體封存')

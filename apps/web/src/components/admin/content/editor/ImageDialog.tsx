@@ -24,7 +24,7 @@ export default function ImageDialog({ open, initial, onSubmit, onClose }: Props)
 
 function ImageForm({ initial, onSubmit, onClose }: Omit<Props, 'open'>) {
   const [media, setMedia] = useState<ContentMediaRef | null>(
-    initial ? { mediaId: initial.mediaId, alt: initial.alt, focalX: 0.5, focalY: 0.5 } : null,
+    initial ? { mediaId: initial.mediaId, alt: initial.alt, focalX: 0.5, focalY: 0.5, zoom: 1 } : null,
   )
   const [alt, setAlt] = useState(initial?.alt ?? '')
   const [caption, setCaption] = useState(initial?.caption ?? '')
@@ -47,6 +47,7 @@ function ImageForm({ initial, onSubmit, onClose }: Omit<Props, 'open'>) {
       <ContentMediaPicker
         label="照片"
         required
+        adjustable={false}
         value={media}
         error={errors.media}
         onChange={(next) => {

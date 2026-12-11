@@ -182,7 +182,7 @@ export class ContentPublicService {
         id: true,
         slug: true,
         publishedRevision: { select: { payload: true } },
-        bookingService: { select: { id: true, bookingEnabled: true, specialDateOnly: true } },
+        bookingService: { select: { id: true, bookingEnabled: true, specialDateOnly: true, allowMultiSlot: true } },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
@@ -196,7 +196,12 @@ export class ContentPublicService {
         booking:
           row.bookingService === null
             ? null
-            : { serviceId: row.bookingService.id, enabled: row.bookingService.bookingEnabled, specialDateOnly: row.bookingService.specialDateOnly },
+            : {
+                serviceId: row.bookingService.id,
+                enabled: row.bookingService.bookingEnabled,
+                specialDateOnly: row.bookingService.specialDateOnly,
+                allowMultiSlot: row.bookingService.allowMultiSlot,
+              },
       }
     })
   }

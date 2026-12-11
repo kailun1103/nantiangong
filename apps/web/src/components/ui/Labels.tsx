@@ -35,7 +35,14 @@ export function EventStatus({ upcoming }: { upcoming: boolean }) {
 }
 
 /** 神明介紹：只顯示經宮方確認並發布的內容；沒有時請洽本宮（未審閱的草稿不會出現在公開資料） */
-export function DeityDescription({ description }: { description: RichTextDoc | null }) {
-  if (description && hasRichTextContent(description)) return <RichText doc={description} className="space-y-2" />
+export function DeityDescription({ description, lead = false }: { description: RichTextDoc | null; lead?: boolean }) {
+  if (description && hasRichTextContent(description)) {
+    // lead：主祀神明的介紹，字稍大、顏色較深；陪祀、護法維持一般內文
+    return lead ? (
+      <RichText doc={description} tone="ink" className="space-y-3 text-[1.125rem]" />
+    ) : (
+      <RichText doc={description} className="space-y-2" />
+    )
+  }
   return <p className="text-ink-muted">詳細介紹請洽本宮</p>
 }

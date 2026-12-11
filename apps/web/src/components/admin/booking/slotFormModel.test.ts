@@ -33,8 +33,8 @@ const slot: AdminSlotDetail = {
   updatedAt: '2026-12-01T00:00:00.000Z',
   updatedBy: null,
   activeAppointments: [
-    { id: 'p1', reference: 'A1', participantName: '王', serviceId: 'a', serviceName: '補運祭改', status: 'PENDING' },
-    { id: 'p2', reference: 'A2', participantName: '李', serviceId: 'b', serviceName: '命盤論事', status: 'CONFIRMED' },
+    { id: 'p1', reference: 'A1', participantName: '王', serviceId: 'a', serviceName: '補運祭改', status: 'PENDING', startTime: '10:00', endTime: '11:00', slotCount: 1 },
+    { id: 'p2', reference: 'A2', participantName: '李', serviceId: 'b', serviceName: '命盤論事', status: 'CONFIRMED', startTime: '09:00', endTime: '11:00', slotCount: 2 },
   ],
 }
 

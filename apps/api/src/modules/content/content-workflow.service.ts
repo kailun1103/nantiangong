@@ -6,6 +6,7 @@ import { isUniqueViolation } from '../../database/database-errors'
 import { lockRowForUpdate, lockRowsForUpdate } from '../../database/locking'
 import { PrismaService } from '../../database/prisma.service'
 import { runInTransactionWithRetry, type TransactionClient } from '../../database/transactions'
+import { Prisma } from '../../generated/prisma/client'
 import type { ContentKind } from '../../generated/prisma/enums'
 import { AuditService } from '../audit/audit.service'
 import { ContentAdminService } from './content-admin.service'
@@ -24,6 +25,7 @@ import type {
   ContentPublishIssueDto,
   ContentPublishResultDto,
   CreateContentDto,
+  DeleteContentQueryDto,
   ExpectedVersionDto,
   PublishOrderDto,
   PublishOrderResultDto,
@@ -518,6 +520,66 @@ export class ContentWorkflowService {
     return this.admin.detailById(this.prisma, entryId)
   }
 
+  // ---------- 永久刪除（限從未發布） ----------
+
+  // 連同草稿與版本的引用、所有版本一併刪除；SERVICE 一併刪除尚無時段與預約紀錄的預約服務。
+  // 其他內容「舊版本」對此項的引用紀錄一併移除（快照本身不改；日後還原該版本時由草稿引用檢查要求重新選擇）
+  async remove(kind: ContentKind, idParam: string, dto: DeleteContentQueryDto, user: AuthenticatedUser, requestId: string): Promise<void> {
+    if (isSingletonKind(kind)) throw new AppError('INVALID_TRANSITION', `${KIND_LABELS[kind]}是固定的單筆內容，不可刪除`)
+    await this.withConflict(() =>
+      runInTransactionWithRetry(
+        this.prisma,
+        async (tx) => {
+          const entry = await this.lockEntry(tx, kind, idParam)
+          this.assertVersion(entry, dto.expectedVersion)
+          if (entry.firstPublishedAt !== null || entry.publishedRevisionId !== null) {
+            throw new AppError('INVALID_TRANSITION', '已發布過的內容不能刪除，請改用下架或封存')
+          }
+          // 鎖住此列後，其他內容無法再新增對它的引用（外鍵需要 KEY SHARE），以下檢查在提交前都成立
+          await this.assertNotReferencedForDelete(tx, entry)
+          const bookingService = entry.bookingService
+          if (bookingService !== null) {
+            await lockRowForUpdate(tx, 'booking_services', bookingService.id)
+            const slots = await tx.slotService.count({ where: { serviceId: bookingService.id } })
+            const appointments = await tx.appointment.count({ where: { serviceId: bookingService.id } })
+            const logs = await tx.appointmentLog.count({
+              where: { OR: [{ fromServiceId: bookingService.id }, { toServiceId: bookingService.id }] },
+            })
+            if (slots + appointments + logs > 0) {
+              throw new AppError('INVALID_TRANSITION', '此服務已設定預約時段或有預約紀錄，不能刪除，請改用封存')
+            }
+          }
+
+          // 外鍵順序：引用（他人舊版本 → 本身草稿與版本）→ 版本 → 預約服務 → 內容本身
+          await tx.contentEntryRef.deleteMany({ where: { targetEntryId: entry.id, entryId: { not: entry.id }, scope: 'REVISION' } })
+          await tx.contentMediaRef.deleteMany({ where: { entryId: entry.id } })
+          await tx.contentEntryRef.deleteMany({ where: { entryId: entry.id } })
+          const revisions = await tx.contentRevision.deleteMany({ where: { entryId: entry.id } })
+          if (bookingService !== null) await tx.bookingService.delete({ where: { id: bookingService.id } })
+          await tx.contentEntry.delete({ where: { id: entry.id } })
+          await this.audit.record(
+            {
+              actorId: user.id,
+              resourceType: CONTENT_AUDIT_RESOURCE,
+              resourceId: entry.id,
+              action: 'content.deleted',
+              changes: {
+                kind: entry.kind,
+                slug: entry.slug,
+                title: payloadTitle(draftOf(entry)),
+                revisionCount: revisions.count,
+                ...(bookingService === null ? {} : { bookingCode: bookingService.code }),
+              },
+              requestId,
+            },
+            tx,
+          )
+        },
+        { retry: { maxAttempts: 3 } },
+      ),
+    )
+  }
+
   // ---------- 還原 ----------
 
   async restore(
@@ -741,8 +803,15 @@ export class ContentWorkflowService {
     return `service-${randomBytes(4).toString('hex')}`
   }
 
-  // 草稿引用：鎖定媒體（FOR SHARE）檢查存在與回收狀態、檢查引用內容存在且種類正確，再重建 DRAFT refs
+  // 草稿引用：鎖定媒體（FOR SHARE）檢查存在與回收狀態、檢查引用內容存在且種類正確，再重建 DRAFT refs。
+  // 引用的內容先以 FOR KEY SHARE 鎖定（依鎖定順序排在媒體之前）：與永久刪除（FOR UPDATE）互斥，
+  // 刪除提交後才輪到的儲存讀不到對象，回報「請選擇既有的…」而不是寫入引用時違反外鍵
   private async syncDraftRefs(tx: TransactionClient, entryId: string, payload: ContentPayload, mode: DraftRefMode): Promise<void> {
+    const refs = collectEntryRefs(payload)
+    const targetKinds = await lockRefTargets(
+      tx,
+      refs.map((ref) => ref.targetEntryId),
+    )
     const mediaRefs = collectMediaRefs(payload)
     const media = await lockMediaForShare(
       tx,
@@ -764,18 +833,10 @@ export class ContentWorkflowService {
       throw AppError.validation(fieldErrors)
     }
 
-    const refs = collectEntryRefs(payload)
-    if (refs.length > 0) {
-      const targets = await tx.contentEntry.findMany({
-        where: { id: { in: refs.map((ref) => ref.targetEntryId) } },
-        select: { id: true, kind: true },
-      })
-      const byId = new Map(targets.map((target) => [target.id, target.kind]))
-      const refIssues: ContentPublishIssueDto[] = refs
-        .filter((ref) => ref.targetEntryId === entryId || byId.get(ref.targetEntryId) !== ref.targetKind)
-        .map((ref) => ({ path: ref.fieldPath, category: 'REFERENCE', message: `請選擇既有的${KIND_LABELS[ref.targetKind]}` }))
-      if (refIssues.length > 0) throw AppError.validation({ payload: issuesToFieldErrors(refIssues) })
-    }
+    const refIssues: ContentPublishIssueDto[] = refs
+      .filter((ref) => ref.targetEntryId === entryId || targetKinds.get(ref.targetEntryId) !== ref.targetKind)
+      .map((ref) => ({ path: ref.fieldPath, category: 'REFERENCE', message: `請選擇既有的${KIND_LABELS[ref.targetKind]}` }))
+    if (refIssues.length > 0) throw AppError.validation({ payload: issuesToFieldErrors(refIssues) })
     await replaceDraftRefs(tx, entryId, payload)
   }
 
@@ -809,6 +870,18 @@ export class ContentWorkflowService {
     })
   }
 
+  // 永久刪除前：其他內容的目前草稿或目前公開版本仍引用此項時拒絕（只在舊版本出現的引用不擋）
+  private async assertNotReferencedForDelete(tx: TransactionClient, entry: EntryRow): Promise<void> {
+    const references = await this.admin.blockingReferences(tx, entry.id)
+    if (references.length === 0) return
+    const labels = [...new Set(references.map((ref) => ref.label))]
+    throw new ContentDetailedError('CONTENT_IN_USE', {
+      message: `此內容仍被其他內容引用：${labels.join('、')}。請先移除引用再刪除`,
+      fieldErrors: { references: labels },
+      details: { references },
+    })
+  }
+
   // SERVICE：鎖 booking_services 後計算未來有效預約；未確認（確認數少於目前數量）時回 409
   private async confirmServiceImpact(tx: TransactionClient, entry: EntryRow, confirmed: number | undefined): Promise<number | null> {
     if (entry.kind !== 'SERVICE' || entry.bookingService === null) return null
@@ -834,6 +907,18 @@ function carryReview(entry: EntryRow, nextVersion: number): { reviewRequestedVer
   return entry.reviewRequestedVersion !== null && entry.reviewRequestedVersion === entry.draftVersion
     ? { reviewRequestedVersion: nextVersion }
     : {}
+}
+
+// 依 id 排序對引用的內容加 FOR KEY SHARE 後讀出種類；不存在（含已被永久刪除）的 id 不在結果中。
+// id 已由 payload 驗證確保為 UUID
+async function lockRefTargets(tx: TransactionClient, ids: readonly string[]): Promise<Map<string, ContentKind>> {
+  const sorted = [...new Set(ids.map((id) => id.toLowerCase()))].sort()
+  if (sorted.length === 0) return new Map()
+  const rows = await tx.$queryRaw<Array<{ id: string; kind: ContentKind }>>(
+    Prisma.sql`SELECT "id"::text AS "id", "kind"::text AS "kind" FROM "content_entries"
+      WHERE "id" = ANY(${sorted}::uuid[]) ORDER BY "id" FOR KEY SHARE`,
+  )
+  return new Map(rows.map((row) => [row.id, row.kind]))
 }
 
 // 複本：標題加「（複本）」，示範標記保留

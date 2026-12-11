@@ -13,6 +13,7 @@ import { unwrap } from '../../lib/api/result'
 
 type Schemas = components['schemas']
 type PublicSlot = Schemas['PublicSlotDto']
+/** POST /appointments 的內容；slotCount 選填（API 預設 1），單一時段的申請不送 */
 export type CreateAppointmentBody = Schemas['CreateAppointmentDto']
 
 export interface BookableService {
@@ -22,9 +23,11 @@ export interface BookableService {
   mark: string
   tagline: string
   specialDateOnly: boolean
+  /** 可從一個時段起連續預約多個時段（例如命盤論事）；false 時每筆只能預約一個時段 */
+  allowMultiSlot: boolean
 }
 
-/** available：可預約；full：額滿；closed：宮方暫停受理 */
+/** available：可預約；full：名額已被預約完（畫面顯示「已預約」）；closed：宮方暫停受理 */
 export type SlotState = 'available' | 'full' | 'closed'
 
 export interface SlotOption {
@@ -46,10 +49,14 @@ export interface AppointmentReceipt {
   reference: string
   status: Schemas['AppointmentStatus']
   serviceName: string
-  /** 台北曆日與時分 */
+  /** 台北曆日與時分；start 為第一個時段的開始，end 為最後一個時段的結束（連續多個時段時為整段的結束） */
   date: string
   start: string
   end: string
+  startsAt: string
+  endsAt: string
+  /** 這筆申請占用的連續時段數（送出時的 slotCount，未送即 1） */
+  slotCount: number
 }
 
 const SLOT_STATE: Record<PublicSlot['status'], SlotState> = {
@@ -79,6 +86,7 @@ export function toBookableServices(services: Schemas['PublicServiceSummaryDto'][
     .map((service) => ({
       serviceId: service.booking.serviceId,
       specialDateOnly: service.booking.specialDateOnly,
+      allowMultiSlot: service.booking.allowMultiSlot,
       slug: service.slug,
       name: service.name,
       mark: service.mark,
@@ -113,6 +121,9 @@ export async function createAppointment(payload: CreateAppointmentBody, idempote
     date: receipt.date,
     start: receipt.startTime,
     end: receipt.endTime,
+    startsAt: receipt.startsAt,
+    endsAt: receipt.endsAt,
+    slotCount: payload.slotCount ?? 1,
   }
 }
 

@@ -11,6 +11,11 @@ export function toChineseNumber(value: number): string {
   return `${tens === 1 ? '' : DIGITS[tens]}十${ones === 0 ? '' : DIGITS[ones]}`
 }
 
+/** 奉祀尊數，例如「五尊」；沒有資料（或 0）回傳 null（關於頁與神明照片視窗共用） */
+export function statueText(count: number | null): string | null {
+  return count ? `${toChineseNumber(count)}尊` : null
+}
+
 /** 名稱清單以頓號連接，例如「補運祭改、命盤論事」 */
 export function joinNames(names: string[]): string {
   return names.filter(Boolean).join('、')

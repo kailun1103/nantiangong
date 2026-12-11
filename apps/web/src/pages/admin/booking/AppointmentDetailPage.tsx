@@ -9,7 +9,7 @@ import QueryState from '../../../components/admin/ui/QueryState'
 import { formatAdminDateTime } from '../../../components/admin/ui/format'
 import AppointmentActions from '../../../components/admin/booking/AppointmentActions'
 import { focusRescheduleTrigger } from '../../../components/admin/booking/rescheduleTrigger'
-import { AppointmentStatusBadge, PhoneLink, SlotTime, WaitingHint } from '../../../components/admin/booking/AppointmentBits'
+import { AppointmentStatusBadge, AppointmentTime, PhoneLink, SlotTime, WaitingHint } from '../../../components/admin/booking/AppointmentBits'
 import AppointmentTimeline from '../../../components/admin/booking/AppointmentTimeline'
 import InternalNoteForm from '../../../components/admin/booking/InternalNoteForm'
 import ReschedulePanel from '../../../components/admin/booking/ReschedulePanel'
@@ -58,10 +58,11 @@ function AppointmentView({ appointment }: { appointment: AppointmentDetail }) {
   const [rescheduling, setRescheduling] = useState(false)
   const logs = useAppointmentLogs(appointment.id)
   const canReschedule = appointment.canReschedule
+  // 申請時快照記的是整段時間（第一個時段開始 ～ 最後一個時段結束）
   const changedSinceCreated =
     appointment.snapshot.serviceName !== appointment.service.name ||
-    appointment.snapshot.startsAt !== appointment.slot.startsAt ||
-    appointment.snapshot.endsAt !== appointment.slot.endsAt
+    Date.parse(appointment.snapshot.startsAt) !== Date.parse(appointment.slot.startsAt) ||
+    Date.parse(appointment.snapshot.endsAt) !== Date.parse(appointment.endSlot.endsAt)
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -87,7 +88,8 @@ function AppointmentView({ appointment }: { appointment: AppointmentDetail }) {
           <Fields>
             <Field label="服務">{appointment.service.name}</Field>
             <Field label="時間">
-              <SlotTime slot={appointment.slot} />
+              <AppointmentTime appointment={appointment} />
+              {appointment.slotCount > 1 && <span className="block text-sm text-ink-muted">連續占用 {appointment.slotCount} 個時段，每個時段各占一個名額</span>}
             </Field>
             <Field label="狀態">
               <span className="inline-flex flex-wrap items-center gap-2">

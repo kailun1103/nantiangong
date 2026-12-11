@@ -5,7 +5,7 @@ import { USAGE_PREVIEWS, clampMediaAlt } from './media'
 
 /* 選圖帶入的預設替代文字：超過內容上限（200 字）時截斷，避免草稿存檔失敗 */
 
-const ref = { mediaId: 'm1', alt: '', focalX: 0.5, focalY: 0.5 }
+const ref = { mediaId: 'm1', alt: '', focalX: 0.5, focalY: 0.5, zoom: 1 }
 
 describe('clampMediaAlt', () => {
   it('未超過上限時回傳原物件', () => {

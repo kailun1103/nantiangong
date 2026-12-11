@@ -1,9 +1,9 @@
 import { normalizeEmail } from '../../common/text/normalize-email'
 import { PASSWORD_MAX_LENGTH } from './auth.constants'
 
-// 新密碼規則（設定初始密碼、重設、變更、bootstrap 共用）：長度 12–256，不限制字元組合；
+// 新密碼規則（設定初始密碼、重設、變更、bootstrap 共用）：長度 10–256，不限制字元組合；
 // 不可只有空白、不可與登入 email 相同。依 OWASP／NIST 建議以長度為主，不強制定期更換
-export const NEW_PASSWORD_MIN_LENGTH = 12
+export const NEW_PASSWORD_MIN_LENGTH = 10
 export const NEW_PASSWORD_MAX_LENGTH = PASSWORD_MAX_LENGTH
 
 export const NEW_PASSWORD_LENGTH_MESSAGE = `密碼長度需為 ${NEW_PASSWORD_MIN_LENGTH}–${NEW_PASSWORD_MAX_LENGTH} 個字元`

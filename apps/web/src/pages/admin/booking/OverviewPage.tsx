@@ -10,7 +10,7 @@ import QueryState, { type QueryLike } from '../../../components/admin/ui/QuerySt
 import StatePanel from '../../../components/admin/ui/StatePanel'
 import { formatAdminDateTime, formatCalendarDay } from '../../../components/admin/ui/format'
 import { AppointmentStatusBadge, WaitingHint } from '../../../components/admin/booking/AppointmentBits'
-import { formatSlotRef } from '../../../components/admin/booking/labels'
+import { formatAppointmentTime } from '../../../components/admin/booking/labels'
 
 export function meta() {
   return adminMeta('工作總覽')
@@ -62,7 +62,7 @@ function AppointmentRows({ items, empty, showWaiting = false, timeOnly = false }
     <ul className="divide-y divide-line border-y border-line">
       {items.map((a) => (
         <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-          <span className="min-w-[7rem] tabular-nums text-ink-soft">{timeOnly ? `${a.slot.startTime}–${a.slot.endTime}` : formatSlotRef(a.slot)}</span>
+          <span className="min-w-[7rem] tabular-nums text-ink-soft">{formatAppointmentTime(a, { withDate: !timeOnly })}</span>
           <Link to={`/admin/appointments/${a.id}`} className="font-medium text-ink underline decoration-gold underline-offset-4 hover:text-vermilion">
             {a.participantName}
             <span className="sr-only">，預約編號 {a.reference}</span>

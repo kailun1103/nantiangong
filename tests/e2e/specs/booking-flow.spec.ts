@@ -24,7 +24,7 @@ import {
  * 必跑流程：民眾預約 → 主管確認／取消 → 名額更新（handoff §6、verification §4）。
  * 對應驗收：
  *   B03：PENDING 先占名額；確認不增加占用；取消只釋放一次。
- *   B06：四步驟完成（mobile-chromium 即 390px 手機）、額滿退回時段步驟並保留聯絡資料。
+ *   B06：四步驟完成（mobile-chromium 即 390px 手機）、時段剛被預約時退回時段步驟並保留聯絡資料。
  *   U05：正式 build 下「民眾申請 → 宮方確認」的部分。
  * 前置資料：db:seed 的「補運祭改」開啟線上預約，每個測試自建不重疊的時段。
  */
@@ -61,7 +61,7 @@ test.describe('預約流程：民眾申請與宮方處理', () => {
   test('主管確認後名額維持占用，取消後釋放一次；公開時段跟著更新', async ({ page, db, request, unique, createAdmin, openSession }) => {
     const service = await enableOnlineBooking(db, request)
     const slot = await createSlot(db, { serviceIds: [service.serviceId], capacity: 2 })
-    // 同一天另開一個時段，日期才維持可選，畫面上看得到額滿的時段
+    // 同一天另開一個時段，日期才維持可選，畫面上看得到已預約（沒有名額）的時段
     await createSlot(db, { serviceIds: [service.serviceId], capacity: 1, date: slot.date })
     const toConfirm = await createPublicAppointment(request, {
       serviceId: service.serviceId,
@@ -76,7 +76,8 @@ test.describe('預約流程：民眾申請與宮方處理', () => {
     expect(await publicRemaining(request, service.serviceId, slot.id)).toBe(0)
 
     await openPublicSlotsOn(page, service, slot)
-    await expect(page.getByRole('radio', { name: slotOptionName(slot, '額滿') })).toBeDisabled()
+    // 沒有名額的時段顯示「已預約」且不可選
+    await expect(page.getByRole('radio', { name: slotOptionName(slot, '已預約') })).toBeDisabled()
 
     const supervisor = await createAdmin({ role: 'SUPERVISOR' })
     const admin = await openSession(credentialsOf(supervisor))
@@ -120,8 +121,8 @@ test.describe('預約流程：民眾申請與宮方處理', () => {
     await bookingForm(page).getByRole('button', { name: '送出申請' }).click()
 
     await expectBookingStep(page, 2)
-    await expect(page.getByText(/剛剛額滿/)).toBeVisible()
-    await expect(page.getByRole('radio', { name: slotOptionName(slot, '額滿') })).toBeDisabled()
+    await expect(page.getByText(/剛剛被預約了/)).toBeVisible()
+    await expect(page.getByRole('radio', { name: slotOptionName(slot, '已預約') })).toBeDisabled()
 
     await chooseRadio(page, slotOptionName(backup))
     await clickNext(page)

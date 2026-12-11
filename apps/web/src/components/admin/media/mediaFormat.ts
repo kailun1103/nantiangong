@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { MediaDetail, MediaUsage } from '../../../hooks/admin/media/api'
 import type { StatusTone } from '../ui/StatusBadge'
 
@@ -75,6 +76,66 @@ export function focalToObjectPosition(focalX: number, focalY: number): string {
 
 export function formatFocal(value: number): string {
   return `${Math.round(clampFocal(value) * 100)}%`
+}
+
+/* 放大倍率：1 為填滿版面框（與原本相同）；大於 1 時以焦點為中心放大，只取局部畫面 */
+
+export const ZOOM_RANGE = { min: 1, max: 3, step: 0.05 } as const
+
+export function clampZoom(value: number): number {
+  if (!Number.isFinite(value)) return 1
+  return Math.min(ZOOM_RANGE.max, Math.max(ZOOM_RANGE.min, Math.round(value * 100) / 100))
+}
+
+/** 例如「1 倍」「1.5 倍」「1.25 倍」 */
+export function formatZoom(value: number): string {
+  return `${Number(clampZoom(value).toFixed(2))} 倍`
+}
+
+/** 圖片在版面框內的顯示設定（此用途）：焦點與放大倍率 */
+export interface MediaDisplay {
+  focalX: number
+  focalY: number
+  zoom: number
+}
+
+/**
+ * 與官網相同的裁切樣式（object-fit: cover 另由 class 設定）：object-position 依焦點，
+ * 放大時以 CSS scale 放大、原點在同一焦點，焦點留在原位。
+ */
+export function cropImageStyle({ focalX, focalY, zoom }: MediaDisplay): CSSProperties {
+  const position = focalToObjectPosition(focalX, focalY)
+  const scale = clampZoom(zoom)
+  return scale > 1 ? { objectPosition: position, transformOrigin: position, scale: String(scale) } : { objectPosition: position }
+}
+
+/** CSS aspect-ratio 字串（例如 '4 / 3'、'1.91 / 1'、'1.5'）→ 寬／高；無效時為 null */
+export function ratioValue(css: string): number | null {
+  if (!isValidRatio(css)) return null
+  const [width = '', height = '1'] = css.split('/')
+  return Number(width) / Number(height)
+}
+
+/** 原圖上的可見範圍（0–1 的相對座標） */
+export interface VisibleRegion {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * 版面框顯示的原圖範圍：先依 object-fit: cover 填滿外框，再以焦點為原點放大。
+ * object-position 為 f% 時，原圖 f 處對齊外框 f 處；外框任一點 c 對應原圖 f + (c − f) × 可見比例。
+ */
+export function visibleRegion(imageRatio: number, frameRatio: number, display: MediaDisplay): VisibleRegion | null {
+  if (!(imageRatio > 0) || !(frameRatio > 0)) return null
+  const zoom = clampZoom(display.zoom)
+  const width = Math.min(1, frameRatio / imageRatio) / zoom
+  const height = Math.min(1, imageRatio / frameRatio) / zoom
+  const fx = clampFocal(display.focalX)
+  const fy = clampFocal(display.focalY)
+  return { left: fx * (1 - width), top: fy * (1 - height), width, height }
 }
 
 export const MEDIA_STATUS_LABELS = {

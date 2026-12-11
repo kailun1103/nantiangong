@@ -80,6 +80,8 @@ export function defaultPayload(kind: ContentKind): JsonRecord {
         phoneDisplay: '',
         phoneTel: '',
         lineUrl: '',
+        instagramAccounts: [],
+        facebookAccounts: [],
         address: { line1: '', line2: '', floor: '' },
         mapQuery: '',
         mrt: '',
@@ -145,7 +147,12 @@ function instantiate(kind: ContentKind, value: JsonRecord): ContentPayload {
     case 'TEMPLE':
       return plainToInstance(TemplePayloadDto, value)
     case 'SITE_SETTINGS':
-      return plainToInstance(SiteSettingsPayloadDto, value)
+      // instagramAccounts、facebookAccounts 是後來加的欄位：之前保存的版本沒有它們，視為沒有帳號
+      return plainToInstance(SiteSettingsPayloadDto, {
+        ...value,
+        instagramAccounts: value.instagramAccounts === undefined ? [] : value.instagramAccounts,
+        facebookAccounts: value.facebookAccounts === undefined ? [] : value.facebookAccounts,
+      })
     case 'SERVICE':
       return plainToInstance(ServicePayloadDto, value)
     case 'EVENT':

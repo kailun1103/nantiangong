@@ -45,6 +45,7 @@ Copy-Item .env.example .env        # PowerShell
 | `WEB_PORT` | web 伺服器 port（開發與正式模式相同） |
 | `API_HOST`、`API_PORT` | API 監聽位址；預設只綁 `127.0.0.1` |
 | `INTERNAL_API_ORIGIN` | web 代理與 SSR loader 呼叫 API 的位址 |
+| `TRUST_TUNNEL_PROXY` | 選用，預設 `false`。web 前面接 ngrok、Cloudflare Tunnel 這類在本機執行的通道時設 `true`，見 §7 |
 | `DATABASE_URL` | 開發資料庫（Compose `postgres`，`127.0.0.1:55432`） |
 | `TEST_DATABASE_URL` | 整合測試資料庫（Compose `postgres-test`，`127.0.0.1:55433`），必須與 `DATABASE_URL` 不同 |
 | `SESSION_SECRET` | Session Cookie 簽章金鑰，至少 32 字元。**請換成隨機值**（產生方式見下方） |
@@ -98,6 +99,7 @@ npm run admin:bootstrap    # 建立第一位主管
 
 - 系統**沒有預設帳號或密碼**，seed 也不建立帳號。第一位主管只能用 `admin:bootstrap` 建立；已有啟用中的主管時會拒絕。
 - **正式 seed 之後，官網還不能預約**：6 項服務已發布，但預約預設關閉，也還沒有任何時段。要由主管到後台「服務預約設定」開啟各服務的預約，再到「時段設定」建立時段，民眾才能在 `/appointment` 選到服務與時間。本機想先看看效果，可以改跑下方的 `db:seed:demo`。
+- **一次預約好幾個小時（連續預約多個時段）**：每項服務預設一筆預約只占一個時段。要讓民眾一次約多個相接的時段（例如每個時段一小時，約 10:00–13:00 就是 3 個時段），到「服務預約設定」打開該服務的「可連續預約多個時段」，和「開放線上預約」、特殊日期設定一起按「儲存預約設定」（會留下操作紀錄）。目前規劃只開給「命盤論事」。時段的建法：先在「時段設定」建立某一天每個一小時的時段，再到各時段的詳細頁用「複製到其他日期」複製到其他日期（可一次加入多個日期，或連續幾週）。民眾選好日期與開始的時段後，再選「要預約多久？」；涵蓋的每個時段各占一個名額。之後關閉這個設定只影響新的申請，已約好的預約照舊保留。
 - 互動模式依序詢問 Email、顯示名稱、密碼（輸入不顯示，需輸入兩次）。必須在互動終端機執行；在非互動環境（腳本、CI、部分 IDE 的輸出面板）會直接拒絕，這時請改用 `--password-stdin`。
 - 自動化時用 `--password-stdin`，密碼從標準輸入的第一行讀取，不出現在指令參數中（不接受 `--password`）：
 
@@ -128,7 +130,7 @@ npm run media:import -- --manifest assets/photo-index.csv
 後台有兩種角色：一般管理員（ADMIN）與主管（SUPERVISOR）。權限由 API 檢查，選單只是把看不到的項目藏起來。
 
 - **兩種角色都可以**：處理預約（確認、改期、取消、完成）；設定時段與「服務預約設定」；編輯內容草稿、送審與預覽；上傳媒體並整理替代文字與焦點；查看預約、時段、內容、媒體類的操作紀錄；在「個人設定」改自己的密碼。
-- **只有主管可以**：內容的發布、下架、封存、解除封存、還原版本與發布排序；媒體的回收、還原與永久刪除；匯出預約 CSV；「管理員帳號」（邀請、改角色、停用、重寄邀請、強制登出）；查看帳號、登入、維護類的操作紀錄；查看「維護與備份」頁。
+- **只有主管可以**：內容的發布、下架、封存、解除封存、還原版本與發布排序，以及永久刪除從未發布過的內容；媒體的回收、還原與永久刪除；匯出預約 CSV；「管理員帳號」（邀請、改角色、停用、重寄邀請、強制登出）；查看帳號、登入、維護類的操作紀錄；查看「維護與備份」頁。
 - 一般管理員直接開主管專用的頁面會看到無權限的畫面，呼叫 API 會回 403。
 - 系統至少要保留一位啟用中的主管，最後一位主管不能被停用或降級。
 
@@ -170,7 +172,17 @@ npm start        # 同時啟動 API（apps/api/scripts/start.mjs）與 web（nod
   ```
 - 因此 `npm start` 前必須把 `SESSION_SECRET` 換成隨機值：production 模式會拒絕 `.env.example` 的範例值，API 不會啟動。不需要 Swagger 時設 `SWAGGER_ENABLED=false`。
 - web 的 `server.ts` 提供 `build/client` 靜態檔、`/api` 與 `/media` 代理，其餘請求交給 React Router SSR。內容發布後下一次請求就會讀到新版本，不需要重新 build。
-- web 伺服器是瀏覽器連線的第一站：轉給 API 的 `X-Forwarded-For／Proto／Host／Port` 一律以實際連線覆寫，不採用瀏覽器自帶的值（避免偽造來源 IP 繞過限流）。日後若在前面加 HTTPS 反向代理，需要另外設定信任該代理的標頭。
+- web 伺服器是瀏覽器連線的第一站：轉給 API 的 `X-Forwarded-For／Proto／Host／Port` 一律以實際連線覆寫，不採用瀏覽器自帶的值（避免偽造來源 IP 繞過限流）。
+- 用 ngrok 這類在本機執行的通道分享時，設 `TRUST_TUNNEL_PROXY=true`：只對本機（loopback）連線採用通道送來的 `X-Forwarded-For` 最後一筆與 `X-Forwarded-Proto`。沒設的話，經過通道的連線一律被當成本機 http，登入 Cookie（Secure）會被瀏覽器拒收，所有訪客也會共用同一份限流額度。
+
+  ```powershell
+  # 終端機 1：開通道，記下畫面上的 https 網址
+  ngrok http 5173
+  # 終端機 2：以該網址啟動正式模式（環境變數優先於 .env，不必改 .env）
+  $env:APP_ORIGIN='https://你的網址.ngrok-free.app'; $env:SESSION_COOKIE_SECURE='true'; $env:TRUST_TUNNEL_PROXY='true'; $env:SWAGGER_ENABLED='false'; npm start
+  ```
+
+  通道開著時，任何人拿到網址都能連進這台電腦上的網站；不用時請關閉。
 
 ## 8. 檢查與測試
 

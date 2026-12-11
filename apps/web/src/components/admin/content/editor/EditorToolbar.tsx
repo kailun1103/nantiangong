@@ -7,6 +7,8 @@ interface Props {
   /** 編輯區的 id（aria-controls） */
   editorId: string
   label: string
+  /** 提供段落／大標題／小標題切換（欄位不允許標題時為 false） */
+  headings: boolean
   onLink: () => void
   onImage: (() => void) | null
 }
@@ -29,13 +31,13 @@ interface ToolButton {
  * 長文格式工具列（WAI-ARIA toolbar）：
  * Tab 只停在工具列一次，左右方向鍵、Home、End 在按鈕間移動；切換型按鈕以 aria-pressed 標示狀態。
  */
-export default function EditorToolbar({ editor, editorId, label, onLink, onImage }: Props) {
+export default function EditorToolbar({ editor, editorId, label, headings, onLink, onImage }: Props) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
-      paragraph: e.isActive('paragraph'),
-      h2: e.isActive('heading', { level: 2 }),
-      h3: e.isActive('heading', { level: 3 }),
+      paragraph: headings && e.isActive('paragraph'),
+      h2: headings && e.isActive('heading', { level: 2 }),
+      h3: headings && e.isActive('heading', { level: 3 }),
       bold: e.isActive('bold'),
       italic: e.isActive('italic'),
       bulletList: e.isActive('bulletList'),
@@ -51,9 +53,13 @@ export default function EditorToolbar({ editor, editorId, label, onLink, onImage
   const chain = () => editor.chain().focus()
 
   const buttons: ToolButton[] = [
-    { key: 'paragraph', label: '內文段落', icon: <Pilcrow size={18} />, pressed: state.paragraph, run: () => chain().setParagraph().run() },
-    { key: 'h2', label: '大標題（H2）', icon: <Heading2 size={18} />, pressed: state.h2, run: () => chain().toggleHeading({ level: 2 }).run() },
-    { key: 'h3', label: '小標題（H3）', icon: <Heading3 size={18} />, pressed: state.h3, run: () => chain().toggleHeading({ level: 3 }).run() },
+    ...(headings
+      ? [
+          { key: 'paragraph', label: '內文段落', icon: <Pilcrow size={18} />, pressed: state.paragraph, run: () => chain().setParagraph().run() },
+          { key: 'h2', label: '大標題（H2）', icon: <Heading2 size={18} />, pressed: state.h2, run: () => chain().toggleHeading({ level: 2 }).run() },
+          { key: 'h3', label: '小標題（H3）', icon: <Heading3 size={18} />, pressed: state.h3, run: () => chain().toggleHeading({ level: 3 }).run() },
+        ]
+      : []),
     { key: 'bold', label: '粗體', shortcut: 'Ctrl+B', icon: <Bold size={18} />, pressed: state.bold, separated: true, run: () => chain().toggleBold().run() },
     { key: 'italic', label: '斜體', shortcut: 'Ctrl+I', icon: <Italic size={18} />, pressed: state.italic, run: () => chain().toggleItalic().run() },
     { key: 'bullet', label: '項目清單', icon: <List size={18} />, pressed: state.bulletList, separated: true, run: () => chain().toggleBulletList().run() },
@@ -103,7 +109,7 @@ export default function EditorToolbar({ editor, editorId, label, onLink, onImage
     >
       {buttons.map((button, index) => (
         <span key={button.key} className="contents">
-          {button.separated && <span aria-hidden="true" className="mx-1 h-6 w-px bg-line-strong" />}
+          {button.separated && index > 0 && <span aria-hidden="true" className="mx-1 h-6 w-px bg-line-strong" />}
           <button
             type="button"
             data-tool-index={index}

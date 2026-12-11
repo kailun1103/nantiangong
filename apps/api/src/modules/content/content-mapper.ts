@@ -16,7 +16,7 @@ import { defaultPayload, jsonEquals, payloadSortOrder, payloadTitle, readPayload
 export const ENTRY_INCLUDE = {
   publishedRevision: { select: { id: true, revisionNo: true, createdAt: true, payload: true } },
   reviewRequestedBy: { select: { id: true, displayName: true } },
-  bookingService: { select: { id: true, code: true, bookingEnabled: true, specialDateOnly: true } },
+  bookingService: { select: { id: true, code: true, bookingEnabled: true, specialDateOnly: true, allowMultiSlot: true } },
 } satisfies Prisma.ContentEntryInclude
 
 export type EntryRow = Prisma.ContentEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>
@@ -139,6 +139,7 @@ export function toDetail(entry: EntryRow, lastEdit: LastEdit | undefined): Conte
             code: entry.bookingService.code,
             bookingEnabled: entry.bookingService.bookingEnabled,
             specialDateOnly: entry.bookingService.specialDateOnly,
+            allowMultiSlot: entry.bookingService.allowMultiSlot,
           },
   }
 }

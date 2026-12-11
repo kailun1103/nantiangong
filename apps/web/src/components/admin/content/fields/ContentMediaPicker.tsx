@@ -16,14 +16,27 @@ interface Props {
   previews?: readonly UsagePreview[]
   /** 唯讀（例如已封存）：只顯示目前的圖片，不能更換、移除或調整焦點 */
   readOnly?: boolean
+  /** 是否可調整焦點與放大（長文內的圖片不裁切，設為 false） */
+  adjustable?: boolean
 }
 
 /**
  * 內容表單的選圖欄位：外框、必填／選填、說明與錯誤訊息；選圖本身使用媒體庫的 MediaPicker
- * （搜尋、預覽、用途替代文字與焦點）。
+ * （搜尋、上傳、預覽、用途替代文字、焦點與放大）。
  * 選圖時帶入的媒體庫預設替代文字若超過內容上限（舊資料可能較長），先截斷並提示，避免草稿存檔失敗。
  */
-export default function ContentMediaPicker({ label, required = false, description, error, value, onChange, aspect, previews, readOnly = false }: Props) {
+export default function ContentMediaPicker({
+  label,
+  required = false,
+  description,
+  error,
+  value,
+  onChange,
+  aspect,
+  previews,
+  readOnly = false,
+  adjustable = true,
+}: Props) {
   const id = useId()
   // 替代文字被截斷的圖片（換圖或移除後不再提示）
   const [truncatedFor, setTruncatedFor] = useState<string | null>(null)
@@ -52,7 +65,7 @@ export default function ContentMediaPicker({ label, required = false, descriptio
         </p>
       )}
       <div className="mt-2">
-        {readOnly ? <ReadOnlyMedia value={value} /> : <MediaPicker value={value} onChange={handleChange} aspect={aspect} previews={previews} />}
+        {readOnly ? <ReadOnlyMedia value={value} /> : <MediaPicker value={value} onChange={handleChange} aspect={aspect} previews={previews} adjustable={adjustable} />}
       </div>
       {!readOnly && value !== null && value.mediaId === truncatedFor && (
         <p role="status" className="mt-1.5 border-l-2 border-[#b07a1c] bg-[#fbf3e2] px-3 py-2 text-[0.9375rem] text-ink-soft">

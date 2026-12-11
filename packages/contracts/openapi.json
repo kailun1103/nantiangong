@@ -1773,6 +1773,109 @@
         "tags": [
           "admin-content"
         ]
+      },
+      "delete": {
+        "description": "只限從未發布過（firstPublishedAt 為 null）的 SERVICE／EVENT／DEITY／PRIEST；發布過的請用下架或封存。單筆種類或發布過回 409 INVALID_TRANSITION；仍被其他內容的目前草稿或公開版本引用回 409 CONTENT_IN_USE（附 error.references）；SERVICE 已有預約時段或預約紀錄回 409 INVALID_TRANSITION；expectedVersion 不一致回 409 EDIT_CONFLICT。",
+        "operationId": "contentAdminRemove",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "description": "內容種類；也接受小寫與連字號寫法（service、site-settings）",
+            "schema": {
+              "$ref": "#/components/schemas/ContentKind"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "內容 id（UUID）；HOME／TEMPLE／SITE_SETTINGS 也可用 singleton",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "in": "query",
+            "description": "畫面載入時的 draftVersion；不一致回 409 EDIT_CONFLICT",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已永久刪除"
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到資料（NOT_FOUND）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "與目前狀態衝突：EDIT_CONFLICT（附 error.current）、CONTENT_IN_USE（附 error.references）、INVALID_TRANSITION、CONFLICT（SERVICE 未確認的未來預約，附 error.futureActiveAppointments）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "主管永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）",
+        "tags": [
+          "admin-content"
+        ]
       }
     },
     "/api/v1/admin/content/{kind}/{id}/archive": {
@@ -6680,7 +6783,7 @@
           },
           "newPassword": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 10,
             "maxLength": 256,
             "format": "password"
           }
@@ -6808,7 +6911,7 @@
             "format": "date-time"
           },
           "activeAppointments": {
-            "description": "有效預約；移除服務前需先處理使用該服務的預約",
+            "description": "占用此時段的有效預約（含從較早時段開始、連續占用到此時段的預約）；移除服務前需先處理使用該服務的預約",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SlotActiveAppointmentDto"
@@ -7103,12 +7206,25 @@
             ]
           },
           "slot": {
-            "description": "目前時段",
+            "description": "目前的第一個時段；預約時間為 slot.startsAt ～ endSlot.endsAt",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AppointmentSlotRefDto"
               }
             ]
+          },
+          "endSlot": {
+            "description": "目前的最後一個時段；只占一個時段時與 slot 相同",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppointmentSlotRefDto"
+              }
+            ]
+          },
+          "slotCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "占用的連續時段數"
           },
           "serviceNameSnapshot": {
             "type": "string",
@@ -7175,6 +7291,8 @@
           "status",
           "service",
           "slot",
+          "endSlot",
+          "slotCount",
           "serviceNameSnapshot",
           "waitingOverdue",
           "version",
@@ -7223,12 +7341,25 @@
             ]
           },
           "slot": {
-            "description": "目前時段",
+            "description": "目前的第一個時段；預約時間為 slot.startsAt ～ endSlot.endsAt",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AppointmentSlotRefDto"
               }
             ]
+          },
+          "endSlot": {
+            "description": "目前的最後一個時段；只占一個時段時與 slot 相同",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppointmentSlotRefDto"
+              }
+            ]
+          },
+          "slotCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "占用的連續時段數"
           },
           "serviceNameSnapshot": {
             "type": "string",
@@ -7261,6 +7392,8 @@
           "status",
           "service",
           "slot",
+          "endSlot",
+          "slotCount",
           "serviceNameSnapshot",
           "waitingOverdue",
           "version",
@@ -7319,6 +7452,7 @@
           },
           "fromSlot": {
             "nullable": true,
+            "description": "改期前的第一個時段",
             "type": "object",
             "allOf": [
               {
@@ -7328,6 +7462,27 @@
           },
           "toSlot": {
             "nullable": true,
+            "description": "改期後（或建立時）的第一個時段",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppointmentSlotRefDto"
+              }
+            ]
+          },
+          "fromEndSlot": {
+            "nullable": true,
+            "description": "改期前的最後一個時段；時間為 fromSlot.startsAt ～ fromEndSlot.endsAt",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AppointmentSlotRefDto"
+              }
+            ]
+          },
+          "toEndSlot": {
+            "nullable": true,
+            "description": "改期後（或建立時）的最後一個時段",
             "type": "object",
             "allOf": [
               {
@@ -7370,6 +7525,8 @@
           "toStatus",
           "fromSlot",
           "toSlot",
+          "fromEndSlot",
+          "toEndSlot",
           "fromService",
           "toService",
           "reason",
@@ -7403,11 +7560,13 @@
           },
           "startTime": {
             "type": "string",
-            "example": "09:00"
+            "example": "09:00",
+            "description": "第一個時段的開始"
           },
           "endTime": {
             "type": "string",
-            "example": "10:00"
+            "example": "10:00",
+            "description": "最後一個時段的結束（多時段時為整段的結束）"
           },
           "startsAt": {
             "type": "string",
@@ -7759,6 +7918,10 @@
             "type": "boolean",
             "description": "特殊日期服務（只出現在明確加入此服務的時段，由宮方排定）"
           },
+          "allowMultiSlot": {
+            "type": "boolean",
+            "description": "可連續預約多個時段（例如以一小時為單位、可約多個小時）；關閉時一筆只占一個時段"
+          },
           "bookable": {
             "type": "boolean",
             "description": "內容已發布且預約開啟，民眾可以申請"
@@ -7776,7 +7939,7 @@
           "futureActiveAppointmentCount": {
             "type": "integer",
             "minimum": 0,
-            "description": "此服務尚未開始的有效預約數（待確認＋已確認）"
+            "description": "此服務尚未結束的有效預約數（待確認＋已確認；連續多個時段的預約以最後一個時段的結束判斷）"
           },
           "version": {
             "type": "integer",
@@ -7807,6 +7970,7 @@
           "publicStatus",
           "bookingEnabled",
           "specialDateOnly",
+          "allowMultiSlot",
           "bookable",
           "futureSlotCount",
           "futureOpenSlotCount",
@@ -7855,7 +8019,7 @@
           },
           "newPassword": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 10,
             "maxLength": 256,
             "format": "password"
           }
@@ -7882,13 +8046,18 @@
           },
           "specialDateOnly": {
             "type": "boolean"
+          },
+          "allowMultiSlot": {
+            "type": "boolean",
+            "description": "可連續預約多個時段"
           }
         },
         "required": [
           "serviceId",
           "code",
           "bookingEnabled",
-          "specialDateOnly"
+          "specialDateOnly",
+          "allowMultiSlot"
         ]
       },
       "ContentEntryDetailDto": {
@@ -8780,7 +8949,14 @@
           },
           "slotId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "第一個時段"
+          },
+          "slotCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24,
+            "description": "從 slotId 起連續占用的時段數（含 slotId），未提供時為 1。後續時段必須緊接前一個時段的結束時間、接受同一服務、開放且有名額；服務未開啟「可連續預約多個時段」（allowMultiSlot）時只能是 1"
           },
           "participantName": {
             "type": "string",
@@ -9590,6 +9766,12 @@
             "minimum": 0,
             "maximum": 1,
             "description": "焦點 Y（0..1）"
+          },
+          "zoom": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "放大倍率：1 為填滿版面框；大於 1 時以焦點為中心放大裁切。未填視為 1"
           }
         },
         "required": [
@@ -10728,6 +10910,23 @@
           "isDemo"
         ]
       },
+      "PublicFacebookAccountDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "帳號說明，例如「南天宮」；未填時為空字串"
+          },
+          "url": {
+            "type": "string",
+            "description": "Facebook 粉絲專頁或個人檔案 https 網址"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ]
+      },
       "PublicHomeDto": {
         "type": "object",
         "properties": {
@@ -10834,6 +11033,12 @@
             "minimum": 0,
             "maximum": 1
           },
+          "zoom": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 3,
+            "description": "放大倍率：1 為填滿版面框；大於 1 時以焦點為中心放大（transform-origin 同 object-position）"
+          },
           "width": {
             "type": "integer",
             "description": "原圖寬度"
@@ -10859,6 +11064,7 @@
           "alt",
           "focalX",
           "focalY",
+          "zoom",
           "width",
           "height",
           "src",
@@ -10879,6 +11085,23 @@
         "required": [
           "url",
           "width"
+        ]
+      },
+      "PublicInstagramAccountDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "帳號說明，例如「南天宮」；未填時為空字串"
+          },
+          "url": {
+            "type": "string",
+            "description": "Instagram 帳號 https 網址"
+          }
+        },
+        "required": [
+          "label",
+          "url"
         ]
       },
       "PublicPriestDto": {
@@ -11004,12 +11227,17 @@
           "specialDateOnly": {
             "type": "boolean",
             "description": "只在特定日期（天赦日等）辦理"
+          },
+          "allowMultiSlot": {
+            "type": "boolean",
+            "description": "可從一個時段起連續預約多個時段（POST /appointments 的 slotCount 可大於 1）"
           }
         },
         "required": [
           "serviceId",
           "enabled",
-          "specialDateOnly"
+          "specialDateOnly",
+          "allowMultiSlot"
         ]
       },
       "PublicServiceDetailDto": {
@@ -11214,6 +11442,20 @@
             "type": "string",
             "description": "官方 LINE https 網址；未設定時為空字串"
           },
+          "instagramAccounts": {
+            "description": "Instagram 帳號，依顯示順序；未設定時為空陣列",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicInstagramAccountDto"
+            }
+          },
+          "facebookAccounts": {
+            "description": "Facebook 帳號，依顯示順序；未設定時為空陣列",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFacebookAccountDto"
+            }
+          },
           "address": {
             "type": "string",
             "description": "完整地址（第一行＋第二行＋樓層）"
@@ -11259,6 +11501,8 @@
           "phoneDisplay",
           "phoneHref",
           "lineUrl",
+          "instagramAccounts",
+          "facebookAccounts",
           "address",
           "addressLine1",
           "addressLine2",
@@ -11525,7 +11769,13 @@
           "slotId": {
             "type": "string",
             "format": "uuid",
-            "description": "新的時段"
+            "description": "新的第一個時段"
+          },
+          "slotCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24,
+            "description": "從 slotId 起連續占用的時段數，未提供時維持目前的時段數；規則同建立申請（服務需允許連續預約多個時段才可大於 1；服務已關閉此設定時，維持原服務可保持或縮短原本的長度，不能變長）"
           },
           "reason": {
             "type": "string",
@@ -11550,7 +11800,7 @@
           },
           "newPassword": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 10,
             "maxLength": 256,
             "format": "password"
           }
@@ -11947,6 +12197,44 @@
           "days"
         ]
       },
+      "SiteFacebookAccountDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "官網顯示在帳號旁的簡短說明，例如「南天宮」；可為空字串"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Facebook 粉絲專頁或個人檔案網址（https）；草稿可為空字串，發布時必填"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ]
+      },
+      "SiteInstagramAccountDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "官網顯示在帳號旁的簡短說明，例如「南天宮」；可為空字串"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Instagram 帳號網址（https）；草稿可為空字串，發布時必填"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ]
+      },
       "SiteSeoDefaultsDto": {
         "type": "object",
         "properties": {
@@ -12001,6 +12289,22 @@
             "type": "string",
             "maxLength": 500,
             "description": "官方 LINE（https 網址）；空字串表示未設定"
+          },
+          "instagramAccounts": {
+            "maxItems": 4,
+            "description": "Instagram 帳號，依官網顯示順序；空陣列表示未設定",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteInstagramAccountDto"
+            }
+          },
+          "facebookAccounts": {
+            "maxItems": 4,
+            "description": "Facebook 帳號，依官網顯示順序；空陣列表示未設定",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteFacebookAccountDto"
+            }
           },
           "address": {
             "$ref": "#/components/schemas/SiteAddressDto"
@@ -12057,6 +12361,8 @@
           "phoneDisplay",
           "phoneTel",
           "lineUrl",
+          "instagramAccounts",
+          "facebookAccounts",
           "address",
           "mapQuery",
           "mrt",
@@ -12097,6 +12403,21 @@
           "serviceName": {
             "type": "string",
             "description": "服務目前名稱"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "09:00",
+            "description": "這筆預約整段的開始（可能早於此時段）"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "12:00",
+            "description": "這筆預約整段的結束（可能晚於此時段）"
+          },
+          "slotCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "這筆預約占用的連續時段數"
           }
         },
         "required": [
@@ -12105,7 +12426,10 @@
           "participantName",
           "status",
           "serviceId",
-          "serviceName"
+          "serviceName",
+          "startTime",
+          "endTime",
+          "slotCount"
         ]
       },
       "SlotActorDto": {
@@ -12443,6 +12767,10 @@
           "specialDateOnly": {
             "type": "boolean",
             "description": "特殊日期服務"
+          },
+          "allowMultiSlot": {
+            "type": "boolean",
+            "description": "可連續預約多個時段；關閉只影響新申請，既有的多時段預約保留"
           }
         },
         "required": [

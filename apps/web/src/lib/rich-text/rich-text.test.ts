@@ -57,6 +57,11 @@ describe('允許的節點', () => {
     expect(html).toContain('<figcaption')
     expect(html).toContain('本宮大殿')
   })
+
+  it('外層加上 wrap-anywhere：長串數字或網址會斷行，手機版不會把欄位撐得比螢幕寬', () => {
+    const html = render(doc(paragraph(text('123123123123123121231231212312231231223321212123'))))
+    expect(html).toMatch(/^<div class="[^"]*\bwrap-anywhere\b[^"]*">/)
+  })
 })
 
 describe('拒絕未知內容', () => {
@@ -86,7 +91,7 @@ describe('拒絕未知內容', () => {
         content: [text('文字', [{ type: 'textStyle', attrs: { color: 'red' } }, { type: 'code' }])],
       }),
     )
-    expect(html).toBe('<div class="space-y-4 leading-relaxed text-ink-soft"><p><span>文字</span></p></div>')
+    expect(html).toBe('<div class="space-y-4 leading-relaxed wrap-anywhere text-ink-soft"><p><span>文字</span></p></div>')
   })
 
   it('不是 doc 的輸入不輸出任何內容', () => {

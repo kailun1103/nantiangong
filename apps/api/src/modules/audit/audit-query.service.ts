@@ -106,7 +106,7 @@ export class AuditQueryService {
     }
 
     const category = auditCategorySql(Prisma.sql`a.resource_type`, Prisma.sql`a.action`)
-    // 預約時間軸：只取狀態、時段、服務差異與原因，不含姓名電話
+    // 預約時間軸：只取狀態、時段、服務差異與原因，不含姓名電話；多時段預約的結束取最後一個時段
     return Prisma.sql`
       SELECT 'audit'::text AS source, a.id::text AS id, a.created_at, a.actor_id, a.resource_type, a.resource_id,
              a.action, a.changes, a.request_id, ${category} AS category
@@ -120,8 +120,8 @@ export class AuditQueryService {
                  THEN jsonb_build_object('from', l.from_status, 'to', l.to_status) END,
                'slot', CASE WHEN l.from_slot_id IS NOT NULL OR l.to_slot_id IS NOT NULL
                  THEN jsonb_build_object(
-                   'from', CASE WHEN fs.id IS NOT NULL THEN jsonb_build_object('startsAt', ${isoUtc(Prisma.sql`fs.starts_at`)}, 'endsAt', ${isoUtc(Prisma.sql`fs.ends_at`)}) END,
-                   'to', CASE WHEN ts.id IS NOT NULL THEN jsonb_build_object('startsAt', ${isoUtc(Prisma.sql`ts.starts_at`)}, 'endsAt', ${isoUtc(Prisma.sql`ts.ends_at`)}) END
+                   'from', CASE WHEN fs.id IS NOT NULL THEN jsonb_build_object('startsAt', ${isoUtc(Prisma.sql`fs.starts_at`)}, 'endsAt', ${isoUtc(Prisma.sql`COALESCE(fes.ends_at, fs.ends_at)`)}) END,
+                   'to', CASE WHEN ts.id IS NOT NULL THEN jsonb_build_object('startsAt', ${isoUtc(Prisma.sql`ts.starts_at`)}, 'endsAt', ${isoUtc(Prisma.sql`COALESCE(tes.ends_at, ts.ends_at)`)}) END
                  ) END,
                'service', CASE WHEN l.from_service_id IS NOT NULL OR l.to_service_id IS NOT NULL
                  THEN jsonb_build_object('from', fsv.code, 'to', tsv.code) END,
@@ -131,6 +131,8 @@ export class AuditQueryService {
       FROM appointment_logs l
       LEFT JOIN appointment_slots fs ON fs.id = l.from_slot_id
       LEFT JOIN appointment_slots ts ON ts.id = l.to_slot_id
+      LEFT JOIN appointment_slots fes ON fes.id = l.from_end_slot_id
+      LEFT JOIN appointment_slots tes ON tes.id = l.to_end_slot_id
       LEFT JOIN booking_services fsv ON fsv.id = l.from_service_id
       LEFT JOIN booking_services tsv ON tsv.id = l.to_service_id
       WHERE ${Prisma.join(logWhere, ' AND ')}`

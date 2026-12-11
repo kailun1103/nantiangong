@@ -167,6 +167,12 @@ export class PublicMapper {
       phoneDisplay: settings.phoneDisplay,
       phoneHref: settings.phoneTel === '' ? '' : `tel:${settings.phoneTel}`,
       lineUrl: settings.lineUrl,
+      instagramAccounts: settings.instagramAccounts
+        .filter((account) => account.url.trim() !== '')
+        .map((account) => ({ label: account.label.trim(), url: account.url })),
+      facebookAccounts: settings.facebookAccounts
+        .filter((account) => account.url.trim() !== '')
+        .map((account) => ({ label: account.label.trim(), url: account.url })),
       address,
       addressLine1: line1,
       addressLine2: line2,

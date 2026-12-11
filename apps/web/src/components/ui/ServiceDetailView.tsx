@@ -58,7 +58,8 @@ export default function ServiceDetailView({ service, others }: Props) {
         </div>
       </header>
 
-      <div className="wrap grid gap-12 pb-20 md:pb-28 lg:grid-cols-12 lg:gap-16">
+      {/* 窄螢幕明確設為單欄（minmax(0,1fr)），任一欄的長內容都不會把整個 grid 撐得比螢幕寬 */}
+      <div className="wrap grid grid-cols-1 gap-12 pb-20 md:pb-28 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-7">
           {service.specialDateOnly && (
             <Notice title="僅於特定日期辦理" className="mb-10">

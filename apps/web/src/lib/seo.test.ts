@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MetaDescriptor } from 'react-router'
 import { toChineseNumber, describeTemple } from './public-content/format'
-import { pickOgImage, toObjectPosition, toSrcSet, type PublicImage } from './public-content/image'
+import { pickOgImage, toImageStyle, toObjectPosition, toSrcSet, type PublicImage } from './public-content/image'
 import type { PublicSite } from './public-content/types'
 import { buildPlaceOfWorshipJsonLd, errorMeta, pageMeta, toDescription, type RootLoaderData } from './seo'
 
@@ -15,6 +15,7 @@ function image(overrides: Partial<PublicImage> = {}): PublicImage {
     alt: '宮廟外觀',
     focalX: 0.3,
     focalY: 0.7,
+    zoom: 1,
     width: 3000,
     height: 2000,
     src: '/media/0b9a6f0e-3c1d-4d5e-9f00-1234567890ab/w960',
@@ -36,6 +37,8 @@ function site(overrides: { phoneDisplay?: string; phoneHref?: string; templeName
       phoneDisplay: overrides.phoneDisplay ?? '02-1234-5678',
       phoneHref: overrides.phoneHref ?? 'tel:+886212345678',
       lineUrl: 'https://lin.ee/test',
+      instagramAccounts: [{ label: '測試宮', url: 'https://www.instagram.com/test/', handle: '@test' }],
+      facebookAccounts: [{ label: '測試宮', url: 'https://www.facebook.com/testpage/', handle: '@testpage' }],
       address: '台北市文山區測試街1號3樓',
       addressLine1: '台北市文山區',
       addressLine2: '測試街1號',
@@ -135,7 +138,7 @@ describe('JSON-LD', () => {
       url: 'https://temple.example/',
       telephone: '+886911222333',
       address: { streetAddress: '測試街1號3樓', addressLocality: '台北市文山區', addressCountry: 'TW' },
-      sameAs: ['https://lin.ee/test'],
+      sameAs: ['https://lin.ee/test', 'https://www.instagram.com/test/', 'https://www.facebook.com/testpage/'],
       image: 'https://temple.example/media/0b9a6f0e-3c1d-4d5e-9f00-1234567890ab/w1600',
     })
     expect(JSON.stringify(json)).not.toContain('0965')
@@ -172,6 +175,13 @@ describe('回應式圖片', () => {
     expect(toObjectPosition({ focalX: 0.3, focalY: 0.7 })).toBe('30% 70%')
     expect(toObjectPosition({ focalX: -1, focalY: 2 })).toBe('0% 100%')
     expect(toObjectPosition({ focalX: Number.NaN, focalY: 0.5 })).toBe('50% 50%')
+  })
+
+  it('放大倍率：1 倍只設 object-position；放大時以焦點為原點 scale，倍率夾在 1–3', () => {
+    expect(toImageStyle({ focalX: 0.3, focalY: 0.7, zoom: 1 })).toEqual({ objectPosition: '30% 70%' })
+    expect(toImageStyle({ focalX: 0.3, focalY: 0.7, zoom: 1.5 })).toEqual({ objectPosition: '30% 70%', transformOrigin: '30% 70%', scale: '1.5' })
+    expect(toImageStyle({ focalX: 0.5, focalY: 0.5, zoom: 9 })).toMatchObject({ scale: '3' })
+    expect(toImageStyle({ focalX: 0.5, focalY: 0.5, zoom: Number.NaN })).toEqual({ objectPosition: '50% 50%' })
   })
 
   it('沒有 ≥1200 的衍生圖時取最大的一張', () => {

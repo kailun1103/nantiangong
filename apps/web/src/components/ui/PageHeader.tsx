@@ -5,12 +5,16 @@ interface Props {
   title: string
   description?: ReactNode
   children?: ReactNode
+  /** 標題下方緊接段落導覽（SubNav）時縮小下方留白，讓導覽貼著標題 */
+  tight?: boolean
+  /** 標題右側的內容（例如照片）：寬螢幕與標題、說明左右並排並垂直置中，窄螢幕排在說明下方 */
+  aside?: ReactNode
 }
 
 /** 內頁標題：大標＋一句說明，不加多餘標籤 */
-export default function PageHeader({ title, description, children }: Props) {
-  return (
-    <header className="wrap pt-12 pb-12 md:pt-20 md:pb-16 lg:pt-24">
+export default function PageHeader({ title, description, children, tight = false, aside }: Props) {
+  const text = (
+    <>
       <h1 className="hero-rise text-[clamp(2.25rem,6vw,3.75rem)] leading-tight tracking-[0.12em]">{title}</h1>
       {description && (
         <p className="hero-rise mt-6 max-w-[38em] text-lg leading-relaxed text-ink-soft" style={delay(100)}>
@@ -18,6 +22,21 @@ export default function PageHeader({ title, description, children }: Props) {
         </p>
       )}
       {children}
+    </>
+  )
+
+  return (
+    <header
+      className={`wrap pt-10 md:pt-15 ${tight ? 'pb-6 md:pb-9' : 'pb-12 md:pb-16'} ${
+        aside ? 'grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-x-16' : ''
+      }`}
+    >
+      {aside ? <div className="lg:col-span-6">{text}</div> : text}
+      {aside && (
+        <div className="hero-rise lg:col-span-6 lg:col-start-7" style={delay(150)}>
+          {aside}
+        </div>
+      )}
     </header>
   )
 }

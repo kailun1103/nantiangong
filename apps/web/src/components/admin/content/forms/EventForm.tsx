@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { emptyRichTextDoc } from '../../../../lib/rich-text-editor/allowlist'
 import ActionLinkField from '../fields/ActionLinkField'
@@ -8,6 +9,7 @@ import RichTextField from '../fields/RichTextField'
 import SeoFields from '../fields/SeoFields'
 import SlugField from '../fields/SlugField'
 import TextField from '../fields/TextField'
+import TimeField from '../../ui/TimeField'
 import { fieldError } from '../model/issues'
 import { CONTENT_LIMITS } from '../model/limits'
 import type { KindFormProps } from '../model/entry'
@@ -31,6 +33,14 @@ export default function EventForm({ value, onChange, errors, entry, readOnly }: 
   const payload = value.payload
   const set = <K extends keyof EventPayload>(key: K, next: EventPayload[K]) => onChange({ ...value, payload: { ...payload, [key]: next } })
   const time = timeProblem(payload)
+  // 整日活動＝開始與結束都沒填；取消勾選後在填時間前仍顯示時間欄位
+  const [wantsTimes, setWantsTimes] = useState(false)
+  const allDay = !payload.startTime && !payload.endTime && !wantsTimes
+
+  function setAllDay(checked: boolean) {
+    setWantsTimes(!checked)
+    if (checked) onChange({ ...value, payload: { ...payload, startTime: null, endTime: null } })
+  }
 
   return (
     <div className="flex flex-col gap-10">
@@ -63,25 +73,43 @@ export default function EventForm({ value, onChange, errors, entry, readOnly }: 
             description="台北時間的活動日期。"
             readOnly={readOnly}
           />
-          <TextField
-            label="開始時間"
-            type="time"
-            value={payload.startTime ?? ''}
-            onChange={(startTime) => set('startTime', startTime || null)}
-            error={fieldError(errors, 'startTime') ?? time.start}
-            description="未填時間按整日顯示。"
-            readOnly={readOnly}
-          />
-          <TextField
-            label="結束時間"
-            type="time"
-            value={payload.endTime ?? ''}
-            onChange={(endTime) => set('endTime', endTime || null)}
-            error={fieldError(errors, 'endTime') ?? time.end}
-            description="填寫時須有開始時間。"
-            readOnly={readOnly}
-          />
+          {!allDay && (
+            <>
+              <TimeField
+                label="開始時間"
+                value={payload.startTime ?? ''}
+                onChange={(startTime) => set('startTime', startTime || null)}
+                error={fieldError(errors, 'startTime') ?? time.start}
+                description="可直接輸入，例如 0930。"
+                readOnly={readOnly}
+              />
+              <TimeField
+                label="結束時間"
+                value={payload.endTime ?? ''}
+                onChange={(endTime) => set('endTime', endTime || null)}
+                after={payload.startTime}
+                error={fieldError(errors, 'endTime') ?? time.end}
+                description="選單會標示活動長度。"
+                readOnly={readOnly}
+              />
+            </>
+          )}
         </div>
+        <label className="-mt-2 flex min-h-11 items-start gap-3">
+          <input
+            type="checkbox"
+            checked={allDay}
+            disabled={readOnly}
+            onChange={(e) => setAllDay(e.target.checked)}
+            className="mt-1.5 size-5 accent-vermilion"
+          />
+          <span>
+            <span className="font-medium">整日活動</span>
+            <span className="block text-[0.9375rem] text-ink-muted">
+              官網時間顯示「整日」，不需要填開始與結束時間。
+            </span>
+          </span>
+        </label>
         <TextField
           label="地點"
           required

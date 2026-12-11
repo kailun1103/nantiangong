@@ -4,12 +4,13 @@ import Address from '../ui/Address'
 import ContactActions from '../ui/ContactActions'
 import InfoList from '../ui/InfoList'
 import SectionTitle from '../ui/SectionTitle'
+import SocialPills from '../ui/SocialPills'
 
 export default function ContactBlock() {
   const contact = useSiteInfo()
   return (
     <section aria-labelledby="home-contact">
-      <div className="wrap py-20 md:py-28">
+      <div className="wrap py-20">
         <SectionTitle id="home-contact" title="聯絡交通" />
         <div className="mt-10 grid gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-7">
@@ -24,6 +25,18 @@ export default function ContactBlock() {
                     <a href={contact.phoneHref} className="underline decoration-gold underline-offset-4 hover:text-vermilion">
                       {contact.phoneDisplay}
                     </a>
+                  ),
+                },
+                {
+                  label: '社群',
+                  value: (
+                    <SocialPills
+                      instagram={contact.instagramAccounts}
+                      facebook={contact.facebookAccounts}
+                      lineUrl={contact.lineUrl}
+                      // 按鈕比一行字高，往上下各收一點，第一排按鈕文字與左邊的「社群」對齊
+                      className="-my-1.5"
+                    />
                   ),
                 },
                 { label: '開放時間', value: contact.openingHours ?? <span className="text-ink-muted">{FALLBACK.visit}</span> },

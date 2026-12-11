@@ -65,7 +65,12 @@ export class ContentPreviewService {
         const mapper = await this.publicContent.mapperFor([payload], now)
         result.service = mapper.serviceDetail(
           { id: entry.id, slug, payload },
-          { serviceId: booking.id, enabled: booking.bookingEnabled, specialDateOnly: booking.specialDateOnly },
+          {
+            serviceId: booking.id,
+            enabled: booking.bookingEnabled,
+            specialDateOnly: booking.specialDateOnly,
+            allowMultiSlot: booking.allowMultiSlot,
+          },
         )
         break
       }

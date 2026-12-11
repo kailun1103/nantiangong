@@ -41,21 +41,26 @@ function PolicyForm({ service }: { service: AdminBookingService }) {
   const refresh = useRefreshBookingService(service.id)
   const [bookingEnabled, setBookingEnabled] = useState(service.bookingEnabled)
   const [specialDateOnly, setSpecialDateOnly] = useState(service.specialDateOnly)
+  const [allowMultiSlot, setAllowMultiSlot] = useState(service.allowMultiSlot)
   const [confirmDisable, setConfirmDisable] = useState(false)
   const [stale, setStale] = useState(false)
-  const dirty = bookingEnabled !== service.bookingEnabled || specialDateOnly !== service.specialDateOnly
+  const dirty = bookingEnabled !== service.bookingEnabled || specialDateOnly !== service.specialDateOnly || allowMultiSlot !== service.allowMultiSlot
   const { dialog } = useUnsavedChangesPrompt(dirty)
 
   function save() {
+    const multiSlotChanged = allowMultiSlot !== service.allowMultiSlot
     update.mutate(
-      { expectedVersion: service.version, bookingEnabled, specialDateOnly },
+      { expectedVersion: service.version, bookingEnabled, specialDateOnly, allowMultiSlot },
       {
         onSuccess: (saved) => {
           setConfirmDisable(false)
           setStale(false)
           setBookingEnabled(saved.bookingEnabled)
           setSpecialDateOnly(saved.specialDateOnly)
-          toast.success('已儲存預約設定', saved.bookingEnabled ? '預約開關：開啟' : '預約開關：關閉，已停止新的申請')
+          setAllowMultiSlot(saved.allowMultiSlot)
+          const details = [saved.bookingEnabled ? '預約開關：開啟' : '預約開關：關閉，已停止新的申請']
+          if (multiSlotChanged) details.push(saved.allowMultiSlot ? '可連續預約多個時段：開啟' : '可連續預約多個時段：關閉，已約好的預約不受影響')
+          toast.success('已儲存預約設定', details.join('；'))
         },
         onError: (error) => {
           setConfirmDisable(false)
@@ -90,13 +95,15 @@ function PolicyForm({ service }: { service: AdminBookingService }) {
         <div role="alert" className="mt-3 border-l-2 border-vermilion bg-[#fbf0ee] px-4 py-3 text-ink-soft">
           <p>{STALE_MESSAGE}</p>
           <p className="mt-1">
-            目前伺服器上的設定：預約{service.bookingEnabled ? '開啟' : '關閉'}、{service.specialDateOnly ? '僅特定日期' : '無特殊日限制'}。
+            目前伺服器上的設定：預約{service.bookingEnabled ? '開啟' : '關閉'}、{service.specialDateOnly ? '僅特定日期' : '無特殊日限制'}、
+            {service.allowMultiSlot ? '可連續預約多個時段' : '一次只能約一個時段'}。
           </p>
           <button
             type="button"
             onClick={() => {
               setBookingEnabled(service.bookingEnabled)
               setSpecialDateOnly(service.specialDateOnly)
+              setAllowMultiSlot(service.allowMultiSlot)
               setStale(false)
               update.reset()
             }}
@@ -130,6 +137,21 @@ function PolicyForm({ service }: { service: AdminBookingService }) {
           </label>
           <p id="policy-special-desc" className="ml-8 text-[0.9375rem] text-ink-muted">
             例如天赦日、鳳凰日。官網會標示「僅於特定日期辦理」；日期由宮方在時段中加入此服務來安排，系統不會自動推算曆法。
+          </p>
+        </div>
+        <div>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
+            <input
+              type="checkbox"
+              checked={allowMultiSlot}
+              onChange={(e) => setAllowMultiSlot(e.target.checked)}
+              className="size-5 accent-vermilion"
+              aria-describedby="policy-multi-desc"
+            />
+            可連續預約多個時段
+          </label>
+          <p id="policy-multi-desc" className="ml-8 text-[0.9375rem] text-ink-muted">
+            開啟後，民眾可以從一個時段開始，連續預約好幾個時段（例如每個時段一小時，就能一次約兩、三個小時），每個時段各占一個名額。關閉只影響之後的新申請，已經約好的不受影響。
           </p>
         </div>
       </div>

@@ -77,7 +77,7 @@ export class DashboardService {
       this.prisma.appointment.count({ where: { status: 'PENDING' } }),
       this.prisma.appointment.count({ where: { status: 'PENDING', createdAt: { lte: overdueBefore } } }),
       this.prisma.appointment.findMany({
-        where: { status: 'CONFIRMED', slot: { endsAt: { gt: now } } },
+        where: { status: 'CONFIRMED', endSlot: { endsAt: { gt: now } } },
         include: appointmentWithSlot,
         orderBy: [{ slot: { startsAt: 'asc' } }, { id: 'asc' }],
         take: UPCOMING_CONFIRMED_LIMIT,

@@ -8,7 +8,15 @@ import { pathToFileURL } from 'node:url'
 import compression from 'compression'
 import express from 'express'
 import type { ServerBuild } from 'react-router'
-import { createApiProxy, loadRootEnv, readInternalApiOrigin, readWebPort, securityHeaders, webRoot } from './server-support.ts'
+import {
+  createApiProxy,
+  loadRootEnv,
+  readInternalApiOrigin,
+  readTrustTunnelProxy,
+  readWebPort,
+  securityHeaders,
+  webRoot,
+} from './server-support.ts'
 
 // 正式入口一律以 production 模式執行：根 .env 的 NODE_ENV=development 是給開發流程用的。
 // 必須在載入 React／React Router 之前設定，否則伺服器會載入開發版 React 並在錯誤頁暴露細節。
@@ -41,7 +49,7 @@ app.disable('x-powered-by')
 app.use(securityHeaders())
 
 // 代理放在壓縮之前：API 自行決定回應編碼，串流與大型上傳不經過這裡的緩衝
-app.use(createApiProxy(readInternalApiOrigin()))
+app.use(createApiProxy(readInternalApiOrigin(), { trustTunnelProxy: readTrustTunnelProxy() }))
 app.use(compression())
 
 // Vite 產出的 /assets 檔名含內容雜湊，可長期快取；找不到就直接 404，不落到 SSR

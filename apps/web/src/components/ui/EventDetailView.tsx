@@ -12,6 +12,7 @@ import InfoList, { Pending } from './InfoList'
 import { DemoTag, EventStatus } from './Labels'
 import Notice from './Notice'
 import NewWindowHint from './NewWindowHint'
+import SocialFollowBand from './SocialFollowBand'
 
 /** 報名方式：說明文字與報名連結；都沒有時顯示洽詢提示 */
 function Registration({ event }: { event: EventDetail }) {
@@ -71,7 +72,8 @@ export default function EventDetailView({ event }: { event: EventDetail }) {
         </div>
       </div>
 
-      <div className="wrap grid gap-12 py-14 md:py-20 lg:grid-cols-12 lg:gap-16">
+      {/* 窄螢幕明確設為單欄（minmax(0,1fr)），任一欄的長內容都不會把整個 grid 撐得比螢幕寬 */}
+      <div className="wrap grid grid-cols-1 gap-12 py-14 md:py-20 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-6">
           <h2 className="text-xl tracking-[0.1em]">活動說明</h2>
           {hasRichTextContent(event.description) ? (
@@ -97,6 +99,12 @@ export default function EventDetailView({ event }: { event: EventDetail }) {
           </a>
         </div>
       </div>
+
+      <SocialFollowBand
+        instagram={contact.instagramAccounts}
+        facebook={contact.facebookAccounts}
+        className="wrap pb-14 md:pb-20"
+      />
 
       <div className="wrap border-t border-line py-10">
         <BackLink to="/events" label="回到法會列表" />

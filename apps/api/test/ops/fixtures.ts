@@ -138,6 +138,7 @@ export async function createOpsFixture(
       reference,
       serviceId: service.id,
       slotId: slot.id,
+      endSlotId: slot.id,
       participantName: '王小明',
       phoneNormalized: '0912345678',
       status: 'PENDING',
@@ -148,6 +149,7 @@ export async function createOpsFixture(
       idempotencyKey: randomUUID(),
       requestHash: randomBytes(32).toString('hex'),
       createReceipt: { reference, status: 'PENDING' },
+      slotHolds: { create: { slotId: slot.id } },
       logs: { create: { action: 'CREATED', toStatus: 'PENDING' } },
     },
   })
