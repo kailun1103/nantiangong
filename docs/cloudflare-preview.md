@@ -26,6 +26,13 @@
 - 伺服器驗證 Access JWT 簽章、簽發者、應用程式和有效期限，再查 D1 的 `editors` 表。需有對應 Email 且 `enabled=1`。每次請求都檢查角色。新帳號預設為一般管理員（`ADMIN`），主管為 `SUPERVISOR`。撤權時停用 D1 帳號並移除 Access 許可。
 - 雲端實測時以無痕視窗確認入口被攔截。測試者需完成 Email 驗證並實測新增一篇測試草稿、上傳照片、預覽、重整、登出與再登入。不要把驗證碼交給他人。
 
+## 推送程式碼後如何更新預覽站
+
+- 推送到 `feat/cloudflare-preview` 後，到 [GitHub Actions](https://github.com/kailun1103/nantiangong/actions) 查看執行結果。程式檢查、整合測試與瀏覽器測試都成功，才會更新私人預覽站。其他分支、Pull Request 和手動執行只跑測試。
+- 部署會取回本次測過的 Worker 和靜態檔，核對分支最新提交與部署目標。部署前後都會檢查匿名訪客是否導向 Cloudflare Access。部署後檢查失敗時，先核對線上版本和登入保護。工作失敗不等於版本已自動還原。
+- GitHub 的 `cloudflare-preview` 環境只允許這個開發分支。環境變數為 `CLOUDFLARE_ACCOUNT_ID`，環境金鑰為 `CLOUDFLARE_API_TOKEN`。建立 [Cloudflare 帳號金鑰](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)時只給 `nantiangong-preview` 的 Editor 權限。請在到期前換新，直接在 GitHub 更新，不要傳截圖或提交到 Git。
+- 發布文章和上傳照片會直接寫入預覽站資料庫，不需要推送程式碼。部署不會執行 D1 遷移、匯入、清空資料或設定正式網域。若程式需要新欄位，請先備份並套用向下相容的遷移，再推送程式碼。
+
 ## 維護
 
 根目錄執行以下指令。原有 `npm run dev` 與 `npm start` 使用本機 NestJS／PostgreSQL，預覽站有獨立的建置目錄和 D1。

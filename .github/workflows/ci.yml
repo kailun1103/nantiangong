@@ -1,4 +1,4 @@
-# 自動測試（CI）
+# 自動測試與私人預覽站部署
 #
 # 什麼時候跑：推送到任何分支、開啟或更新 Pull Request，或在 GitHub 的 Actions 頁面按「Run workflow」手動執行。
 # 在哪裡跑：GitHub 提供的雲端 Linux 機器（ubuntu-latest）。每個 job 各用一台全新的機器，從空白環境開始安裝。
@@ -7,10 +7,10 @@
 #   2. integration  整合測試：API 連真實 PostgreSQL 測試庫，寄信送到 Mailpit；單元＋整合合併檢查 API 覆蓋率門檻
 #   3. e2e          正式 build 後，用 Chromium（桌面與手機尺寸）跑瀏覽器端到端測試
 # 測試用 PostgreSQL 與 Mailpit 用 compose.yaml 啟動（npm run infra:test:up），和本機是同一個指令。
-# 不需要設定任何 secret：用到的密碼與密鑰都是只給測試用的固定值（compose.yaml、.env.example、tests/e2e/support/env.ts）。
+# 測試工作只使用測試固定值。僅指定分支通過三項檢查後，部署步驟才會取得環境金鑰。
 # 覆蓋率門檻寫在 apps/api/vitest.coverage.config.mts 與 apps/web/vitest.config.ts，低於門檻時該步驟失敗。
 
-name: CI
+name: CI and private preview
 
 on:
   push:
@@ -37,10 +37,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: 取出程式碼
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 安裝 Node.js 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -73,7 +73,7 @@ jobs:
 
       - name: 上傳 web 覆蓋率報告（只在上一步失敗時）
         if: ${{ failure() && steps.web-coverage.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-coverage-attempt-${{ github.run_attempt }}
           path: apps/web/coverage/
@@ -89,10 +89,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: 取出程式碼
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 安裝 Node.js 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -120,7 +120,7 @@ jobs:
 
       - name: 上傳 API 覆蓋率報告（只在測試步驟失敗時）
         if: ${{ failure() && steps.api-coverage.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-coverage-attempt-${{ github.run_attempt }}
           path: apps/api/coverage/
@@ -139,10 +139,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: 取出程式碼
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: 安裝 Node.js 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -156,6 +156,11 @@ jobs:
       - name: 安裝 Playwright 的 Chromium 與系統相依套件
         run: npx playwright install --with-deps chromium
 
+      - name: 私人預覽站的型別、存取權、編輯與圖片測試（本機 Miniflare）
+        run: |
+          npm run cf:check
+          npm run cf:test
+
       - name: 啟動測試用 PostgreSQL 與 Mailpit（docker compose）
         run: npm run infra:test:up
 
@@ -163,9 +168,21 @@ jobs:
         id: e2e
         run: npm run test:e2e
 
+      - name: 保存這次通過測試的 Worker 與前端靜態檔
+        if: github.event_name == 'push' && github.repository == 'kailun1103/nantiangong' && github.ref == 'refs/heads/feat/cloudflare-preview'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preview-${{ github.sha }}
+          path: |
+            cloudflare/dist/worker.js
+            apps/web/build-cloudflare/client/
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
       - name: 上傳 E2E 報告、截圖與 trace（只在 E2E 失敗時）
         if: ${{ failure() && steps.e2e.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-report-attempt-${{ github.run_attempt }}
           path: |
@@ -173,3 +190,62 @@ jobs:
             test-results/
           retention-days: 14
           if-no-files-found: ignore
+
+  # 只部署當次測試產物，不會執行遠端 D1 遷移、匯入資料或修改 DNS。
+  deploy-preview:
+    name: 部署私人預覽站
+    needs: [checks, integration, e2e]
+    if: success() && github.event_name == 'push' && github.repository == 'kailun1103/nantiangong' && github.ref == 'refs/heads/feat/cloudflare-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: cloudflare-preview
+      url: https://nantiangong-preview.nantiangong-tw.workers.dev/
+    env:
+      WRANGLER_LOAD_DOT_ENV: 'false'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: 取出本次測試的程式碼
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 安裝 Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: 依 lockfile 安裝 Wrangler
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: 取回同一次測試的產物
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview-${{ github.sha }}
+
+      - name: 檢查登入保護與部署目標，防止舊工作蓋過新版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s cloudflare/dist/worker.js
+          node cloudflare/verify-preview.mjs
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/feat/cloudflare-preview" --jq '.object.sha')"
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::error::此分支已有新版本，停止部署舊版本"
+            exit 1
+          fi
+
+      - name: 發布已測試的 Worker，保留現有 Access 設定
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?缺少 cloudflare-preview 環境變數 CLOUDFLARE_ACCOUNT_ID}"
+          : "${CLOUDFLARE_API_TOKEN:?缺少 cloudflare-preview 環境金鑰 CLOUDFLARE_API_TOKEN}"
+          ./node_modules/.bin/wrangler deploy cloudflare/dist/worker.js \
+            --config cloudflare/wrangler.jsonc --no-bundle --minify=false --keep-vars \
+            --message "GitHub Actions $GITHUB_SHA"
+
+      - name: 確認網站、後台、API 與圖片仍需通過 Cloudflare Access
+        run: node cloudflare/verify-preview.mjs
