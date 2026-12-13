@@ -28,7 +28,8 @@
 
 ## 推送程式碼後如何更新預覽站
 
-- 推送到 `feat/cloudflare-preview` 後，到 [GitHub Actions](https://github.com/kailun1103/nantiangong/actions) 查看執行結果。程式檢查、整合測試與瀏覽器測試都成功，才會更新私人預覽站。其他分支、Pull Request 和手動執行只跑測試。
+- GitHub 預設分支為 `main`，保留舊版 GitHub Pages 網站。日常開發與修正都在 `develop` 進行。首次下載後執行 `git switch develop`，再開始修改。
+- 推送到 `develop` 後，到 [GitHub Actions](https://github.com/kailun1103/nantiangong/actions) 查看執行結果。程式檢查、整合測試與瀏覽器測試都成功，才會更新私人預覽站。Pull Request 和手動執行這個流程只跑測試。
 - 部署會取回本次測過的 Worker 和靜態檔，核對分支最新提交與部署目標。部署前後都會檢查匿名訪客是否導向 Cloudflare Access。部署後檢查失敗時，先核對線上版本和登入保護。工作失敗不等於版本已自動還原。
 - GitHub 的 `cloudflare-preview` 環境只允許這個開發分支。環境變數為 `CLOUDFLARE_ACCOUNT_ID`，環境金鑰為 `CLOUDFLARE_API_TOKEN`。建立 [Cloudflare 帳號金鑰](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)時只給 `nantiangong-preview` 的 Editor 權限。請在到期前換新，直接在 GitHub 更新，不要傳截圖或提交到 Git。
 - 發布文章和上傳照片會直接寫入預覽站資料庫，不需要推送程式碼。部署不會執行 D1 遷移、匯入、清空資料或設定正式網域。若程式需要新欄位，請先備份並套用向下相容的遷移，再推送程式碼。

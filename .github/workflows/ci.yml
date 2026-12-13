@@ -7,7 +7,7 @@
 #   2. integration  整合測試：API 連真實 PostgreSQL 測試庫，寄信送到 Mailpit；單元＋整合合併檢查 API 覆蓋率門檻
 #   3. e2e          正式 build 後，用 Chromium（桌面與手機尺寸）跑瀏覽器端到端測試
 # 測試用 PostgreSQL 與 Mailpit 用 compose.yaml 啟動（npm run infra:test:up），和本機是同一個指令。
-# 測試工作只使用測試固定值。僅指定分支通過三項檢查後，部署步驟才會取得環境金鑰。
+# 測試工作只使用測試固定值。僅推送到 develop 且三項檢查都通過後，部署步驟才會取得環境金鑰。
 # 覆蓋率門檻寫在 apps/api/vitest.coverage.config.mts 與 apps/web/vitest.config.ts，低於門檻時該步驟失敗。
 
 name: CI and private preview
@@ -169,7 +169,7 @@ jobs:
         run: npm run test:e2e
 
       - name: 保存這次通過測試的 Worker 與前端靜態檔
-        if: github.event_name == 'push' && github.repository == 'kailun1103/nantiangong' && github.ref == 'refs/heads/feat/cloudflare-preview'
+        if: github.event_name == 'push' && github.repository == 'kailun1103/nantiangong' && github.ref == 'refs/heads/develop'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: preview-${{ github.sha }}
@@ -195,7 +195,7 @@ jobs:
   deploy-preview:
     name: 部署私人預覽站
     needs: [checks, integration, e2e]
-    if: success() && github.event_name == 'push' && github.repository == 'kailun1103/nantiangong' && github.ref == 'refs/heads/feat/cloudflare-preview'
+    if: success() && github.event_name == 'push' && github.repository == 'kailun1103/nantiangong' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -230,7 +230,7 @@ jobs:
         run: |
           test -s cloudflare/dist/worker.js
           node cloudflare/verify-preview.mjs
-          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/feat/cloudflare-preview" --jq '.object.sha')"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq '.object.sha')"
           if [[ "$head" != "$GITHUB_SHA" ]]; then
             echo "::error::此分支已有新版本，停止部署舊版本"
             exit 1

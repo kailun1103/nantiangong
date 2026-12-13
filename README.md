@@ -317,21 +317,23 @@ Nest DTO／decorator → OpenAPI JSON → openapi-typescript → packages/contra
 - `npm run contracts:generate`：由 API 匯出 `packages/contracts/openapi.json`，再產生 `src/generated/api.d.ts`。匯出只建立 Nest 模組圖，不連資料庫、不寄信；沒有 `.env` 時改用 `.env.example` 的範例值。
 - 修改 API 的端點或 DTO 後要重新產生並一起提交；`npm run contracts:check` 會在規格或型別漂移時失敗。產生碼不手改。
 
-## 11. GitHub Actions（CI）
+## 11. 分支與 GitHub Actions
 
-`.github/workflows/ci.yml` 在推送到任何分支、開 pull request 或手動觸發時執行，分成三個平行的 job：
+專案使用兩條分支。GitHub 預設分支 `main` 保留舊版 GitHub Pages 網站。所有新功能及修正直接在 `develop` 開發。首次下載後先執行 `git switch develop`。
+
+`develop` 的 `.github/workflows/ci.yml` 包含三項平行測試。
 
 | job | 內容 |
 | --- | --- |
 | checks | `npm ci` → typecheck → lint → contracts:check → API 單元測試 → web 單元與元件測試（含覆蓋率門檻） |
 | integration | 以 `npm run infra:test:up` 啟動測試 PostgreSQL 與 Mailpit，API 單元＋整合測試合併跑，並檢查覆蓋率門檻 |
-| e2e | build → 安裝 Chromium → E2E（含無障礙掃描）；失敗時上傳 `playwright-report/` 與 `test-results/` |
+| e2e | 建置後用 Chromium 測試 Cloudflare 私人站和全端網站（含無障礙掃描）。失敗時上傳 `playwright-report/` 與 `test-results/` |
 
-不需要設定 secret。整體約 15–25 分鐘；私人 repo 會用到 GitHub Actions 的每月免費分鐘數。
+這三項測試不需要部署金鑰。推送到 `develop` 且全部通過後，`deploy-preview` 才會使用 GitHub 的 `cloudflare-preview` 環境更新[私人預覽站](docs/cloudflare-preview.md)。Pull Request 和手動觸發這個流程只跑測試。
 
 覆蓋率門檻設在 `apps/api/vitest.coverage.config.mts` 與 `apps/web/vitest.config.ts`，略低於目前的實際數字。新程式沒有測試、拉低整體比例時，CI 會失敗，並把覆蓋率報告上傳成 artifact。本機可用 `npm run test:coverage` 先確認。
 
-舊版純前端 SPA 的 GitHub Pages 部署流程（`deploy.yml`）已移除：它無法部署目前的 SSR 全端系統。雲端部署（優先評估 Cloudflare）屬於後續工作。
+目前 `main` 仍有舊版 `deploy.yml`，推送到該分支可能更新公開的 GitHub Pages。私人站的部署流程不會變更正式網域。
 
 ## 12. Windows 注意事項
 
