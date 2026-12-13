@@ -71,7 +71,15 @@ async function fetchCsrfToken(signal?: AbortSignal): Promise<string> {
   return body.data.token
 }
 
-function send(file: File, token: string, onProgress: (progress: UploadProgress) => void, signal?: AbortSignal) {
+async function send(file: File, token: string, onProgress: (progress: UploadProgress) => void, signal?: AbortSignal) {
+  const form = new FormData()
+  if (import.meta.env.VITE_PRIVATE_PREVIEW) {
+    const { addPreviewSizes } = await import('./previewSizes')
+    await addPreviewSizes(form, file, signal)
+  } else {
+    form.append('file', file, file.name)
+  }
+  signal?.throwIfAborted()
   return new Promise<{ status: number; body: unknown; requestId: string | null }>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', UPLOAD_PATH)
@@ -85,8 +93,6 @@ function send(file: File, token: string, onProgress: (progress: UploadProgress) 
     xhr.onerror = () => reject(new NetworkError(new Error('上傳連線中斷')))
     xhr.onabort = () => reject(new DOMException('已取消上傳', 'AbortError'))
     signal?.addEventListener('abort', () => xhr.abort(), { once: true })
-    const form = new FormData()
-    form.append('file', file, file.name)
     xhr.send(form)
   })
 }

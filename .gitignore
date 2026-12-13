@@ -36,3 +36,10 @@ dist
 /playwright-report/
 /tests/e2e/.auth/
 coverage
+
+# Cloudflare 本機資源與私密設定
+.wrangler/
+.dev.vars*
+!*.example.dev.vars
+cloudflare/*.local.json
+cloudflare/*.local.jsonc

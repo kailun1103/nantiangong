@@ -29,6 +29,7 @@ const WEB_NODE_FILES = ['apps/web/server.ts', 'apps/web/server-support.ts', 'app
 export default tseslint.config([
   globalIgnores([
     '**/dist',
+    '**/.wrangler',
     '**/build',
     // WEB_BUILD_DIR 產生的平行 build 目錄（例如 apps/web/build-qaweb）
     '**/build-*',
@@ -63,7 +64,7 @@ export default tseslint.config([
   },
   // 後端、工具腳本與測試：Node 環境，不套 React 規則
   {
-    files: [...WEB_NODE_FILES, 'apps/api/**/*.ts', 'packages/**/*.ts', 'scripts/**/*.{js,mjs,ts}', 'tests/**/*.ts', '*.{js,mjs,ts}'],
+    files: [...WEB_NODE_FILES, 'cloudflare/**/*.mjs', 'apps/api/**/*.ts', 'packages/**/*.ts', 'scripts/**/*.{js,mjs,ts}', 'tests/**/*.ts', '*.{js,mjs,ts}'],
     languageOptions: {
       globals: globals.node,
     },

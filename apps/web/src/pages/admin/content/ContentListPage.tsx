@@ -27,6 +27,8 @@ import { API_KIND_OF, CONTENT_ITEM_LABELS, CONTENT_KIND_LABELS, contentKindFromP
 
 /* 多筆內容列表（活動、服務、神明、道長）；種類取自網址 */
 
+const siteName = import.meta.env.VITE_PRIVATE_PREVIEW ? '私人預覽站' : '官網'
+
 function titleFor(pathname: string): string {
   const kind = contentKindFromPath(pathname)
   return kind ? CONTENT_KIND_LABELS[kind] : '內容列表'
@@ -128,7 +130,7 @@ function ContentList({ kind }: { kind: ContentKind }) {
   async function submitOrder(ids: string[]) {
     if (!order) return
     const result = await reorder.mutateAsync(ids.map((id) => ({ id, expectedVersion: order.versions.get(id) ?? 1 })))
-    toast.success('已發布新順序', `官網的${kindLabel}已依新順序顯示（共 ${result.publishedCount} 筆）。`)
+    toast.success('已發布新順序', `${siteName}的${kindLabel}已依新順序顯示（共 ${result.publishedCount} 筆）。`)
   }
 
   async function duplicateEntry(row: ContentListItem) {
@@ -194,7 +196,7 @@ function ContentList({ kind }: { kind: ContentKind }) {
     <>
       <AdminPageHeader
         title={kindLabel}
-        description="編輯內容會先存成草稿，官網不會立即改變；送審後由主管發布。已發布的內容可以繼續編輯新草稿，原本的公開內容不受影響。"
+        description={import.meta.env.VITE_PRIVATE_PREVIEW ? "編輯內容會先存成草稿。主管發布後，只有私人預覽站會更新。" : "編輯內容會先存成草稿，官網不會立即改變；送審後由主管發布。已發布的內容可以繼續編輯新草稿，原本的公開內容不受影響。"}
         actions={
           <>
             {isSupervisor && (
@@ -241,7 +243,7 @@ function ContentList({ kind }: { kind: ContentKind }) {
           filtered={list.hasActiveFilters}
           onClearFilters={list.clearFilters}
           emptyTitle={`還沒有${itemLabel}`}
-          emptyDescription={<p>新增後會先存成草稿，送審並由主管發布後才會出現在官網。</p>}
+          emptyDescription={<p>新增後會先存成草稿，送審並由主管發布後才會出現在{siteName}。</p>}
           emptyAction={
             <Link to={newPath} state={linkState} className="btn btn-primary btn-sm">
               新增{itemLabel}

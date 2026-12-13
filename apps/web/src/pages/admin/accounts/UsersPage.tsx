@@ -205,7 +205,7 @@ function UsersContent() {
     return (
       <>
         <RowButton label="編輯名稱" email={user.email} onClick={() => openEdit({ mode: 'displayName', user })} />
-        <RowButton label="變更角色" email={user.email} onClick={() => openEdit({ mode: 'role', user })} />
+        <RowButton label="變更角色" email={user.email} disabled={isSelf && import.meta.env.VITE_PRIVATE_PREVIEW} onClick={() => openEdit({ mode: 'role', user })} />
         {user.status === 'INVITED' && (
           <RowButton
             label={resending ? '寄送中…' : '重新寄送邀請'}
@@ -214,13 +214,13 @@ function UsersContent() {
             disabled={resending}
           />
         )}
-        {user.status === 'ACTIVE' && !isSelf && (
+        {user.status === 'ACTIVE' && !isSelf && !import.meta.env.VITE_PRIVATE_PREVIEW && (
           <RowButton label="撤銷登入" email={user.email} onClick={() => openConfirm({ kind: 'revoke', user })} />
         )}
         {user.status === 'DISABLED' ? (
           <RowButton label="重新啟用" email={user.email} onClick={() => openConfirm({ kind: 'enable', user })} />
         ) : (
-          <RowButton label="停用" email={user.email} tone="danger" onClick={() => openConfirm({ kind: 'disable', user })} />
+          <RowButton label="停用" email={user.email} tone="danger" disabled={isSelf && import.meta.env.VITE_PRIVATE_PREVIEW} onClick={() => openConfirm({ kind: 'disable', user })} />
         )}
       </>
     )
@@ -231,7 +231,9 @@ function UsersContent() {
         disable: {
           title: `停用 ${confirm.user.displayName}？`,
           description:
-            confirm.user.id === me.id
+            import.meta.env.VITE_PRIVATE_PREVIEW
+              ? '此帳號將無法繼續使用預覽站。可由另一位主管重新啟用。'
+              : confirm.user.id === me.id
               ? '停用自己的帳號後會立即登出，且無法再登入，需由其他主管重新啟用。'
               : '停用後此帳號立即登出且無法登入，尚未使用的邀請或重設連結也會失效。可隨時重新啟用。',
           confirmLabel: '停用',
@@ -239,7 +241,7 @@ function UsersContent() {
         },
         enable: {
           title: `重新啟用 ${confirm.user.displayName}？`,
-          description: '重新啟用後即可登入。若此帳號從未設定密碼，會回到「邀請中」，需重新寄送邀請。',
+          description: import.meta.env.VITE_PRIVATE_PREVIEW ? '重新啟用後，仍須通過 Cloudflare Access 驗證才能登入。' : '重新啟用後即可登入。若此帳號從未設定密碼，會回到「邀請中」，需重新寄送邀請。',
           confirmLabel: '重新啟用',
           tone: 'default' as const,
         },
@@ -258,8 +260,10 @@ function UsersContent() {
     <>
       <AdminPageHeader
         title="管理員帳號"
-        description="邀請新的管理員、調整角色與停用帳號。必須至少保留一位啟用中的主管。"
-        actions={
+        description={import.meta.env.VITE_PRIVATE_PREVIEW
+          ? '管理預覽站的現有帳號。可修改彼此的角色及啟用狀態，自己的權限請由另一位主管調整。'
+          : '邀請新的管理員、調整角色與停用帳號。必須至少保留一位啟用中的主管。'}
+        actions={!import.meta.env.VITE_PRIVATE_PREVIEW &&
           <button
             type="button"
             onClick={() => {

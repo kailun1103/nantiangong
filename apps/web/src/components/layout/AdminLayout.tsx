@@ -58,7 +58,7 @@ function NavGroup({ group }: { group: AdminNavGroup }) {
 
 function AdminBrand() {
   return (
-    <Link to="/admin" className="flex items-center gap-3">
+    <Link to={import.meta.env.VITE_PRIVATE_PREVIEW ? '/admin/content/home' : '/admin'} className="flex items-center gap-3">
       <Seal className="size-9 p-1 text-[0.75rem]" />
       <span className="flex flex-col leading-tight">
         <span className="font-serif text-base font-semibold tracking-[0.14em]">南天宮後台</span>
@@ -130,6 +130,10 @@ export default function AdminLayout({ admin, children }: Props) {
   }
 
   function handleLogout() {
+    if (import.meta.env.VITE_PRIVATE_PREVIEW) {
+      window.location.assign('/cdn-cgi/access/logout')
+      return
+    }
     setConfirmLogout(false)
     logout.mutate(undefined, {
       onError: (error) => toast.error('登出失敗', getErrorMessage(error)),
@@ -201,7 +205,9 @@ export default function AdminLayout({ admin, children }: Props) {
         <nav aria-label="後台選單" className="flex-1 py-4">
           <ul>
             <li>
-              <NavItemLink item={ADMIN_HOME_ITEM} />
+              {import.meta.env.VITE_PRIVATE_PREVIEW
+                ? <p className="px-4 py-2 text-sm text-vermilion">私人預覽站 · 不影響正式網站</p>
+                : <NavItemLink item={ADMIN_HOME_ITEM} />}
             </li>
             {groups.map((group) => (
               <NavGroup key={group.id} group={group} />

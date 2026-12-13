@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "nantiangong-preview",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "minify": true,
+  "assets": {
+    "directory": "../apps/web/build-cloudflare/client",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "APP_ORIGIN": "https://nantiangong-preview.nantiangong-tw.workers.dev"
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "nantiangong-preview",
+    "database_id": "87b8a8cf-45f8-4c72-8e32-431476723b5f",
+    "migrations_dir": "migrations"
+  }]
+}

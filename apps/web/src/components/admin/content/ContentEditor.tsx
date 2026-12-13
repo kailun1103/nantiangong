@@ -255,7 +255,11 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
         <aside aria-label="儲存與發布" className="flex flex-col gap-5 self-start lg:sticky lg:top-6">
           <section className="border border-line bg-white px-4 py-4">
             <h2 className="font-medium">儲存</h2>
-            <p className="mt-1 text-[0.9375rem] text-ink-muted">輸入後會自動儲存草稿；按「儲存」會另外建立一筆版本紀錄。官網內容要發布後才會改變。</p>
+            <p className="mt-1 text-[0.9375rem] text-ink-muted">
+              {import.meta.env.VITE_PRIVATE_PREVIEW
+                ? '草稿自動儲存在私人預覽站。按「儲存」可保留版本。這裡的修改不會同步到本機或官網。'
+                : '輸入後會自動儲存草稿；按「儲存」會另外建立一筆版本紀錄。官網內容要發布後才會改變。'}
+            </p>
             <SaveStatus
               state={autosave.saveState}
               savedAt={snapshot.lastSavedAt ?? undefined}
@@ -293,13 +297,13 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
                 onSubmit={() =>
                   runWorkflow(async (version) => ({
                     entry: await api.submit(version),
-                    message: '已送審，主管會在待審內容看到這份草稿',
+                    message: import.meta.env.VITE_PRIVATE_PREVIEW ? '已加入預覽站的待審內容' : '已送審，主管會在待審內容看到這份草稿',
                   }))
                 }
                 onPublish={() =>
                   runWorkflow(async (version) => {
                     const outcome = await api.publish(version)
-                    const fallback = outcome.unchanged ? '草稿與公開版本相同，沒有新的變更需要發布' : '已發布，官網已更新'
+                    const fallback = outcome.unchanged ? '草稿與公開版本相同，沒有新的變更需要發布' : import.meta.env.VITE_PRIVATE_PREVIEW ? '已發布至私人預覽站' : '已發布，官網已更新'
                     return {
                       entry: outcome.entry,
                       message: outcome.message || fallback,
@@ -309,7 +313,7 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
                 onUnpublish={(reason, impact) =>
                   runWorkflow(async (version) => ({
                     entry: await api.unpublish(version, reason, impact?.futureActiveAppointments ?? null),
-                    message: '已下架，官網不再顯示',
+                    message: import.meta.env.VITE_PRIVATE_PREVIEW ? '已從私人預覽站下架' : '已下架，官網不再顯示',
                   }))
                 }
                 onArchive={(reason, impact) =>

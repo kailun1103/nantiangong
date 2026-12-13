@@ -71,7 +71,9 @@ export default function EditUserDialog({ mode, user, isSelf, onClose, onSaved }:
         mode === 'role'
           ? isSelf
             ? '變更自己的角色後，需要重新登入。必須至少保留一位啟用中的主管。'
-            : '變更後對方會立即登出，下次登入套用新的權限。必須至少保留一位啟用中的主管。'
+            : import.meta.env.VITE_PRIVATE_PREVIEW
+              ? '變更後立即套用新權限。請對方重新整理後台以更新選單。'
+              : '變更後對方會立即登出，下次登入套用新的權限。必須至少保留一位啟用中的主管。'
           : undefined
       }
       submitLabel="儲存"

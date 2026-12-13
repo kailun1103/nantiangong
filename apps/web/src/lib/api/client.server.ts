@@ -1,6 +1,7 @@
 import createClient from 'openapi-fetch'
 import type { paths } from '@nantiangong/contracts'
 import { getInternalApiOrigin } from '../env.server'
+import { previewRequest } from '../preview-request.server'
 import { toTransportError } from './errors'
 
 /*
@@ -18,7 +19,8 @@ export interface ServerApiOptions {
 
 async function serverFetch(request: Request): Promise<Response> {
   try {
-    return await fetch(request)
+    const preview = previewRequest.getStore()
+    return await (preview ? preview.fetch(request) : fetch(request))
   } catch (error) {
     throw toTransportError(error)
   }

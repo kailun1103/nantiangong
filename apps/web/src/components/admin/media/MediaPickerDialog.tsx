@@ -316,8 +316,10 @@ function PickerDialog({ current, initialStep = 'select', adjustable = true, aspe
                 <Upload size={18} aria-hidden="true" />
                 上傳照片
               </label>
-              <p id={uploadHintId} className="sr-only">
-                可一次選多張，接受 JPEG、PNG、WebP；也可以把照片拖放到圖片列表上傳。上傳完成後會自動選取。
+              <p id={uploadHintId} className={import.meta.env.VITE_PRIVATE_PREVIEW ? 'col-span-full text-sm text-ink-muted' : 'sr-only'}>
+                {import.meta.env.VITE_PRIVATE_PREVIEW
+                  ? '預覽站只保存長邊 960 像素以內的縮圖，請自行保留原檔。'
+                  : '可一次選多張，接受 JPEG、PNG、WebP；也可以把照片拖放到圖片列表上傳。上傳完成後會自動選取。'}
               </p>
             </div>
 

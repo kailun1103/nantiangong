@@ -59,7 +59,9 @@ export default function MediaUploader() {
         <div>
           <p className="font-medium">拖放照片到這裡，或選擇檔案</p>
           <p id={hintId} className="text-[0.9375rem] text-ink-muted">
-            可一次選多張；接受 JPEG、PNG、WebP。原檔保留，網站只使用自動產生的縮圖。
+            {import.meta.env.VITE_PRIVATE_PREVIEW
+              ? '私人預覽站僅上傳縮圖（長邊最多 960 像素），請自行保留原檔。'
+              : '可一次選多張；接受 JPEG、PNG、WebP。原檔保留，網站只使用自動產生的縮圖。'}
           </p>
         </div>
         <label className="btn btn-primary btn-sm cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilion">

@@ -46,7 +46,9 @@ export default function MediaLifecycleActions({ media }: { media: MediaDetail })
       </h2>
       <p className="mt-1 text-[0.9375rem] text-ink-muted">
         {inTrash
-          ? '這張照片在回收桶，不會出現在選圖清單。可以還原，或永久刪除原檔與所有縮圖（無法復原）。'
+          ? import.meta.env.VITE_PRIVATE_PREVIEW
+            ? '可還原這張照片，或永久刪除預覽站的縮圖。'
+            : '這張照片在回收桶，不會出現在選圖清單。可以還原，或永久刪除原檔與所有縮圖（無法復原）。'
           : '沒有被任何內容使用的照片可以移到回收桶；回收後仍可還原。'}
       </p>
       {restore.error && (
@@ -106,7 +108,7 @@ export default function MediaLifecycleActions({ media }: { media: MediaDetail })
         title="永久刪除這張照片？"
         description={
           <p>
-            「{media.title}」的原檔與所有縮圖會被刪除，<strong>無法復原</strong>。刪除前會再次確認沒有內容使用，備份進行中時會暫停刪除。
+            「{media.title}」{import.meta.env.VITE_PRIVATE_PREVIEW ? '在預覽站的縮圖會被刪除，不影響本機原檔' : '的原檔與所有縮圖會被刪除'}，<strong>無法復原</strong>。刪除前會再次確認沒有內容使用。
           </p>
         }
         confirmLabel="永久刪除"

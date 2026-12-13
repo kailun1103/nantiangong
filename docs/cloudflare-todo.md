@@ -2,36 +2,36 @@
 
 第一個目標是讓編輯者在你的電腦關機後，仍能登入、存稿、上傳圖片和預覽。只開放給指定人員，主網域和 www 維持原狀。完成第 5 階段就能停止日常使用 ngrok。
 
-以下用 `preview.example.com` 代表私人預覽網址。勾選表示已完成且驗收通過。
+[私人後台](https://nantiangong-preview.nantiangong-tw.workers.dev/admin) 使用 Cloudflare Access。勾選表示已完成該項所列驗證。預覽資料與本機互相獨立。詳見[操作說明](cloudflare-preview.md)。
 
 ## 1. 保留現況，確認免費額度
 
-- [ ]  01　保留目前尚未提交的程式修改，記錄可正常運作的版本，另外開搬遷分支。不要把 .env、資料庫或備份提交到 Git。
-- [ ]  02　依 [README 第 9 節](../README.md) 備份 PostgreSQL 和媒體，在獨立測試環境還原一次，確認文章、草稿和圖片能開啟。
-- [ ]  03　列出要搬的內容、帳號、預約及圖片，分開標記測試資料。先確認編輯者目前是否也在使用預約或其他後台功能，有在使用的功能要在第 5 階段切換前完成。
-- [ ]  04　估算轉換後的資料量與費用。免費 D1 每個資料庫上限 500 MB。本機 storage/media 在盤點時有 315 個檔案，約 2.93 GB。R2 Standard 每月有 10 GB-month 免費儲存額度，預覽、正式站和備份的用量要合計。先確認訂閱和超額計費，再開通 R2。
+- [x] 01　在 `feat/fullstack-rebuild` 保存 `28b8756`，開 `feat/cloudflare-preview` 分支。未納入四個臨時 WebKit 探測檔。
+- [x] 02　備份 `before-cloudflare-28b8756` 存在 `%LOCALAPPDATA%\nantiangong\backups`。在獨立的 `cf_drill_28b8756` 及媒體目錄還原，316 個備份檔案校驗成功。
+- [x] 03　原站有 2 位主管、28 筆內容、52 個版本、63 張照片及 0 筆預約。預覽站另行設定兩個指定帳號為主管，未複製原站帳密及登入連結。
+- [x] 04　不開通 R2 或付費服務。在 D1 儲存 126 張縮圖（共 7,614,092 bytes）。本機留存原檔，預覽站新上傳照片僅存長邊 400／960 像素的縮圖。
 
 ## 2. 先把私人入口鎖好
 
-- [ ]  05　確認網域已在 Cloudflare 啟用。選定預覽子網域，整理允許登入的 Email 和各自的後台角色。
+- [x] 05　使用 `nantiangong-preview.nantiangong-tw.workers.dev`，正式域名 `nantiangong.tw`、www 和 PUMO 的 DNS 不變。
 - [ ]  06　先用 Cloudflare Access 保護整個預覽子網域，只允許名單內的 Email 驗證通過。涵蓋首頁、/admin、/api 和 /media。
-- [ ]  07　建立預覽用的 Worker、D1 資料庫與私人 R2 儲存空間。設定獨立的金鑰，停用 workers.dev 和版本預覽網址，不開啟 R2 公開網址。
-- [ ]  08　只部署無敏感資料的測試頁。用無痕視窗及名單外的帳號確認都看不到內容，再用名單內帳號確認可進入。
+- [x] 07　建立私人 Worker 和免費 D1，停用版本預覽網址。包含靜態檔和圖片的每個請求都先驗證 Access 簽章與 D1 編輯名單。設定缺失就拒絕存取。
+- [ ] 08　雲端已驗證匿名請求不能存取首頁、後台、API、靜態資源或縮圖。待驗收指定帳號可登入、名單外帳號無法登入。
 
 ## 3. 先試做一次完整編輯流程
 
-- [ ]  09　讓現有 React 網站在 Workers 顯示一篇測試文章和後台編輯畫面，保留原本的 /api/v1 和 /media 路徑。
-- [ ]  10　測試登入、登出和後台角色。先評估用 Access 已驗證的身分對應現有帳號，後端仍須檢查權限。若保留原密碼登入，實測 Argon2 的相容性及運算時間。
-- [ ]  11　用 D1 儲存一篇草稿，重新整理後再編輯。測試兩人同時修改時不會無聲覆寫。
-- [ ]  12　用 R2 上傳一張手機照片，測試縮圖、插入文章、重新開啟及預覽。確認未授權的人拿到圖片連結也看不到。
+- [x] 09　原有 React 網站在本機 Workers 模擬器執行，保留 `/api/v1`、`/media`、草稿預覽和原有編輯畫面。
+- [ ] 10　用 Access 實際登入及登出。模擬器已驗證錯誤簽章、逾期、其他應用程式、未授權和停權帳號無法使用。
+- [x] 11　在模擬 D1 確認自動儲存、重整、版本衝突、七種草稿與已發布版本隔離。
+- [x] 12　Chromium 在模擬環境實測上傳、讀回縮圖與插入文章預覽。測試者後續以手機驗收。
 - [ ]  13　在雲端實測登入、頁面顯示、存稿、圖片處理是否符合 Workers 免費版的運算限制。若超限，先調整做法或確認費用，再決定是否全面搬遷。
 
 ## 4. 搬完整的編輯功能，試搬資料
 
-- [ ]  14　完成文章、草稿、版本紀錄、發布、下架、媒體管理與操作紀錄。測試一般管理員只能做授權的操作，主管才能發布。此時發布只影響私人預覽站。
-- [ ]  15　寫轉換工具，把 PostgreSQL 資料轉成 D1 可用的格式，保留文章編號、版本、作者、時間和圖片關聯。舊登入狀態及一次性登入連結不沿用。
-- [ ]  16　先用資料副本試搬。比對各類資料筆數、所有媒體檔案的校驗值，抽查草稿、已發布文章及圖文連結。
-- [ ]  17　設定 D1 和 R2 的定期備份，保留一份獨立副本。用另一組測試資源還原，確認資料和圖片可以配對。
+- [x] 14　一般管理員可編輯、送審與預覽。主管可在私人站發布、下架、封存、還原版本、回收圖片、調整其他帳號及查閱操作紀錄。已在模擬器驗證主管與一般管理員的權限。
+- [x] 15　完成備份副本轉換工具，保留內容 ID、版本 ID、版本作者、時間與圖片引用。未遷移舊操作紀錄或登入資訊。
+- [x] 16　從還原副本試搬 28 筆內容、52 個版本、63 筆媒體、126 張縮圖。核對筆數、SHA-256 及資料關聯。
+- [ ] 17　已用 `npm run cf:backup` 從遠端 D1 匯出 SQL、在記憶體 SQLite 還原及驗證縮圖。待設定定期備份。
 - [ ]  18　請一位編輯者用測試資料在手機或另一台電腦操作。關閉本機網站與 ngrok，確認仍能登入、編輯、存稿、上傳及預覽。試搬環境不要開始正式編稿。
 
 ## 5. 切換編輯入口，停止使用 ngrok
@@ -51,6 +51,6 @@
 
 ## 官方文件
 
-免費額度及費用以 [Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)、[D1 限制](https://developers.cloudflare.com/d1/platform/limits/)、[R2 訂閱](https://developers.cloudflare.com/r2/get-started/) 和 [R2 計價](https://developers.cloudflare.com/r2/pricing/) 為準。
+免費額度及費用以 [Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)、[D1 限制](https://developers.cloudflare.com/d1/platform/limits/)為準。
 
-設定私人入口時可參考 [Access 存取規則](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)、[Workers 預設網址](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)、[版本預覽網址](https://developers.cloudflare.com/workers/configuration/previews/) 和 [R2 公開設定](https://developers.cloudflare.com/r2/buckets/public-buckets/)。
+設定私人入口時可參考 [Access 存取規則](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)、[Workers 預設網址](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)、[版本預覽網址](https://developers.cloudflare.com/workers/configuration/previews/)。

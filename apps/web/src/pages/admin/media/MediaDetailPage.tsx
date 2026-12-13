@@ -124,10 +124,10 @@ function MediaDetailView({ media, backTo, onReload }: { media: MediaDetail; back
                   檢視大圖<span className="sr-only">（另開分頁）</span>
                 </a>
               )}
-              <a href={mediaOriginalUrl(media.id)} download={media.originalFilename} className="inline-flex min-h-10 items-center gap-1 text-vermilion underline-offset-4 hover:underline">
+              {import.meta.env.VITE_PRIVATE_PREVIEW ? <span>預覽站僅保存縮圖</span> : <a href={mediaOriginalUrl(media.id)} download={media.originalFilename} className="inline-flex min-h-10 items-center gap-1 text-vermilion underline-offset-4 hover:underline">
                 <Download size={16} aria-hidden="true" />
                 下載原檔（{formatBytes(media.bytes)}）
-              </a>
+              </a>}
             </div>
             <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[0.9375rem]">
               <dt className="text-ink-muted">原檔名</dt>

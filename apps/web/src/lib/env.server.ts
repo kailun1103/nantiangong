@@ -3,9 +3,13 @@
  * 每次呼叫才讀取，不在模組初始化時快取，測試與部署可以直接替換環境變數。
  */
 
+import { previewRequest } from './preview-request.server'
+
 type OriginVariable = 'APP_ORIGIN' | 'INTERNAL_API_ORIGIN'
 
 function readOrigin(name: OriginVariable): string {
+  const preview = previewRequest.getStore()
+  if (preview) return preview.origin
   const raw = process.env[name]
   if (!raw) throw new Error(`缺少環境變數 ${name}，請在專案根目錄的 .env 設定`)
   let url: URL

@@ -11,6 +11,8 @@ import type { FieldLabels } from './model/diff'
 import type { EntryStatus } from './model/status'
 import { CONTENT_LIMITS } from './model/limits'
 
+const siteName = import.meta.env.VITE_PRIVATE_PREVIEW ? '私人預覽站' : '官網'
+
 /** 發布前檢查（後端回傳） */
 export interface PublishCheck {
   ok: boolean
@@ -78,7 +80,7 @@ function ImpactDescription({
       <p>{intro}</p>
       {impact.state === 'loading' && <LoadingState label="正在確認影響範圍…" className="min-h-12" />}
       {impact.state === 'error' && <LoadError error={impact.error} onRetry={onRetry} />}
-      {impact.state === 'ready' && typeof impact.data.futureActiveAppointments === 'number' && (
+      {!import.meta.env.VITE_PRIVATE_PREVIEW && impact.state === 'ready' && typeof impact.data.futureActiveAppointments === 'number' && (
         <p className={impact.data.futureActiveAppointments > 0 ? 'border-l-2 border-[#b07a1c] bg-[#fbf3e2] px-3 py-2' : ''}>
           {impact.data.futureActiveAppointments > 0
             ? `這個服務目前有 ${impact.data.futureActiveAppointments} 筆未來的有效預約（待確認或已確認）。操作後官網停止接受新申請，既有預約與名額紀錄會保留，請另行聯繫處理。`
@@ -265,13 +267,15 @@ export default function WorkflowActions({
         )}
       </div>
       {blockedReason && <p className="text-[0.9375rem] text-ink-muted">{blockedReason}</p>}
-      {!supervisor && <p className="text-[0.9375rem] text-ink-muted">發布、下架與封存由主管執行；送審後主管會在「待審內容」看到這份草稿。</p>}
-      {singleton && supervisor && <p className="text-[0.9375rem] text-ink-muted">這是網站固定資料，不能下架或封存；以發布新版本更新官網。</p>}
+      {!supervisor && <p className="text-[0.9375rem] text-ink-muted">
+        {import.meta.env.VITE_PRIVATE_PREVIEW ? '送審後，主管可在「待審內容」查看並發布至私人預覽站。' : '發布、下架與封存由主管執行；送審後主管會在「待審內容」看到這份草稿。'}
+      </p>}
+      {singleton && supervisor && <p className="text-[0.9375rem] text-ink-muted">這是網站固定資料，不能下架或封存；以發布新版本更新{siteName}。</p>}
 
       <ConfirmDialog
         open={open === 'submit'}
         title={status.review === 'stale' ? '重新送審這份草稿？' : '送審這份草稿？'}
-        description={`目前草稿（v${draftVersion}）會列入主管的待審清單。送審後若再修改，需要重新送審。官網內容在主管發布前不會改變。`}
+        description={`目前草稿（v${draftVersion}）會列入主管的待審清單。送審後若再修改，需要重新送審。${siteName}內容在主管發布前不會改變。`}
         confirmLabel="送審"
         pending={pending && open === 'submit'}
         error={open === 'submit' ? (error ?? undefined) : undefined}
@@ -297,7 +301,7 @@ export default function WorkflowActions({
         description={
           <>
             <ImpactDescription
-              intro="下架後官網不再顯示（網址回到找不到頁面），草稿與所有版本都會保留，之後可以重新發布。"
+              intro={`下架後${siteName}不再顯示（網址回到找不到頁面），草稿與所有版本都會保留，之後可以重新發布。`}
               impact={impact}
               itemLabel={itemLabel}
               onRetry={() => void refreshImpact()}
@@ -330,7 +334,7 @@ export default function WorkflowActions({
         description={
           <>
             <ImpactDescription
-              intro={`封存後${status.published ? '官網不再顯示，' : ''}也不會出現在一般列表（可用「已封存」篩選找到）。版本紀錄保留，解除封存後回到草稿。`}
+              intro={`封存後${status.published ? `${siteName}不再顯示，` : ''}也不會出現在一般列表（可用「已封存」篩選找到）。版本紀錄保留，解除封存後回到草稿。`}
               impact={impact}
               itemLabel={itemLabel}
               onRetry={() => void refreshImpact()}

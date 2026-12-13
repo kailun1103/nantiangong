@@ -62,7 +62,15 @@ export const ADMIN_NAV: AdminNavGroup[] = [
 
 /** 依角色過濾選單；整組都看不到時移除該組 */
 export function navForRole(role: AdminRole): AdminNavGroup[] {
-  return ADMIN_NAV.map((group) => ({
+  const groups = import.meta.env.VITE_PRIVATE_PREVIEW
+    ? ADMIN_NAV.flatMap((group) => {
+        if (group.id === 'system' && role === 'SUPERVISOR') {
+          return [{ ...group, items: group.items.filter(({ to }) => to === '/admin/users' || to === '/admin/audit') }]
+        }
+        return group.id === 'content' || group.id === 'media' ? [group] : []
+      })
+    : ADMIN_NAV
+  return groups.map((group) => ({
     ...group,
     items: group.items.filter((item) => !item.roles || item.roles.includes(role)),
   })).filter((group) => group.items.length > 0)

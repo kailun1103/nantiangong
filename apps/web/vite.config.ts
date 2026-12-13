@@ -1,4 +1,5 @@
 import { reactRouter } from '@react-router/dev/vite'
+import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
 import {
@@ -26,8 +27,21 @@ function apiProxy(): Plugin {
   }
 }
 
+// 只有預覽站改用 Web Streams，既有本機、ngrok 與 CI 保留 Node 入口。
+const preview = process.env.WEB_BUILD_DIR === 'build-cloudflare'
+const previewEntry: Plugin = {
+  name: 'nantiangong:preview-entry',
+  enforce: 'pre',
+  resolveId(id) {
+    if (id.replaceAll('\\', '/').endsWith('/defaults/entry.server.node.tsx')) {
+      return fileURLToPath(new URL('./src/preview-entry.server.tsx', import.meta.url))
+    }
+  },
+}
+
 export default defineConfig({
-  plugins: [tailwindcss(), reactRouter(), apiProxy()],
+  define: { 'import.meta.env.VITE_PRIVATE_PREVIEW': JSON.stringify(preview) },
+  plugins: [preview && previewEntry, tailwindcss(), reactRouter(), apiProxy()],
   server: {
     port: readWebPort(),
     strictPort: true,

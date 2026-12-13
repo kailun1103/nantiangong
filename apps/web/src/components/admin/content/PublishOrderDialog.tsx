@@ -3,6 +3,8 @@ import { getErrorMessage, isForbidden } from '../../../lib/api/errors'
 import ModalDialog from './ui/ModalDialog'
 import SortableList, { type SortableItem } from './ui/SortableList'
 
+const siteName = import.meta.env.VITE_PRIVATE_PREVIEW ? '私人預覽站' : '官網'
+
 export interface OrderItem {
   id: string
   title: string
@@ -29,7 +31,7 @@ export default function PublishOrderDialog({ open, ...props }: Props) {
     <ModalDialog
       open={open}
       title={`${props.kindLabel}發布排序`}
-      description="調整官網的顯示順序。只會更新已發布項目的公開順序，草稿中其他尚未發布的修改不會因此公開。"
+      description={`調整${siteName}的顯示順序。只會更新已發布項目的公開順序，草稿中其他尚未發布的修改不會因此公開。`}
       onClose={props.onClose}
       size="lg"
     >
@@ -66,7 +68,7 @@ function OrderForm({ kindLabel, published, unpublished, onSubmit, onClose }: Omi
   return (
     <div className="flex flex-col gap-6">
       {items.length > 1 ? (
-        <SortableList items={items} onReorder={setOrder} label={`已發布的${kindLabel}，依官網顯示順序`} disabled={pending} />
+        <SortableList items={items} onReorder={setOrder} label={`已發布的${kindLabel}，依${siteName}顯示順序`} disabled={pending} />
       ) : (
         <p className="text-ink-soft">已發布的項目少於兩筆，不需要排序。</p>
       )}
@@ -76,7 +78,7 @@ function OrderForm({ kindLabel, published, unpublished, onSubmit, onClose }: Omi
           <h3 id="unpublished-order-title" className="font-medium">
             未發布（不在公開排序內）
           </h3>
-          <p className="mt-1 text-[0.9375rem] text-ink-muted">這些項目以草稿中的位置供預覽，第一次發布時才加入官網清單。</p>
+          <p className="mt-1 text-[0.9375rem] text-ink-muted">這些項目以草稿中的位置供預覽，第一次發布時才加入{siteName}清單。</p>
           <ul className="mt-2 flex flex-col border-t border-line">
             {unpublished.map((item) => (
               <li key={item.id} className="border-b border-line px-2 py-2 text-ink-soft">

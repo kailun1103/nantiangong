@@ -31,7 +31,7 @@ export default function PublishDialog({ open, itemTitle, onClose, fallbackFocusR
   return (
     <ModalDialog
       open={open}
-      title={itemTitle ? `發布「${itemTitle}」` : '發布到官網'}
+      title={itemTitle ? `發布「${itemTitle}」` : import.meta.env.VITE_PRIVATE_PREVIEW ? '發布到私人預覽站' : '發布到官網'}
       onClose={onClose}
       busy={pending}
       size="lg"
@@ -90,7 +90,9 @@ function PublishBody({
   return (
     <div className="flex flex-col gap-4">
       <p>
-        目前草稿（v{draftVersion}）會成為官網的公開版本，並保留為新的版本紀錄。
+        {import.meta.env.VITE_PRIVATE_PREVIEW
+          ? `草稿（v${draftVersion}）只會發布到私人預覽站，正式網站不會變動。`
+          : `目前草稿（v${draftVersion}）會成為官網的公開版本，並保留為新的版本紀錄。`}
         {everPublished ? '原公開版本仍可在版本紀錄查看與還原。' : '這是第一次發布，發布後網址代稱（slug）會固定。'}
       </p>
       {check.isPending && <LoadingState label="正在檢查必要欄位、圖片、引用與連結…" className="min-h-16" />}

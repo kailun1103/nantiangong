@@ -1,6 +1,6 @@
 import { taipeiStartOfDay } from '../../common/time/taipei-time'
 import { collectMediaRefs } from './content-refs'
-import { type PublicMediaInfo, toPublicImage } from './content-media'
+import { type PublicMediaInfo, toPublicImage } from './public-image'
 import type { RichTextDocDto, SeoDto } from './dto/common.dto'
 import type {
   ContentPayload,
