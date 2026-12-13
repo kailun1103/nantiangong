@@ -38,6 +38,7 @@ const ADMIN_LIST_MAX_DAYS = 93
 const ADMIN_LIST_MAX_ROWS = 2000
 const COPY_MAX_ITEMS = 500
 const SLOT_NOT_FOUND = '找不到此時段'
+const COPY_SIBLING_OVERLAP = '與本次複製的其他時段重疊'
 const SLOT_AUDIT_RESOURCE = 'appointment_slot'
 
 interface TimeRange {
@@ -328,7 +329,9 @@ export class SlotsService {
           })
 
     const items: SlotCopyItemDto[] = []
-    const accepted: TimeRange[] = []
+    // 本次複製已接受的項目（預覽：預計建立，id 為 null；執行：已建立）。
+    // 與 existing（複製前就存在的時段）分開，執行與預覽才會回報相同的衝突訊息
+    const accepted: Array<TimeRange & { id: string | null }> = []
     const createdIds: string[] = []
     for (const item of planned) {
       const base = {
@@ -353,12 +356,20 @@ export class SlotsService {
         })
         continue
       }
-      if (accepted.some((range) => overlaps(range, item.range))) {
-        items.push({ ...base, status: 'CONFLICT', message: '與本次複製的其他時段重疊', conflictSlotIds: [], createdSlotId: null })
+      const siblings = accepted.filter((range) => overlaps(range, item.range))
+      if (siblings.length > 0) {
+        items.push({
+          ...base,
+          status: 'CONFLICT',
+          message: COPY_SIBLING_OVERLAP,
+          // 執行時重疊的同批時段已建立，附上編號；預覽時尚未建立，沒有編號
+          conflictSlotIds: siblings.flatMap((sibling) => (sibling.id === null ? [] : [sibling.id])),
+          createdSlotId: null,
+        })
         continue
       }
       if (dto.dryRun) {
-        accepted.push(item.range)
+        accepted.push({ ...item.range, id: null })
         items.push({ ...base, status: 'READY', message: null, conflictSlotIds: [], createdSlotId: null })
         continue
       }
@@ -377,8 +388,7 @@ export class SlotsService {
             select: { id: true, startsAt: true, endsAt: true },
           }),
         )
-        accepted.push(item.range)
-        existing.push(created)
+        accepted.push(created)
         createdIds.push(created.id)
         items.push({ ...base, status: 'CREATED', message: null, conflictSlotIds: [], createdSlotId: created.id })
       } catch (error) {

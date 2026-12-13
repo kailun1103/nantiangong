@@ -26,7 +26,8 @@ function LightboxPhoto({ image, alt, roomy }: { image: PublicImage; alt: string;
   if (failed) {
     return (
       <div role="img" aria-label={`${alt}（照片暫時無法顯示）`} className="placeholder absolute inset-0 flex items-center justify-center">
-        <span className="text-[0.9375rem] tracking-[0.12em] text-ink-muted">照片暫時無法顯示</span>
+        {/* 壓在斜線底色上：ink-soft 最不利處約 5.8:1（ink-muted 只有約 4.1:1） */}
+        <span className="text-[0.9375rem] tracking-[0.12em] text-ink-soft">照片暫時無法顯示</span>
       </div>
     )
   }

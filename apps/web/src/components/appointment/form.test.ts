@@ -95,6 +95,14 @@ describe('validateStep', () => {
     expect(validateStep(1, filled, { slots: [slot('slot-1', filled.date)] })).toEqual({})
   })
 
+  it('日期與時段都沒選時，兩個欄位都提示，時段提示先選日期', () => {
+    expect(validateStep(1, { ...filled, date: '', slotId: '' })).toEqual({ date: '請選擇預約日期', time: '選好日期後，請再選擇時段' })
+  })
+
+  it('電話只填空白時提示必填，不是格式錯誤', () => {
+    expect(validateStep(2, { ...filled, phone: '   ' }).phone).toBe('請填寫聯絡電話')
+  })
+
   it('聯絡資料：姓名、電話必填，字數上限以去除前後空白計算', () => {
     const errors = validateStep(2, { ...filled, name: ' ', phone: '12345', note: 'x'.repeat(301) })
     expect(Object.keys(errors).sort()).toEqual(['name', 'note', 'phone'])
@@ -301,6 +309,13 @@ describe('預約長度的選項與說明文字', () => {
     expect(span && formatTimeSpan(span, range.length)).toBe('15:00–17:00（共 2 小時）')
     expect(formatTimeSpan({ ...range[0] }, 1)).toBe('15:00–16:00')
     expect(spanOf([])).toBeUndefined()
+  })
+
+  it('達到一筆預約的時段上限時說明上限；沒有可預約的時段時不顯示說明', () => {
+    const run = consecutiveRun([timed('h10', DAY, '10:00'), timed('h11', DAY, '11:00'), timed('h12', DAY, '12:00')], 'h10', 2)
+    expect(runLimitText(run)).toBe(`從 10:00 開始，最多可以連續預約 2 小時（一筆預約最多 ${MAX_SLOT_COUNT} 個時段）`)
+    expect(runLimitText({ slots: [], end: { reason: 'missing' } })).toBe('')
+    expect(rangeSummary([])).toBe('')
   })
 })
 

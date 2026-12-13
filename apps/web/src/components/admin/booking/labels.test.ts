@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { appointmentTimeParts, formatAppointmentTime, formatClockRange, logTimeChange } from './labels'
+import {
+  appointmentTimeParts,
+  formatAppointmentTime,
+  formatClockRange,
+  formatSlotRef,
+  formatSlotTime,
+  isActiveStatus,
+  logTimeChange,
+} from './labels'
 
 /** 台北時間 HH:mm（UTC+8）的時段參照 */
 function ref(id: string, date: string, startTime: string, endTime: string) {
@@ -71,5 +79,25 @@ describe('logTimeChange（操作紀錄的時間）', () => {
     const change = logTimeChange({ action: 'RESCHEDULED', fromSlot: s10, fromEndSlot: null, toSlot: s11, toEndSlot: null })
     expect(change?.from && formatAppointmentTime(change.from)).toBe('2026/12/11（五）10:00–11:00')
     expect(change && formatAppointmentTime(change.to)).toBe('2026/12/11（五）11:00–12:00')
+  })
+})
+
+describe('占用名額的狀態', () => {
+  it('只有待確認與已確認的預約占用名額；完成、取消、不受理都釋出名額', () => {
+    expect(isActiveStatus('PENDING')).toBe(true)
+    expect(isActiveStatus('CONFIRMED')).toBe(true)
+    expect(isActiveStatus('COMPLETED')).toBe(false)
+    expect(isActiveStatus('CANCELLED')).toBe(false)
+    expect(isActiveStatus('REJECTED')).toBe(false)
+  })
+})
+
+describe('時段文字（測試環境在洛杉磯時區，仍以台北時間顯示）', () => {
+  it('formatSlotTime：由 API 的時間點換成台北日期與起訖時分', () => {
+    expect(formatSlotTime(s10.startsAt, s10.endsAt)).toBe('2026/12/11（五）10:00–11:00')
+  })
+
+  it('formatSlotRef：直接使用 API 的台北曆日與時分', () => {
+    expect(formatSlotRef({ date: '2026-12-11', startTime: '10:00', endTime: '11:00' })).toBe('2026/12/11（五）10:00–11:00')
   })
 })

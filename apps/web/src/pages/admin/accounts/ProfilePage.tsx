@@ -11,7 +11,7 @@ import FormField from '../../../components/admin/ui/FormField'
 import { focusFirstError, focusFirstErrorSoon, focusWhenReady } from '../../../components/admin/ui/focusFirstError'
 import { useToast } from '../../../components/admin/ui/useToast'
 import PasswordFields from '../../../components/admin/accounts/PasswordFields'
-import { DISPLAY_NAME_MAX_LENGTH, validateNewPassword, type NewPasswordErrors } from '../../../components/admin/accounts/labels'
+import { DISPLAY_NAME_MAX_LENGTH, displayNameLength, validateNewPassword, type NewPasswordErrors } from '../../../components/admin/accounts/labels'
 
 export function meta() {
   return adminMeta('個人設定')
@@ -44,11 +44,12 @@ function DisplayNameForm() {
   const [fieldError, setFieldError] = useState<string | undefined>()
   const mutation = useUpdateProfile()
   const trimmed = displayName.trim()
+  const length = displayNameLength(displayName)
 
   function submit(e: FormEvent) {
     e.preventDefault()
     if (mutation.isPending) return
-    const problem = !trimmed ? '請輸入顯示名稱' : trimmed.length > DISPLAY_NAME_MAX_LENGTH ? `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內` : undefined
+    const problem = !trimmed ? '請輸入顯示名稱' : length > DISPLAY_NAME_MAX_LENGTH ? `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內` : undefined
     setFieldError(problem)
     if (problem) {
       requestAnimationFrame(() => focusFirstError(formRef.current))
@@ -88,7 +89,7 @@ function DisplayNameForm() {
         required
         description="顯示在後台與操作紀錄中。登入用的 Email 如需更換，請洽主管。"
         error={fieldError}
-        count={{ value: trimmed.length, max: DISPLAY_NAME_MAX_LENGTH }}
+        count={{ value: length, max: DISPLAY_NAME_MAX_LENGTH }}
       >
         {(control) => (
           <input

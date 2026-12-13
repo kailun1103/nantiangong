@@ -23,7 +23,7 @@ import {
  *   M03：衍生圖已依 EXIF 轉正；官網使用衍生圖（手機不載最大尺寸），焦點與編輯時設定一致。
  *   M04：被草稿引用的圖片不能回收，畫面列出使用位置；未引用者主管可回收與還原，ADMIN 無權。
  *   M05（E2E 部分）：匿名不能取原檔或只被草稿引用的圖；發布後公開圖可匿名載入。
- *   U01：本檔在 desktop-chromium 與 mobile-chromium（390px）都執行。
+ *   U01：本檔在桌面與手機 project 都執行（desktop-／mobile-chromium；WebKit 設定為 desktop-／mobile-webkit）。
  * 測試圖片執行時以 sharp 產生（support/media.ts），內容唯一，不使用 assets 下的原始照片。
  * 名稱依 media agent 回覆：上傳照片、處理中／可使用、使用位置、移到回收桶／還原、
  * MediaPicker 的「選擇圖片」對話框（下一步：調整顯示 → 水平焦點／垂直焦點（0–1）、放大 → 使用這張圖片）、替代文字。
@@ -130,7 +130,8 @@ test.describe('媒體庫', () => {
       await expect.poll(async () => img.evaluate((element) => (element as HTMLImageElement).currentSrc)).toContain(`/media/${mediaId}/`)
       const current = parseMediaUrl(await img.evaluate((element) => (element as HTMLImageElement).currentSrc))
       expect(current?.mediaId).toBe(mediaId)
-      if (testInfo.project.name === 'mobile-chromium') expect(current?.variant).not.toBe('w2400')
+      // 手機 project（mobile-chromium、mobile-webkit）不載最大尺寸
+      if (testInfo.project.name.startsWith('mobile-')) expect(current?.variant).not.toBe('w2400')
     expect(await img.evaluate((element) => getComputedStyle(element).objectPosition)).toBe('25% 75%')
     expect(await img.evaluate((element) => getComputedStyle(element).scale)).toBe('1.5')
 

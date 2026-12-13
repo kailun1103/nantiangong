@@ -87,9 +87,10 @@ export default function ImageSlot({
     <div className={`relative overflow-hidden bg-paper-3 ${className}`}>
       <div role="img" aria-label={`${alt}（${status}）`} className={`placeholder absolute inset-0 ${media}`}>
         {!compact && (
-          <span className="absolute bottom-5 left-5 flex flex-col text-[0.8125rem] leading-relaxed tracking-[0.12em] text-ink-muted">
+          // 字壓在有斜線的底色上：用 ink-soft、不加透明度，最不利處（斜線上）對比約 5.8:1，13px 字仍符合 4.5:1
+          <span className="absolute bottom-5 left-5 flex flex-col text-[0.8125rem] leading-relaxed tracking-[0.12em] text-ink-soft">
             <span>{label}</span>
-            <span className="opacity-80">{status}</span>
+            <span>{status}</span>
           </span>
         )}
       </div>

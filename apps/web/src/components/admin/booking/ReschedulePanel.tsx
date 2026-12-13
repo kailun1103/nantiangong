@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { ApiError } from '../../../lib/api/errors'
 import { addDays, taipeiToday } from '../../../lib/date'
 import { formatDuration } from '../../../lib/duration'
+import { textLength } from '../../../lib/textLength'
 import { useBookingServices } from '../../../hooks/admin/booking/useBookingServices'
 import { useRefreshAppointment, useRescheduleAppointment } from '../../../hooks/admin/booking/useAppointments'
 import { useSlotList } from '../../../hooks/admin/booking/useSlots'
@@ -89,7 +90,7 @@ export default function ReschedulePanel({ appointment, onClose }: Props) {
     const next: typeof errors = {}
     if (!selected || !target) next.slot = '請選擇新的時段'
     if (!reason.trim()) next.reason = '請填寫改期原因'
-    else if (reason.trim().length > REASON_MAX) next.reason = `原因請在 ${REASON_MAX} 字以內`
+    else if (textLength(reason.trim()) > REASON_MAX) next.reason = `原因請在 ${REASON_MAX} 字以內`
     setErrors(next)
     if (next.slot || next.reason || !selected || !target) {
       requestAnimationFrame(() => focusFirstError(formRef.current))
@@ -287,7 +288,7 @@ export default function ReschedulePanel({ appointment, onClose }: Props) {
           </div>
         </div>
 
-        <FormField label="改期原因" required error={errors.reason} count={{ value: reason.trim().length, max: REASON_MAX }} description="會寫入操作紀錄。">
+        <FormField label="改期原因" required error={errors.reason} count={{ value: textLength(reason.trim()), max: REASON_MAX }} description="會寫入操作紀錄。">
           {(control) => (
             <textarea
               {...control}

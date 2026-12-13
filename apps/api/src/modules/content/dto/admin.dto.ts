@@ -11,8 +11,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  length,
   Matches,
   MaxLength,
+  maxLength,
   Min,
   registerDecorator,
   ValidateNested,
@@ -39,7 +41,8 @@ const trimReason = ({ value }: { value: unknown }): unknown => (typeof value ===
 const trimOptionalReason = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? (value.trim() === '' ? undefined : value.trim()) : value
 
-// 下架原因：必填且不超過上限；沒填只回「請填寫原因」一則，不夾帶字數上限訊息
+// 下架原因：必填且不超過上限；沒填只回「請填寫原因」一則，不夾帶字數上限訊息。
+// 字數用 class-validator 的 length／maxLength，與封存原因的 MaxLength 相同算法（emoji、罕用字算 1 字）
 function IsRequiredReason(): PropertyDecorator {
   const max = CONTENT_LIMITS.unpublishReason
   return (target: object, propertyName: string | symbol) => {
@@ -48,9 +51,9 @@ function IsRequiredReason(): PropertyDecorator {
       target: target.constructor,
       propertyName: String(propertyName),
       validator: {
-        validate: (value: unknown): boolean => typeof value === 'string' && value.length >= 1 && value.length <= max,
+        validate: (value: unknown): boolean => length(value, 1, max),
         defaultMessage: (args: ValidationArguments): string =>
-          typeof args.value === 'string' && args.value.length > max ? `原因不可超過 ${max} 字` : '請填寫原因',
+          typeof args.value === 'string' && !maxLength(args.value, max) ? `原因不可超過 ${max} 字` : '請填寫原因',
       },
     })
   }

@@ -131,10 +131,28 @@ function normalizeBlocks(nodes: unknown[]): RichTextBlock[] {
   return blocks
 }
 
-/** 任意 JSON → allowlist 長文；不是文件時回傳空白文件 */
+function isEmptyParagraph(block: RichTextBlock): boolean {
+  return block.type === 'paragraph' && !block.content?.length
+}
+
+/**
+ * 去掉文件最後的空段落。編輯器（Tiptap 的 TrailingNode）在最後一個區塊是清單、標題或圖片時，會自動補一個空段落，
+ * 讓游標能移到下面繼續寫；那個段落只在編輯時需要，存進草稿會讓官網內容最後多一行空白。
+ * 只整理文件最外層的結尾：中間的空段落是作者刻意留的空行，保留。
+ */
+function withoutTrailingEmptyParagraphs(blocks: RichTextBlock[]): RichTextBlock[] {
+  let end = blocks.length
+  while (end > 0 && isEmptyParagraph(blocks[end - 1])) end -= 1
+  return end === blocks.length ? blocks : blocks.slice(0, end)
+}
+
+/**
+ * 任意 JSON → allowlist 長文；不是文件時回傳空白文件。
+ * 文件最後的空段落不保留（見 withoutTrailingEmptyParagraphs）；整份都是空段落時為只有一個空段落的空白文件。
+ */
 export function normalizeRichTextDoc(value: unknown): RichTextDoc {
   if (!isRecord(value) || value.type !== 'doc') return emptyRichTextDoc()
-  const content = normalizeBlocks(childrenOf(value))
+  const content = withoutTrailingEmptyParagraphs(normalizeBlocks(childrenOf(value)))
   return content.length ? { type: 'doc', content } : emptyRichTextDoc()
 }
 

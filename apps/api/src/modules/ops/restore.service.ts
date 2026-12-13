@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { access, mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -98,7 +98,8 @@ export interface RestoreResult {
 
 const MEDIA_SUBDIRS = ['originals', 'variants'] as const
 
-// 還原交易：先清空 public schema，再載入 dump；最後在同一交易內撤銷所有登入與未使用的連結
+// 還原交易：先清空 public schema，再載入 dump；最後在同一交易內撤銷所有登入與未使用的連結，
+// 並寫入本次還原的紀錄（見 restoredRunSql）
 const RESTORE_PRELUDE = ["SET lock_timeout = '30s';", 'DROP SCHEMA IF EXISTS public CASCADE;', 'CREATE SCHEMA public;'].join(
   '\n',
 )
@@ -111,6 +112,20 @@ const RESTORE_POSTLUDE = [
 ].join('\n')
 
 type CarriedRun = MaintenanceRun
+
+interface RestoreState {
+  // 還原前的維護紀錄（資料庫覆寫後寫回）
+  carried: CarriedRun[] | null
+  // 資料庫已被備份內容覆寫（還原交易已提交）
+  databaseRestored: boolean
+  carriedOver: boolean
+  // 媒體目錄已換成備份內容
+  mediaSwapped: boolean
+  safety: BackupResult | null
+}
+
+const MEDIA_NOT_SWAPPED = '仍是還原前的檔案（未切換）'
+const MEDIA_SWAPPED = '已換成備份的內容'
 
 // 還原：驗證 manifest 與每個檔案、版本相容、目標為本機 Compose 資料庫並經明確確認 →
 // 先備份目標現況 → 以單一交易還原資料庫（同時撤銷登入與未用連結）→ 切換媒體目錄 → 核對資料與媒體關聯。
@@ -140,11 +155,18 @@ export class RestoreService {
       throw new RestoreRefusedError('此備份未完成或已失敗（有 INCOMPLETE 標記），不可用於還原')
     }
 
-    let manifest: BackupManifest
+    let manifestText: string
     try {
-      manifest = parseManifest(await readFile(join(dir.absolute, MANIFEST_FILE), 'utf8'))
+      manifestText = await readFile(join(dir.absolute, MANIFEST_FILE), 'utf8')
     } catch (error) {
       if (isNotFound(error)) throw new RestoreRefusedError('備份資料夾缺少 manifest.json，不是可用備份')
+      // 例如 manifest.json 是資料夾、沒有讀取權限
+      throw new RestoreRefusedError(`無法讀取 manifest.json，不是可用備份：${errorMessageOf(error)}`)
+    }
+    let manifest: BackupManifest
+    try {
+      manifest = parseManifest(manifestText)
+    } catch (error) {
       if (error instanceof ManifestError) throw new RestoreRefusedError(`manifest 無效：${error.message}`)
       throw error
     }
@@ -214,12 +236,7 @@ export class RestoreService {
   private async restoreLocked(plan: RestorePlan, options: RestoreOptions, startedAt: number): Promise<RestoreResult> {
     const runId = await this.runs.start('RESTORE', options.initiatedBy)
     const stagingDir = join(plan.mediaRoot, `.restore-staging-${runId}`)
-    const state: { carried: CarriedRun[] | null; databaseRestored: boolean; carriedOver: boolean; safety: BackupResult | null } = {
-      carried: null,
-      databaseRestored: false,
-      carriedOver: false,
-      safety: null,
-    }
+    const state: RestoreState = { carried: null, databaseRestored: false, carriedOver: false, mediaSwapped: false, safety: null }
     try {
       await options.onProgress?.({ stage: 'snapshot', message: '還原前先備份目標現況' })
       const safetyDir = resolveBackupDir(
@@ -232,24 +249,41 @@ export class RestoreService {
         initiatedBy: `${options.initiatedBy}（還原前自動備份）`,
         tolerateMediaProblems: true,
       })
+      // 先記下要還原的備份與還原前備份：之後程式若被中途結束，後台仍看得到要用哪個備份回到原狀
+      const progress = { backupName: plan.dir.name, safetyBackupName: state.safety.name }
+      await this.runs.note(runId, { ...progress, databaseRestored: false })
+      await options.onProgress?.({ stage: 'snapshot', message: `還原前備份完成：${state.safety.displayPath}` })
 
       await options.onProgress?.({ stage: 'media', message: '準備媒體檔案（複製並校驗）' })
+      await removeStaleStagingDirs(plan.mediaRoot, this.logger)
       await this.stageMedia(plan, stagingDir)
 
-      state.carried = await this.prisma.maintenanceRun.findMany()
+      // 還原前的維護紀錄只在資料庫覆寫後寫回；屆時本次還原的紀錄應標示「資料庫已還原」
+      const restoredProgress = { ...progress, databaseRestored: true }
+      state.carried = (await this.prisma.maintenanceRun.findMany()).map((run) =>
+        run.id === runId ? { ...run, result: restoredProgress } : run,
+      )
+      const current = state.carried.find((run) => run.id === runId)
       const invalidatedLogins = await this.prisma.adminSession.count()
 
       await options.onProgress?.({ stage: 'snapshot', message: `還原資料庫（${plan.target.database}，單一交易）` })
       const statLines = await restoreDatabase(plan.container, plan.target, join(plan.dir.absolute, DATABASE_DUMP_FILE), {
         before: RESTORE_PRELUDE,
-        after: RESTORE_POSTLUDE,
+        after: [
+          RESTORE_POSTLUDE,
+          restoredRunSql(
+            { id: runId, startedAt: current?.startedAt ?? new Date(startedAt), initiatedBy: options.initiatedBy },
+            restoredProgress,
+          ),
+        ].join('\n'),
       })
       state.databaseRestored = true
       const stats = parseStats(statLines)
-      await this.verifyCounts(plan.manifest)
+      await this.verifyCounts(plan.manifest, runId)
 
       await options.onProgress?.({ stage: 'media', message: '切換媒體目錄' })
-      await swapMediaDirectories(plan.mediaRoot, stagingDir, runId, state.safety.displayPath)
+      await swapMediaDirectories(plan.mediaRoot, stagingDir, runId)
+      state.mediaSwapped = true
 
       let appliedMigrations: string[] = []
       if (plan.pendingMigrations.length > 0) {
@@ -304,14 +338,10 @@ export class RestoreService {
       await rm(stagingDir, { recursive: true, force: true, maxRetries: 3 }).catch((cleanupError: unknown) => {
         this.logger.warn(`無法刪除媒體暫存目錄 ${stagingDir}：${errorMessageOf(cleanupError)}`)
       })
-      await this.recordFailure(runId, error, plan, state)
-      if (state.databaseRestored && !(error instanceof RestoreError)) {
-        throw new RestoreError(
-          `資料庫已還原，但後續步驟失敗：${errorMessageOf(error)}。還原前的備份在 ${state.safety?.displayPath ?? '（未建立）'}`,
-          { cause: error },
-        )
-      }
-      throw error
+      // 資料庫已覆寫後才失敗：不自動退回，改成講清楚目前狀態與回到原狀的指令（同一段說明也寫進維護紀錄）
+      const reported = state.databaseRestored ? overwrittenError(error, plan.dir.name, state) : error
+      await this.recordFailure(runId, reported, plan, state)
+      throw reported
     }
   }
 
@@ -357,10 +387,13 @@ export class RestoreService {
   }
 
   // 還原後立即核對主要資料表筆數與 manifest 相同
-  private async verifyCounts(manifest: BackupManifest): Promise<void> {
+  private async verifyCounts(manifest: BackupManifest, runId: string): Promise<void> {
     const client = await openMaintenanceClient(this.config.database.url, 'nantiangong-restore-verify')
     try {
       const counts = await readTableCounts(client)
+      // 本次還原的紀錄是在還原交易內另外寫入的，不在備份裡
+      const own = await client.query('SELECT 1 FROM public.maintenance_runs WHERE id = $1', [runId])
+      if (counts.maintenance_runs !== undefined) counts.maintenance_runs -= own.rowCount ?? 0
       const mismatched = COUNTED_TABLES.filter(
         (table) => manifest.database.counts[table] !== undefined && counts[table] !== manifest.database.counts[table],
       )
@@ -444,12 +477,7 @@ export class RestoreService {
   }
 
   // 失敗紀錄：資料庫已被覆寫時，先把還原前的維護紀錄寫回，本次紀錄才不會消失
-  private async recordFailure(
-    runId: string,
-    error: unknown,
-    plan: RestorePlan,
-    state: { carried: CarriedRun[] | null; databaseRestored: boolean; carriedOver: boolean; safety: BackupResult | null },
-  ): Promise<void> {
+  private async recordFailure(runId: string, error: unknown, plan: RestorePlan, state: RestoreState): Promise<void> {
     try {
       if (state.databaseRestored && !state.carriedOver && state.carried !== null) {
         await this.carryOverRuns(state.carried, plan)
@@ -482,12 +510,91 @@ function parseStats(lines: readonly string[]): { users: number; links: number } 
   return { users: read('USERS'), links: read('LINKS') }
 }
 
-// 以改名切換 originals／variants（同一磁碟、近乎瞬間）；失敗時把已移動的目錄移回
-async function swapMediaDirectories(mediaRoot: string, stagingDir: string, runId: string, safetyPath: string): Promise<void> {
-  const previousDir = join(mediaRoot, `.pre-restore-${runId}`)
-  await mkdir(previousDir, { recursive: true })
-  const moved: Array<{ from: string; to: string }> = []
+// 資料庫已被覆寫之後才失敗的錯誤：先說資料庫已被覆寫、失敗原因與媒體目錄狀態，
+// 最後附上還原前備份的位置與回到原狀的指令（放最後方便整段複製）
+function overwrittenError(error: unknown, backupName: string, state: RestoreState): RestoreError {
+  // 原因過長（例如 prisma 的完整輸出）時截短，避免維護紀錄（上限 2000 字）把最後的指令截掉
+  const reason = truncateText(errorMessageOf(error), 1000)
+  const media = error instanceof MediaSwapError ? error.mediaState : state.mediaSwapped ? MEDIA_SWAPPED : MEDIA_NOT_SWAPPED
+  const safetyPath = state.safety?.displayPath
+  const recovery =
+    safetyPath === undefined
+      ? '還原前的備份未建立'
+      : `還原前的備份在 ${safetyPath}；要回到還原前的狀態，請先停止 API，再到專案根目錄執行：${restoreCommandFor(safetyPath)}`
+  return new RestoreError(`資料庫已被覆寫為備份 ${backupName} 的內容，但之後的步驟失敗：${reason}。媒體目錄：${media}。${recovery}`, {
+    cause: error,
+  })
+}
+
+function restoreCommandFor(path: string): string {
+  return `npm run restore -- --input ${/\s/.test(path) ? `"${path}"` : path}`
+}
+
+function truncateText(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max)}…`
+}
+
+// 與還原同一交易寫入新資料庫的本次還原紀錄（執行中、資料庫已還原、還原前備份）。
+// 交易提交後程式若被中途結束，新資料庫裡仍有這筆紀錄，後台會顯示為已中斷；正常流程之後會以完整紀錄覆蓋
+function restoredRunSql(run: { id: string; startedAt: Date; initiatedBy: string }, result: Record<string, unknown>): string {
+  const values = [
+    sqlText(run.id),
+    "'RESTORE'",
+    "'RUNNING'",
+    sqlText(run.startedAt.toISOString()),
+    sqlText(run.initiatedBy.slice(0, 200)),
+    `${sqlText(JSON.stringify(result))}::jsonb`,
+  ]
+  return [
+    'SET standard_conforming_strings = on;',
+    `INSERT INTO public.maintenance_runs (id, kind, status, started_at, initiated_by, result) VALUES (${values.join(', ')}) ON CONFLICT (id) DO NOTHING;`,
+  ].join('\n')
+}
+
+// SQL 字串常值（standard_conforming_strings = on：單引號加倍即可；去掉 PostgreSQL 不接受的 NUL）
+function sqlText(value: string): string {
+  return `'${value.replaceAll('\0', '').replaceAll("'", "''")}'`
+}
+
+// 先前被中途結束的還原留下的媒體暫存目錄（只是備份媒體的複本）；持有維護鎖時不會有其他還原在使用
+async function removeStaleStagingDirs(mediaRoot: string, logger: Logger): Promise<void> {
+  let names: string[]
   try {
+    names = (await readdir(mediaRoot, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith('.restore-staging-'))
+      .map((entry) => entry.name)
+  } catch (error) {
+    if (isNotFound(error)) return
+    throw error
+  }
+  for (const name of names) {
+    await rm(join(mediaRoot, name), { recursive: true, force: true, maxRetries: 3 }).catch((error: unknown) => {
+      logger.warn(`無法刪除先前留下的媒體暫存目錄 ${name}：${errorMessageOf(error)}`)
+    })
+  }
+}
+
+// 切換媒體目錄失敗；mediaState 說明媒體目錄目前的狀態
+class MediaSwapError extends Error {
+  constructor(
+    message: string,
+    readonly mediaState: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options)
+    this.name = 'MediaSwapError'
+  }
+}
+
+// 以改名切換 originals／variants（同一磁碟、近乎瞬間）；失敗時把已移動的目錄移回。
+// 暫放舊媒體的 .pre-restore 目錄：成功移回後若是空的就刪除；裡面還有檔案時一律保留，絕不刪除
+async function swapMediaDirectories(mediaRoot: string, stagingDir: string, runId: string): Promise<void> {
+  const previousDir = join(mediaRoot, `.pre-restore-${runId}`)
+  const moved: Array<{ from: string; to: string }> = []
+  let created = false
+  try {
+    await mkdir(previousDir)
+    created = true
     for (const sub of MEDIA_SUBDIRS) {
       const live = join(mediaRoot, sub)
       if (await pathExists(live)) {
@@ -498,24 +605,40 @@ async function swapMediaDirectories(mediaRoot: string, stagingDir: string, runId
       moved.push({ from: join(stagingDir, sub), to: live })
     }
   } catch (error) {
+    const reason = `切換媒體目錄失敗（可能有程式正在使用媒體檔，請停止 API 後重試）：${errorMessageOf(error)}`
     const rollbackProblems: string[] = []
-    for (const step of moved.reverse()) {
+    for (const step of [...moved].reverse()) {
       try {
         await renameWithRetry(step.to, step.from)
       } catch (rollbackError) {
         rollbackProblems.push(`${step.to} → ${step.from}：${errorMessageOf(rollbackError)}`)
       }
     }
-    throw new RestoreError(
-      `資料庫已還原，但切換媒體目錄失敗（可能有程式正在使用媒體檔，請停止 API 後重試）：${errorMessageOf(error)}` +
-        (rollbackProblems.length > 0 ? `；且無法移回原目錄：${rollbackProblems.join('；')}` : '') +
-        `。還原前的備份在 ${safetyPath}`,
-      { cause: error },
-    )
+    if (rollbackProblems.length > 0) {
+      throw new MediaSwapError(
+        reason,
+        `切換失敗且無法移回原目錄：${rollbackProblems.join('；')}；原本的媒體檔保留在 ${previousDir}，沒有刪除，請手動移回 ${mediaRoot}`,
+        { cause: error },
+      )
+    }
+    const mediaState = moved.length === 0 ? MEDIA_NOT_SWAPPED : '仍是還原前的檔案（切換失敗，已移回原位）'
+    throw new MediaSwapError(reason, created ? `${mediaState}${await removeEmptyDir(previousDir)}` : mediaState, { cause: error })
   }
   // 舊媒體已包含在還原前備份內
   await rm(previousDir, { recursive: true, force: true, maxRetries: 3 })
   await rm(stagingDir, { recursive: true, force: true, maxRetries: 3 })
+}
+
+// 只刪除空目錄（rmdir 不會刪除有內容的目錄）；刪不掉就保留，回傳附加說明
+async function removeEmptyDir(dir: string): Promise<string> {
+  try {
+    await rmdir(dir)
+    return ''
+  } catch (error) {
+    const code = error instanceof Error ? Reflect.get(error, 'code') : undefined
+    if (code === 'ENOTEMPTY' || code === 'EEXIST') return `；暫存目錄 ${dir} 裡還有其他檔案，已保留未刪除，請確認內容後再自行處理`
+    return `；暫存目錄 ${dir} 無法刪除（${errorMessageOf(error)}），已保留`
+  }
 }
 
 // Windows 上目錄被其他程序短暫開啟時改名會失敗（EPERM／EBUSY），稍後重試

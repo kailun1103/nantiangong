@@ -143,12 +143,15 @@ export async function dumpDatabase(
   if (code !== 0) throw new PostgresToolError(`pg_dump 失敗（結束碼 ${code}）：${stderr.text().trim()}`)
 }
 
-// 以 pg_restore --list 確認 dump 檔可被讀取（格式完整）；回傳目錄項目數
+// 以 pg_restore --list 確認 dump 檔可被讀取（格式完整）；回傳目錄項目數。
+// pg_restore --list 只讀開頭的目錄就結束，dump 較大時其餘內容會寫不進去（EPIPE／EOF）；
+// 這不是錯誤，結果以結束碼判斷（檔案內容另由 manifest 的 SHA-256 校驗）
 export async function listDumpEntries(container: PostgresContainer, dumpFile: string): Promise<number> {
   const child = spawnTool(['exec', '-i', container.containerName, 'pg_restore', '--list'])
   const stdout = collect(child.stdout)
   const stderr = collect(child.stderr)
-  const [code] = await Promise.all([exitCode(child), pipeline(createReadStream(dumpFile), child.stdin)])
+  child.stdin.on('error', () => undefined)
+  const [code] = await Promise.all([exitCode(child), pipeline(createReadStream(dumpFile), child.stdin).catch(() => undefined)])
   if (code !== 0) throw new PostgresToolError(`dump 檔無法讀取（pg_restore --list 結束碼 ${code}）：${stderr.text().trim()}`)
   return stdout
     .text()
@@ -163,8 +166,17 @@ export interface RestoreScript {
   after: string
 }
 
-// 把 dump 轉成 SQL（pg_restore -f -）後，與前後置 SQL 一起交給 psql --single-transaction 執行：
-// 任何一步失敗整個交易回復，目標資料庫保持原狀。回傳 psql 輸出中以 NTG_ 開頭的行（供統計）
+// 交易提交後才輸出的確認行；psql 輸出沒有這一行就不算還原成功
+const COMMIT_CONFIRMATION = 'NTG_RESTORE_COMMITTED'
+
+// 把 dump 轉成 SQL（pg_restore -f -）後，與前後置 SQL 一起放在同一個交易內交給 psql 執行。
+// 交易由這裡明確送出 BEGIN，確認 pg_restore 完整轉換成功後才送出 COMMIT：
+// - 任何一步失敗，交易回復，目標資料庫保持原狀；
+// - 還原程式在匯入途中被結束（關閉視窗、工作管理員結束、當機），psql 讀到輸入結尾卻沒有 COMMIT，
+//   伺服器同樣回復整個交易。（不用 psql --single-transaction：它在輸入結尾會自動 COMMIT，
+//   程式中途被結束時會把只匯入一半的資料提交出去。）
+// psql 在上述情況仍可能以結束碼 0 結束，所以必須在輸出中看到提交確認行才算成功。
+// 回傳 psql 輸出中以 NTG_ 開頭的統計行（不含確認行）
 export async function restoreDatabase(
   container: PostgresContainer,
   target: DatabaseTarget,
@@ -184,7 +196,6 @@ export async function restoreDatabase(
     '--quiet',
     '--tuples-only',
     '--no-align',
-    '--single-transaction',
     '--set',
     'ON_ERROR_STOP=1',
   ])
@@ -196,32 +207,39 @@ export async function restoreDatabase(
   psql.stdin.on('error', () => undefined)
   converter.stdin.on('error', () => undefined)
 
+  const converterDone = exitCode(converter)
   const feed = (async () => {
-    await write(psql.stdin, `${script.before}\n`)
-    await pipeline(converter.stdout, psql.stdin, { end: false })
-    await write(psql.stdin, `\n${script.after}\n`)
-    psql.stdin.end()
+    try {
+      await write(psql.stdin, `BEGIN;\n${script.before}\n`)
+      await pipeline(converter.stdout, psql.stdin, { end: false })
+      // pg_restore 完整轉換成功才提交；否則直接結束輸入，交易隨之回復
+      if ((await converterDone) === 0) {
+        await write(psql.stdin, `\n${script.after}\nCOMMIT;\nSELECT '${COMMIT_CONFIRMATION}';\n`)
+      }
+    } finally {
+      psql.stdin.end()
+    }
   })()
-  // psql 提早失敗時 stdin 會被關閉；以結束碼判斷，寫入錯誤不另外拋出
+  // psql 提早失敗時 stdin 會被關閉；以結束碼與提交確認判斷，寫入錯誤不另外拋出
   feed.catch(() => undefined)
 
   const [converterCode, psqlCode] = await Promise.all([
-    exitCode(converter),
+    converterDone,
     exitCode(psql),
     pipeline(createReadStream(dumpFile), converter.stdin).catch(() => undefined),
   ])
-  if (converterCode !== 0) {
-    throw new PostgresToolError(`pg_restore 轉換失敗（結束碼 ${converterCode}）：${converterErr.text().trim()}`)
-  }
-  if (psqlCode !== 0) {
-    throw new PostgresToolError(`還原交易失敗並已回復（psql 結束碼 ${psqlCode}）：${psqlErr.text().trim()}`)
-  }
-  await feed
-  return psqlOut
+  const lines = psqlOut
     .text()
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.startsWith('NTG_'))
+  const problems: string[] = []
+  if (converterCode !== 0) problems.push(`pg_restore 轉換失敗（結束碼 ${converterCode}）：${converterErr.text().trim()}`)
+  if (psqlCode !== 0) problems.push(`psql 結束碼 ${psqlCode}：${psqlErr.text().trim()}`)
+  if (problems.length === 0 && !lines.includes(COMMIT_CONFIRMATION)) problems.push('沒有收到交易提交的確認')
+  if (problems.length > 0) {
+    throw new PostgresToolError(`還原交易失敗並已回復，目標資料庫維持原狀：${problems.join('；')}`)
+  }
+  return lines.filter((line) => line.startsWith('NTG_') && line !== COMMIT_CONFIRMATION)
 }
 
 function spawnTool(args: string[]) {

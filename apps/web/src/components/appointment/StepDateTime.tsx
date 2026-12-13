@@ -106,7 +106,9 @@ export default function StepDateTime({
 
   const heading = (
     <div>
-      <h2 className="font-serif text-[1.625rem] tracking-[0.1em]">選擇日期與時段</h2>
+      <h2 tabIndex={-1} className="font-serif text-[1.625rem] tracking-[0.1em] outline-none">
+        選擇日期與時段
+      </h2>
       <p className="mt-2 text-ink-soft">日期與時段由宮方安排，每個時段顯示目前剩餘名額。送出後仍須宮方確認。</p>
       {specialDateOnly && <Notice className="mt-5">此服務僅於宮方排定的特定日期辦理，下方列出已開放的日期。</Notice>}
     </div>

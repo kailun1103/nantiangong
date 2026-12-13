@@ -6,7 +6,7 @@ import { PrismaService } from '../../database/prisma.service'
 import { runInTransaction } from '../../database/transactions'
 import { AuditService } from '../audit/audit.service'
 import { PasswordService } from '../auth/password.service'
-import { checkNewPassword, DISPLAY_NAME_MAX_LENGTH, normalizeDisplayName } from '../auth/password-policy'
+import { checkNewPassword, DISPLAY_NAME_MAX_LENGTH, isDisplayNameLengthValid, normalizeDisplayName } from '../auth/password-policy'
 
 export interface BootstrapInput {
   email: string
@@ -38,7 +38,7 @@ export class AdminBootstrapService {
     const email = input.email.trim()
     if (email.length === 0 || email.length > 254 || !isEmail(email)) problems.email = '電子郵件格式不正確'
     const displayName = normalizeDisplayName(input.displayName)
-    if (displayName === '' || displayName.length > DISPLAY_NAME_MAX_LENGTH) {
+    if (!isDisplayNameLengthValid(displayName)) {
       problems.displayName = `顯示名稱需為 1–${DISPLAY_NAME_MAX_LENGTH} 字`
     }
     const passwordProblem = checkNewPassword(input.password, { email })

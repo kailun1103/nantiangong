@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { charCount } from '../model/validation'
 
 interface Props {
   label: string
@@ -88,7 +89,7 @@ export default function StringListField({
       {items.length > 0 && (
         <ol ref={listRef} className="mt-2 flex flex-col gap-3">
           {items.map((item, index) => {
-            const length = [...item].length
+            const length = charCount(item)
             const itemError = itemErrors[index]
             const inputId = `${id}-item-${index}`
             return (

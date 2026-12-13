@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react'
 import { MediaImage, createRichTextExtensions } from '../../../../lib/rich-text-editor/extensions'
 import { headingsToParagraphs, normalizeRichTextDoc } from '../../../../lib/rich-text-editor/normalize'
@@ -12,7 +12,7 @@ import { MediaImageEditContext, type MediaImageEditRequest } from './mediaImageC
 /*
  * Tiptap 長文編輯器（後台延遲載入，不進官網 bundle）。
  * 內容只在建立時讀入 initialValue；要換成伺服器版本時由外層以 key 重新掛載。
- * 每次變更輸出 allowlist 格式的 JSON（去掉 Tiptap 的預設屬性）。
+ * 每次變更輸出 allowlist 格式的 JSON（去掉 Tiptap 的預設屬性與文件最後的空段落，見 normalizeRichTextDoc）。
  */
 
 const MediaImageWithView = MediaImage.extend({
@@ -85,6 +85,12 @@ export default function RichTextEditor({
   // 欄位設定與初始內容都只在掛載時讀一次（換內容時外層會以 key 重新掛載）
   const [extensions] = useState(() => createRichTextExtensions({ mediaImage: MediaImageWithView, headings: allowHeadings, placeholder }))
   const [content] = useState(() => (allowHeadings ? initialValue : headingsToParagraphs(initialValue)))
+  /*
+   * 最後一次交給表單的內容（整理後的 JSON）。整理後內容沒變時不通知表單，例如點進編輯區時 TrailingNode
+   * 在清單、標題或圖片後補上結尾空段落（整理時會去掉）：只是點一下不算修改，不觸發自動儲存。
+   */
+  const [initialJson] = useState(() => JSON.stringify(normalizeRichTextDoc(initialValue)))
+  const lastEmittedRef = useRef(initialJson)
 
   const editor = useEditor({
     extensions,
@@ -123,7 +129,13 @@ export default function RichTextEditor({
 
   useEffect(() => {
     if (!editor) return
-    const handleUpdate = () => onChange(normalizeRichTextDoc(editor.getJSON()))
+    const handleUpdate = () => {
+      const doc = normalizeRichTextDoc(editor.getJSON())
+      const json = JSON.stringify(doc)
+      if (json === lastEmittedRef.current) return
+      lastEmittedRef.current = json
+      onChange(doc)
+    }
     editor.on('update', handleUpdate)
     return () => {
       editor.off('update', handleUpdate)

@@ -1,4 +1,14 @@
-import { BadRequestException, ForbiddenException, NotFoundException, PayloadTooLargeException } from '@nestjs/common'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  NotFoundException,
+  PayloadTooLargeException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  UnsupportedMediaTypeException,
+} from '@nestjs/common'
 import { ThrottlerException } from '@nestjs/throttler'
 import { describe, expect, it } from 'vitest'
 import { Prisma } from '../../generated/prisma/client'
@@ -85,6 +95,36 @@ describe('mapException', () => {
       message: '系統發生錯誤，請稍後再試',
       fieldErrors: {},
     })
+  })
+
+  it('交易衝突與死結回 409 並提示稍後再試；格式錯誤回 400；其他資料庫錯誤回 500', () => {
+    const retryMessage = '資料正被其他操作更新，請稍後再試'
+    const serialization = prismaError('P2034', { kind: 'TransactionWriteConflict' })
+    expect(mapException(serialization)).toMatchObject({ status: 409, code: 'CONFLICT', message: retryMessage })
+    const deadlock = prismaError('P2039', { kind: 'postgres', originalCode: '40P01' })
+    expect(mapException(deadlock)).toMatchObject({ status: 409, code: 'CONFLICT', message: retryMessage })
+    const badText = prismaError('P2039', { kind: 'postgres', originalCode: '22P02' })
+    expect(mapException(badText)).toMatchObject({ status: 400, code: 'VALIDATION_ERROR', message: '資料格式不正確' })
+    const other = prismaError('P2039', { kind: 'postgres', originalCode: '42P01', originalMessage: 'relation "x" does not exist' })
+    expect(mapException(other)).toEqual({ status: 500, code: 'INTERNAL_ERROR', message: '系統發生錯誤，請稍後再試', fieldErrors: {} })
+  })
+
+  it('其他 HTTP 狀態：401、409、415、503 各有對應；未列出的 4xx 保留狀態碼、5xx 一律 500', () => {
+    expect(mapException(new UnauthorizedException())).toMatchObject({ status: 401, code: 'UNAUTHENTICATED' })
+    expect(mapException(new ConflictException())).toMatchObject({ status: 409, code: 'CONFLICT' })
+    expect(mapException(new UnsupportedMediaTypeException())).toMatchObject({ status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' })
+    expect(mapException(new ServiceUnavailableException())).toMatchObject({ status: 503, code: 'DEPENDENCY_UNAVAILABLE' })
+    expect(mapException(new HttpException('teapot', 418))).toMatchObject({ status: 418, code: 'BAD_REQUEST' })
+    expect(mapException(new HttpException('bad gateway', 502))).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' })
+  })
+
+  it('只有 body-parser 的錯誤類型才依其狀態回應；其他帶 type／status 的錯誤或非 Error 一律 500', () => {
+    const unsupportedCharset = Object.assign(new Error('unsupported charset'), { type: 'charset.unsupported', status: 415 })
+    expect(mapException(unsupportedCharset)).toMatchObject({ status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' })
+    const lookalike = Object.assign(new Error('custom'), { type: 'custom.error', status: 400 })
+    expect(mapException(lookalike)).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' })
+    expect(mapException('字串錯誤')).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' })
+    expect(mapException({ type: 'entity.parse.failed', status: 400 })).toMatchObject({ status: 500, code: 'INTERNAL_ERROR' })
   })
 
   it('資料庫無法連線回 503', () => {

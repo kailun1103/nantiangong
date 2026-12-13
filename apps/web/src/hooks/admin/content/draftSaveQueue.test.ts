@@ -149,4 +149,85 @@ describe('DraftSaveQueue', () => {
     queue.rebase(6)
     expect(queue.getSnapshot().version).toBe(6)
   })
+
+  it('送審、發布回報版本衝突：停止自動寫入，等待中的儲存回報衝突，之後的 flush 也直接回報衝突', async () => {
+    const server = createServer()
+    const queue = createQueue(server)
+    queue.edit('a')
+    const waiting = queue.flush()
+    server.calls[0].resolve({ version: 2 })
+    expect(await waiting).toBe('saved')
+
+    queue.edit('ab')
+    const conflict = new ConflictError('EDIT_CONFLICT')
+    queue.markConflict(conflict)
+    expect(queue.getSnapshot()).toMatchObject({ status: 'conflict', error: conflict, hasUnsavedChanges: true })
+    queue.run()
+    expect(server.calls).toHaveLength(1)
+    expect(await queue.flush()).toBe('conflict')
+    expect(queue.getPayload()).toBe('ab')
+  })
+
+  it('儲存請求進行中時不標記衝突（以該請求的結果為準）', async () => {
+    const server = createServer()
+    const queue = createQueue(server)
+    queue.edit('a')
+    queue.run()
+    queue.markConflict(new ConflictError())
+    expect(queue.getSnapshot().status).toBe('saving')
+    server.calls[0].resolve({ version: 2 })
+    await tick()
+    expect(queue.getSnapshot()).toMatchObject({ status: 'idle', version: 2 })
+  })
+
+  it('以本機內容為準：即使衝突後沒有新輸入，也以伺服器最新 version 送出一次 checkpoint', async () => {
+    const server = createServer()
+    const queue = createQueue(server)
+    queue.markConflict(new ConflictError())
+    const overwrite = queue.overwriteWithLocal(9)
+    expect(server.calls[0].request).toEqual({ payload: 'v0', expectedVersion: 9, checkpoint: true })
+    server.calls[0].resolve({ version: 10 })
+    expect(await overwrite).toBe('saved')
+    expect(queue.getSnapshot()).toMatchObject({ status: 'idle', version: 10 })
+  })
+
+  it('沒有衝突時 overwriteWithLocal 不送出；不是失敗狀態時 retry 不送出', async () => {
+    const server = createServer()
+    const queue = createQueue(server)
+    expect(await queue.overwriteWithLocal(5)).toBe('saved')
+    queue.retry()
+    expect(server.calls).toHaveLength(0)
+    expect(queue.getVersion()).toBe(1)
+  })
+
+  it('reset 後，舊請求的失敗也不再採用', async () => {
+    const server = createServer()
+    const queue = createQueue(server)
+    queue.edit('old')
+    queue.run()
+    queue.reset(3, 'server')
+    server.calls[0].reject(new Error('network'))
+    await tick()
+    expect(queue.getSnapshot()).toMatchObject({ status: 'idle', error: null, version: 3 })
+  })
+
+  it('訂閱者在狀態改變時收到通知，取消訂閱後不再通知；setSave 後改用新的送出函式', async () => {
+    const first = createServer()
+    const second = createServer()
+    const queue = createQueue(first)
+    let notified = 0
+    const unsubscribe = queue.subscribe(() => {
+      notified += 1
+    })
+    queue.edit('a')
+    expect(notified).toBe(1)
+    unsubscribe()
+    queue.edit('ab')
+    expect(notified).toBe(1)
+
+    queue.setSave(second.save)
+    queue.run()
+    expect(first.calls).toHaveLength(0)
+    expect(second.calls[0].request.payload).toBe('ab')
+  })
 })

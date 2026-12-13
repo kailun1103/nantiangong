@@ -53,6 +53,9 @@ const asText = (value: unknown) => (typeof value === 'string' && value ? value :
 const asBytes = (value: unknown) => (typeof value === 'number' ? formatBytes(value) : null)
 const asList = (value: unknown) =>
   Array.isArray(value) && value.length > 0 ? value.filter((item) => typeof item === 'string').join('、') : null
+/** 還原失敗或中斷時，資料庫是否已被備份內容覆寫 */
+const asDatabaseRestored = (value: unknown) =>
+  value === true ? '是（已換成備份的內容）' : value === false ? '否（維持還原前的資料）' : null
 
 /** 摘要中顯示的欄位與順序；其他欄位（例如逐表筆數）不顯示，避免畫面過長 */
 const SUMMARY_FIELDS: Record<string, SummaryField> = {
@@ -64,6 +67,7 @@ const SUMMARY_FIELDS: Record<string, SummaryField> = {
   mediaMismatched: { label: '內容不符的媒體檔', format: asCount },
   latestMigration: { label: '資料庫版本', format: asText },
   appVersion: { label: '程式版本', format: asText },
+  databaseRestored: { label: '資料庫已還原', format: asDatabaseRestored },
   safetyBackupName: { label: '還原前備份', format: asText },
   sourceDatabase: { label: '來源資料庫', format: asText },
   appliedMigrations: { label: '補套用版本', format: asList },

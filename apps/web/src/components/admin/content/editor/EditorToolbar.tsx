@@ -98,6 +98,7 @@ export default function EditorToolbar({ editor, editorId, label, headings, onLin
     toolbarRef.current?.querySelector<HTMLButtonElement>(`[data-tool-index="${target}"]`)?.focus()
   }
 
+  // 捲動長文時工具列黏在可視範圍頂端：手機與平板（lg 以下）貼在後台頂列（sticky、高 3.5rem）下方，不被頂列蓋住；桌面沒有頂列
   return (
     <div
       ref={toolbarRef}
@@ -105,7 +106,7 @@ export default function EditorToolbar({ editor, editorId, label, headings, onLin
       aria-label={`${label}格式工具列`}
       aria-controls={editorId}
       onKeyDown={moveFocus}
-      className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-line bg-paper-2/95 px-2 py-1.5 backdrop-blur"
+      className="sticky top-14 z-10 flex flex-wrap items-center gap-1 border-b border-line bg-paper-2/95 px-2 py-1.5 backdrop-blur lg:top-0"
     >
       {buttons.map((button, index) => (
         <span key={button.key} className="contents">

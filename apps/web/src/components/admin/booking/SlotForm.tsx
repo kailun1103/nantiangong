@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Link } from 'react-router'
 import { Lock } from 'lucide-react'
 import type { AdminBookingService, AdminSlotDetail } from '../../../hooks/admin/booking/types'
+import { textLength } from '../../../lib/textLength'
 import FormField from '../ui/FormField'
 import TimeField from '../ui/TimeField'
 import { focusFirstError, focusFirstErrorSoon } from '../ui/focusFirstError'
@@ -227,7 +228,7 @@ export default function SlotForm({
         </div>
       </div>
 
-      <FormField label="內部說明" error={shown.note} count={{ value: values.note.trim().length, max: SLOT_NOTE_MAX }} description="只有後台看得到，例如「道長外出，只接一位」。">
+      <FormField label="內部說明" error={shown.note} count={{ value: textLength(values.note.trim()), max: SLOT_NOTE_MAX }} description="只有後台看得到，例如「道長外出，只接一位」。">
         {(control) => <textarea {...control} rows={3} value={values.note} onChange={(e) => update('note', e.target.value)} className="field resize-y" />}
       </FormField>
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
 
 interface Props {
   items: { id: string; label: string }[]
@@ -39,6 +40,23 @@ export default function SubNav({ items }: Props) {
     list.scrollBy({ left: linkBox.left - listBox.left - (listBox.width - linkBox.width) / 2, behavior: reduce ? 'auto' : 'smooth' })
   }, [active])
 
+  /*
+   * 點段落連結時由瀏覽器原生的錨點跳轉負責（網址、下一次 Tab 的起點、螢幕閱讀器游標都照原生行為），
+   * 但 React Router 的 <ScrollRestoration /> 會在同一次跳轉裡以 window.scrollTo 還原「目前位置」：
+   * 瀏覽器自己建立的錨點紀錄沒有 key（一律 "default"），第二次之後點段落連結，就被當成回到同一筆紀錄。
+   * Safari（WebKit）的平滑捲動會被這次 scrollTo 中斷，畫面停在原地（Chromium 不會）。
+   * 所以在 React Router 處理完這次跳轉之後（它在 layout effect 捲動，這裡是之後才執行的 effect），再捲到該段落一次；
+   * 停點照樣由 scroll-margin-top 與 html 的 scroll-padding-top 決定，減少動態時立即跳到。
+   */
+  const location = useLocation()
+  const clickedId = useRef<string | null>(null)
+  useEffect(() => {
+    const id = clickedId.current
+    clickedId.current = null
+    if (!id || location.hash !== `#${id}`) return
+    document.getElementById(id)?.scrollIntoView()
+  }, [location])
+
   return (
     <nav aria-label="本頁段落" className="subnav sticky z-30 border-b border-line bg-paper">
       <ul ref={listRef} className="wrap no-scrollbar flex gap-8 overflow-x-auto lg:gap-11">
@@ -48,6 +66,9 @@ export default function SubNav({ items }: Props) {
             <li key={item.id} className="shrink-0">
               <a
                 href={`#${item.id}`}
+                onClick={() => {
+                  clickedId.current = item.id
+                }}
                 aria-current={current ? 'location' : undefined}
                 className={`inline-flex min-h-12 items-center gap-2 border-b-2 font-serif font-medium tracking-[0.18em] transition-colors lg:text-[1.0625rem] ${
                   current ? 'border-vermilion text-vermilion' : 'border-transparent text-ink-soft hover:text-ink'

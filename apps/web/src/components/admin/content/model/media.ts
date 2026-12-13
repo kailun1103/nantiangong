@@ -1,3 +1,4 @@
+import { textLength, truncateText } from '../../../../lib/textLength'
 import type { UsagePreview } from '../../media/MediaPicker'
 import { CONTENT_LIMITS } from './limits'
 
@@ -41,8 +42,7 @@ export const USAGE_PREVIEWS = {
   og: [{ label: '分享預覽', ratio: '1.91 / 1' }],
 } as const satisfies Record<string, readonly UsagePreview[]>
 
-/** 截斷到內容的替代文字上限（以字元計，與後端相同）；未超過時回傳原物件 */
+/** 截斷到內容的替代文字上限（字數算法與後端 MaxLength 相同，見 lib/textLength）；未超過時回傳原物件 */
 export function clampMediaAlt(ref: ContentMediaRef, max: number = CONTENT_LIMITS.imageAlt): ContentMediaRef {
-  const chars = [...ref.alt]
-  return chars.length > max ? { ...ref, alt: chars.slice(0, max).join('') } : ref
+  return textLength(ref.alt) > max ? { ...ref, alt: truncateText(ref.alt, max) } : ref
 }

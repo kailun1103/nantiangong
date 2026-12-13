@@ -18,7 +18,9 @@ export default function DoneScreen({ receipt, onRestart }: Props) {
         <CheckCircle2 size={22} aria-hidden="true" />
         <span className="font-medium">申請已送出</span>
       </p>
-      <h2 className="mt-3 font-serif text-[clamp(1.75rem,4vw,2.25rem)] tracking-[0.1em]">待宮方確認</h2>
+      <h2 tabIndex={-1} className="mt-3 font-serif text-[clamp(1.75rem,4vw,2.25rem)] tracking-[0.1em] outline-none">
+        待宮方確認
+      </h2>
       <p className="mt-4 max-w-[34em] text-lg leading-relaxed">{PENDING_CONFIRMATION_NOTE}</p>
 
       <dl className="mt-8 grid grid-cols-[6rem_1fr] gap-x-4 gap-y-3 border-y border-line py-6">

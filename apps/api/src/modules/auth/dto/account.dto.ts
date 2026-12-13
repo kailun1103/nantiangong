@@ -7,6 +7,7 @@ import {
   NEW_PASSWORD_LENGTH_MESSAGE,
   NEW_PASSWORD_MAX_LENGTH,
   NEW_PASSWORD_MIN_LENGTH,
+  transformDisplayName,
 } from '../password-policy'
 
 const trim = ({ value }: { value: unknown }): unknown => (typeof value === 'string' ? value.trim() : value)
@@ -67,7 +68,7 @@ export class ChangePasswordDto {
 
 export class UpdateProfileDto {
   @ApiProperty({ minLength: 1, maxLength: DISPLAY_NAME_MAX_LENGTH })
-  @Transform(trim)
+  @Transform(transformDisplayName)
   @IsString({ message: '請輸入顯示名稱' })
   @MinLength(1, { message: '請輸入顯示名稱' })
   @MaxLength(DISPLAY_NAME_MAX_LENGTH, { message: `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內` })

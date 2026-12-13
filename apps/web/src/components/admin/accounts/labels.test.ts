@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseFragmentToken } from '../../../hooks/admin/accounts/useFragmentToken'
 import type { AdminUser } from '../../../hooks/admin/accounts/api'
-import { invitationSummary, looksLikeEmail, validateNewPassword } from './labels'
+import { displayNameLength, invitationSummary, looksLikeEmail, validateNewPassword } from './labels'
 
 function user(overrides: Partial<AdminUser>): AdminUser {
   return {
@@ -23,6 +23,29 @@ describe('帳號表單規則', () => {
     expect(validateNewPassword('short', 'short').newPassword).toContain('10')
     expect(validateNewPassword('a long enough passphrase', 'different').confirmPassword).toBe('兩次輸入的密碼不一致')
     expect(validateNewPassword('a long enough passphrase', 'a long enough passphrase')).toEqual({})
+  })
+
+  it('新密碼長度的算法與後端相同：下限以字數計（emoji 算 1 字），上限以 String#length 計', () => {
+    // 後端 DTO 的 MinLength 以字數計：5 個 emoji 只有 5 字，不到 10 字
+    const fiveEmoji = '😀'.repeat(5)
+    expect(fiveEmoji.length).toBe(10)
+    expect(validateNewPassword(fiveEmoji, fiveEmoji).newPassword).toContain('10')
+    const tenEmoji = '😀'.repeat(10)
+    expect(validateNewPassword(tenEmoji, tenEmoji)).toEqual({})
+    // 後端 checkNewPassword 的上限以 String#length 計：128 個 emoji（長度 256）可以，129 個（長度 258）不行
+    const maxEmoji = '😀'.repeat(128)
+    expect(validateNewPassword(maxEmoji, maxEmoji)).toEqual({})
+    const overEmoji = '😀'.repeat(129)
+    expect(validateNewPassword(overEmoji, overEmoji).newPassword).toContain('256')
+  })
+
+  it('顯示名稱字數與 API 相同：NFC 正規化並去除前後空白後計算，emoji、❤️ 算 1 字', () => {
+    expect(displayNameLength('  王小明 ')).toBe(3)
+    expect(displayNameLength('😀'.repeat(50))).toBe(50)
+    expect(displayNameLength('❤\uFE0F'.repeat(50))).toBe(50)
+    // e + U+0301 正規化後合併成「é」，算 1 字
+    expect(displayNameLength('e\u0301')).toBe(1)
+    expect(displayNameLength(`❤\uFE0F${'😀'.repeat(48)}e\u0301`)).toBe(50)
   })
 
   it('email 格式', () => {

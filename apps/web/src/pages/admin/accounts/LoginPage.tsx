@@ -8,6 +8,7 @@ import { parseLoginReason, safeAdminNext, type LoginReason } from '../../../lib/
 import { authKeys } from '../../../lib/query/keys'
 import { login } from '../../../hooks/admin/accounts/api'
 import { fetchCurrentAdmin } from '../../../hooks/admin/useMe'
+import { useHydrated } from '../../../hooks/useHydrated'
 import Notice from '../../../components/ui/Notice'
 import FormField from '../../../components/admin/ui/FormField'
 import { focusFirstError, focusFirstErrorSoon, focusWhenReady } from '../../../components/admin/ui/focusFirstError'
@@ -31,15 +32,21 @@ interface FieldErrors {
  * 後台登入：錯誤訊息一致（不透露帳號是否存在）；成功後重設 CSRF token、清除上一位使用者的快取、
  * 重新取得目前帳號，再導向 next（只接受站內後台路徑）。
  * 不經 useMutation：登入失敗的 401 不應觸發「登入已過期」的全域處理。
+ *
+ * 表單由伺服器先畫出，手機或慢速網路時 React 接手（hydration）前就能輸入：
+ * - 欄位不受 React 控制（不給 value），送出時才從欄位讀值，接手前輸入或密碼管理工具填入的內容不會被清掉；
+ * - 表單一律 method="post"，送出鈕在接手前停用並顯示「載入中…」：接手前無法送出，
+ *   即使以其他方式送出，帳密也只會在 POST 內容裡，不會出現在網址、瀏覽紀錄或伺服器紀錄。
  */
 export default function LoginPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const hydrated = useHydrated()
   const formRef = useRef<HTMLFormElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
   const reason = parseLoginReason(params.get('reason'))
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -47,6 +54,8 @@ export default function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (pending) return
+    const email = emailRef.current?.value ?? ''
+    const password = passwordRef.current?.value ?? ''
     const nextErrors: FieldErrors = {}
     if (!email.trim()) nextErrors.email = '請輸入電子郵件'
     if (!password) nextErrors.password = '請輸入密碼'
@@ -66,7 +75,7 @@ export default function LoginPage() {
       await navigate(safeAdminNext(params.get('next')), { replace: true })
     } catch (caught) {
       setPending(false)
-      setPassword('')
+      if (passwordRef.current) passwordRef.current.value = ''
       if (isApiError(caught) && caught.code === 'VALIDATION_ERROR' && Object.keys(caught.fieldErrors).length > 0) {
         setFieldErrors({ email: caught.fieldErrors.email, password: caught.fieldErrors.password })
         focusFirstErrorSoon(() => formRef.current)
@@ -92,19 +101,18 @@ export default function LoginPage() {
         </p>
       )}
 
-      <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="mt-6 flex flex-col gap-5">
+      <form ref={formRef} method="post" onSubmit={(e) => void submit(e)} noValidate className="mt-6 flex flex-col gap-5">
         <FormField label="Email" required error={fieldErrors.email}>
           {(control) => (
             <input
               {...control}
+              ref={emailRef}
               type="email"
               name="email"
               autoComplete="username"
               inputMode="email"
               maxLength={254}
-              value={email}
               disabled={pending}
-              onChange={(e) => setEmail(e.target.value)}
               className="field"
             />
           )}
@@ -113,13 +121,12 @@ export default function LoginPage() {
           {(control) => (
             <input
               {...control}
+              ref={passwordRef}
               type="password"
               name="password"
               autoComplete="current-password"
               maxLength={256}
-              value={password}
               disabled={pending}
-              onChange={(e) => setPassword(e.target.value)}
               className="field"
             />
           )}
@@ -129,9 +136,13 @@ export default function LoginPage() {
             {error}
           </p>
         )}
-        <button type="submit" disabled={pending} aria-busy={pending} className="btn btn-primary">
-          {pending ? '登入中…' : '登入'}
+        {/* 接手前停用：按鈕文字就是原因，螢幕閱讀器讀到的名稱與畫面相同 */}
+        <button type="submit" disabled={pending || !hydrated} aria-busy={pending || !hydrated} className="btn btn-primary">
+          {!hydrated ? '載入中…' : pending ? '登入中…' : '登入'}
         </button>
+        <noscript>
+          <p className="text-[0.9375rem] text-ink-muted">後台需要開啟瀏覽器的 JavaScript 才能登入，請開啟後重新整理此頁。</p>
+        </noscript>
       </form>
       <p className="mt-6 text-center">
         <Link to="/admin/forgot-password" className="text-ink-soft underline underline-offset-4 hover:text-vermilion">

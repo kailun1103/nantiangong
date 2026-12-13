@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminSlotDetail } from '../../../hooks/admin/booking/types'
 import {
+  SLOT_NOTE_MAX,
   affectedByRemoval,
   emptySlotForm,
   mapSlotFieldErrors,
@@ -54,6 +55,23 @@ describe('validateSlotForm', () => {
     expect(validateSlotForm(valid)).toEqual({})
   })
 
+  it('日期、開始與結束時間必須是有效格式；內部說明有字數上限', () => {
+    const errors = validateSlotForm({ ...valid, date: '', start: '9:00', end: '25:00', note: 'x'.repeat(SLOT_NOTE_MAX + 1) })
+    expect(errors).toMatchObject({ date: '請選擇日期', start: '請填寫開始時間', end: '請填寫結束時間' })
+    expect(errors.note).toContain(String(SLOT_NOTE_MAX))
+    expect(validateSlotForm({ ...valid, note: `  ${'x'.repeat(SLOT_NOTE_MAX)}  ` })).toEqual({})
+  })
+
+  it('內部說明的字數算法與後端相同：emoji、罕用字算 1 字，❤️ 這類帶選擇符的也算 1 字', () => {
+    // 後端（MaxLength）剛好接受 500 字，前端也要接受
+    expect(validateSlotForm({ ...valid, note: '😀'.repeat(SLOT_NOTE_MAX) })).toEqual({})
+    expect(validateSlotForm({ ...valid, note: '𡘙'.repeat(SLOT_NOTE_MAX) })).toEqual({})
+    expect(validateSlotForm({ ...valid, note: '❤️'.repeat(SLOT_NOTE_MAX) })).toEqual({})
+    // 超過一字就擋
+    expect(validateSlotForm({ ...valid, note: '😀'.repeat(SLOT_NOTE_MAX + 1) }).note).toContain(String(SLOT_NOTE_MAX))
+    expect(validateSlotForm({ ...valid, note: '❤️'.repeat(SLOT_NOTE_MAX + 1) }).note).toContain(String(SLOT_NOTE_MAX))
+  })
+
   it('名額不能低於目前有效預約數', () => {
     expect(validateSlotForm({ ...valid, capacity: '1' }, { minCapacity: 2 }).capacity).toContain('2')
     expect(validateSlotForm({ ...valid, capacity: '2' }, { minCapacity: 2 })).toEqual({})
@@ -93,6 +111,22 @@ describe('送出內容', () => {
       startTime: '10:00',
       endTime: '11:30',
       internalNote: '備註',
+    })
+  })
+
+  it('編輯：未鎖定時改日期會一起送出日期與起訖；服務組合改變才送服務；清空說明送 null', () => {
+    const unlocked = { ...slot, timeLocked: false, internalNote: '舊說明' }
+    const form = slotToForm(unlocked)
+    expect(toUpdateSlotInput(unlocked, { ...form, date: '2026-12-21' })).toEqual({
+      expectedVersion: 4,
+      date: '2026-12-21',
+      startTime: '10:00',
+      endTime: '11:00',
+    })
+    expect(toUpdateSlotInput(unlocked, { ...form, serviceIds: ['a'], note: '  ' })).toEqual({
+      expectedVersion: 4,
+      serviceIds: ['a'],
+      internalNote: null,
     })
   })
 

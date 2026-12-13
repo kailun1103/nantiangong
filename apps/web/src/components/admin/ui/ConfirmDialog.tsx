@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { textLength } from '../../../lib/textLength'
 
 export interface ConfirmReasonField {
   label: string
@@ -16,7 +17,7 @@ interface Props {
   description: ReactNode
   confirmLabel: string
   cancelLabel?: string
-  /** danger：不可復原或影響他人的操作，確認按鈕以警示樣式呈現，預設焦點放在取消 */
+  /** danger：不可復原或影響他人的操作，確認按鈕以警示樣式呈現 */
   tone?: 'default' | 'danger'
   /** 需要填寫原因時提供；確認時把原因傳給 onConfirm */
   reason?: ConfirmReasonField
@@ -35,6 +36,9 @@ interface Props {
 
 /** 後台外框的主要內容區（AdminLayout 的 main，tabIndex=-1） */
 const ADMIN_MAIN_ID = 'admin-main'
+
+/** 內容裡標記「開啟時要聚焦」的元素；由外層在 showModal 之後聚焦一次 */
+const INITIAL_FOCUS_ATTR = 'data-initial-focus'
 
 /**
  * 確認對話框（原生 <dialog> showModal）：
@@ -62,6 +66,9 @@ export default function ConfirmDialog({ open, fallbackFocusRef, ...props }: Prop
       returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
       wasOpenRef.current = true
       dialog.showModal()
+      // 初始焦點只在開啟時設定一次。內容與對話框在同一次 commit 掛載，但對話框開啟前聚焦會被瀏覽器忽略，
+      // 所以在 showModal 之後才聚焦；之後呼叫端重新渲染（例如非同步載入完成）也不會把焦點拉回來
+      dialog.querySelector<HTMLElement>(`[${INITIAL_FOCUS_ATTR}]`)?.focus()
     } else if (!open && dialog.open) {
       dialog.close()
     }
@@ -115,15 +122,10 @@ function ConfirmDialogBody({
   const [reasonText, setReasonText] = useState('')
   const [reasonError, setReasonError] = useState<string | null>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
-  const cancelRef = useRef<HTMLButtonElement>(null)
-  const confirmRef = useRef<HTMLButtonElement>(null)
   const reasonId = useId()
-
-  // 開啟後的初始焦點：有原因欄位時放在欄位，危險操作放在取消，其餘放在確認
-  useEffect(() => {
-    const target = reason ? reasonRef.current : tone === 'danger' ? cancelRef.current : confirmRef.current
-    target?.focus()
-  }, [reason, tone])
+  // 開啟時的初始焦點（由外層在 showModal 後聚焦）：有原因欄位時放在欄位，其餘放在取消，避免一開啟就按 Enter 誤觸
+  const initialFocus: 'reason' | 'cancel' = reason ? 'reason' : 'cancel'
+  const initialFocusProps = (target: typeof initialFocus) => (target === initialFocus ? { [INITIAL_FOCUS_ATTR]: '' } : {})
 
   function confirm() {
     if (pending) return
@@ -133,7 +135,7 @@ function ConfirmDialogBody({
       reasonRef.current?.focus()
       return
     }
-    if (reason?.maxLength && trimmed.length > reason.maxLength) {
+    if (reason?.maxLength && textLength(trimmed) > reason.maxLength) {
       setReasonError(`${reason.label}請在 ${reason.maxLength} 字以內`)
       reasonRef.current?.focus()
       return
@@ -173,6 +175,7 @@ function ConfirmDialogBody({
           )}
           <textarea
             ref={reasonRef}
+            {...initialFocusProps('reason')}
             id={reasonId}
             rows={3}
             value={reasonText}
@@ -195,7 +198,7 @@ function ConfirmDialogBody({
             )}
             {reason.maxLength && (
               <p className="text-[0.9375rem] text-ink-muted tabular-nums">
-                {reasonText.trim().length}／{reason.maxLength}
+                {textLength(reasonText.trim())}／{reason.maxLength}
               </p>
             )}
           </div>
@@ -209,11 +212,10 @@ function ConfirmDialogBody({
       )}
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <button ref={cancelRef} type="button" onClick={onCancel} disabled={pending} className="btn btn-outline btn-sm">
+        <button type="button" {...initialFocusProps('cancel')} onClick={onCancel} disabled={pending} className="btn btn-outline btn-sm">
           {cancelLabel}
         </button>
         <button
-          ref={confirmRef}
           type="button"
           onClick={confirm}
           disabled={pending}

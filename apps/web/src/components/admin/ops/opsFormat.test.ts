@@ -174,6 +174,20 @@ describe('維護紀錄格式', () => {
     expect(formatDuration(125_000)).toBe('2 分 5 秒')
   })
 
+  it('還原失敗或中斷的摘要：標示資料庫是否已被覆寫，並列出還原前備份', () => {
+    // 資料庫已覆寫之後才失敗：要讓管理者一眼看出資料已經換成備份內容
+    expect(describeSummary({ backupName: 'b1', safetyBackupName: 'pre-restore-20261212-100000', databaseRestored: true })).toEqual([
+      { key: 'databaseRestored', label: '資料庫已還原', value: '是（已換成備份的內容）' },
+      { key: 'safetyBackupName', label: '還原前備份', value: 'pre-restore-20261212-100000' },
+    ])
+    // 覆寫前就失敗或中斷：資料庫維持原狀
+    expect(describeSummary({ backupName: 'b1', safetyBackupName: null, databaseRestored: false })).toEqual([
+      { key: 'databaseRestored', label: '資料庫已還原', value: '否（維持還原前的資料）' },
+    ])
+    // 不是布林值就不顯示（舊紀錄或其他作業）
+    expect(describeSummary({ databaseRestored: 'yes' })).toEqual([])
+  })
+
   it('還原指令：路徑含空白時加引號', () => {
     expect(restoreCommand({ backupPath: 'storage/backups/a' })).toBe('npm run restore -- --input storage/backups/a')
     expect(restoreCommand({ backupPath: 'D:\\my backups\\a' })).toBe('npm run restore -- --input "D:\\my backups\\a"')

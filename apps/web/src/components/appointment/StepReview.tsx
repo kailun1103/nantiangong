@@ -58,7 +58,9 @@ export default function StepReview({ data, service, slots, locked, onEdit }: Pro
   const span = slots ? spanOf(slots) : undefined
   return (
     <div>
-      <h2 className="font-serif text-[1.625rem] tracking-[0.1em]">確認資料</h2>
+      <h2 tabIndex={-1} className="font-serif text-[1.625rem] tracking-[0.1em] outline-none">
+        確認資料
+      </h2>
       <p className="mt-2 text-ink-soft">
         請確認以下內容。送出後為「待宮方確認」，宮方以電話或 LINE 與您確認後預約才成立；如需改期或取消，請聯繫本宮。
       </p>

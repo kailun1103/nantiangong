@@ -114,8 +114,22 @@ function renderBlocks(blocks: Block[]): ReactNode[] {
   return blocks.map(renderBlock)
 }
 
+/**
+ * 文件最後的空段落不輸出：後台編輯器會在最後一個區塊是清單、標題或圖片時自動補一個空段落，
+ * 舊資料可能把它存了下來（現在存檔時已去掉，見 normalizeRichTextDoc）。中間的空段落是作者刻意留的空行，照常保留。
+ */
+function withoutTrailingEmptyParagraphs(blocks: Block[]): Block[] {
+  let end = blocks.length
+  while (end > 0) {
+    const last = blocks[end - 1]
+    if (last.type !== 'paragraph' || last.content.length > 0) break
+    end -= 1
+  }
+  return end === blocks.length ? blocks : blocks.slice(0, end)
+}
+
 export default function RichText({ doc, className = '', tone = 'soft' }: Props) {
-  const blocks = parseRichText(doc)
+  const blocks = withoutTrailingEmptyParagraphs(parseRichText(doc))
   if (!blocks.length) return null
   // wrap-anywhere：長串數字或網址也能斷行，並縮小最小內容寬度；放在手機版單欄 grid 時不會把整欄撐得比螢幕寬
   const classes = ['space-y-4 leading-relaxed wrap-anywhere', tone === 'ink' ? 'text-ink' : 'text-ink-soft', className].filter(Boolean).join(' ')

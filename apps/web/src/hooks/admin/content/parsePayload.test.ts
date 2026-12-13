@@ -74,4 +74,44 @@ describe('parsePayload', () => {
     expect(image(10)).toBe(3)
     expect(image('2')).toBe(1)
   })
+
+  it('網站設定：地址、SEO、社群帳號與預約窗口補齊；格式不符的社群帳號略過', () => {
+    const payload = parsePayload('SITE_SETTINGS', {
+      kind: 'SITE_SETTINGS',
+      phoneTel: '+886965393245',
+      instagramAccounts: [{ label: '官方', url: 'https://instagram.com/nantiangong' }, 'bad', { url: 3 }],
+      address: { line1: '台北市大同區', floor: '2F' },
+      seo: { siteTitle: '南天宮' },
+      bookingWindow: { startOffsetDays: 1, days: '60' },
+    })
+    expect(payload).toMatchObject({
+      phoneDisplay: '',
+      phoneTel: '+886965393245',
+      lineUrl: '',
+      instagramAccounts: [
+        { label: '官方', url: 'https://instagram.com/nantiangong' },
+        { label: '', url: '' },
+      ],
+      facebookAccounts: [],
+      address: { line1: '台北市大同區', line2: '', floor: '2F' },
+      seo: { siteTitle: '南天宮', description: '', ogImage: null },
+      privacyNotice: null,
+      bookingWindow: { startOffsetDays: 1, days: 0 },
+    })
+  })
+
+  it('服務、宮廟與活動：清單欄位只留文字，報名連結與示範標記依格式轉換', () => {
+    expect(parsePayload('SERVICE', { kind: 'SERVICE', name: '補運祭改', suitableFor: ['運勢不順', 3, null], sortOrder: 'x' })).toMatchObject({
+      name: '補運祭改',
+      suitableFor: ['運勢不順'],
+      preparation: [],
+      sortOrder: 0,
+      image: null,
+    })
+    expect(parsePayload('TEMPLE', { kind: 'TEMPLE', mainDeityId: '', principles: ['敬天'] })).toMatchObject({ mainDeityId: null, principles: ['敬天'] })
+    const event = parsePayload('EVENT', { kind: 'EVENT', registrationLink: { label: '線上報名' }, isDemo: 'true', date: '2027-03-01' })
+    expect(event.registrationLink).toEqual({ label: '線上報名', href: '' })
+    expect(event.isDemo).toBe(false)
+    expect(event.date).toBe('2027-03-01')
+  })
 })

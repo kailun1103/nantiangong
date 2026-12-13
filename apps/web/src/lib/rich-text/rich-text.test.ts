@@ -64,6 +64,33 @@ describe('允許的節點', () => {
   })
 })
 
+describe('空段落', () => {
+  // React 把 &nbsp; 輸出成 U+00A0 字元
+  const spacer = '<p aria-hidden="true">\u00a0</p>'
+  const list = { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph(text('香'))] }] }
+
+  it('作者刻意留在中間的空行保留行距', () => {
+    const html = render(doc(paragraph(text('第一段')), paragraph(), paragraph(text('第二段'))))
+    expect(html.split(spacer)).toHaveLength(2)
+    expect(html).toContain(`第一段</span></p>${spacer}<p><span>第二段`)
+  })
+
+  it('文件最後的空段落（舊資料裡編輯器自動補的）不輸出，最後一段是清單或圖片時不多一行空白', () => {
+    const listEnding = render(doc(paragraph(text('準備事項：')), list, paragraph(), { type: 'paragraph', content: [] }))
+    expect(listEnding).not.toContain(spacer)
+    expect(listEnding).toMatch(/<\/ul><\/div>$/)
+
+    const imageEnding = render(doc(paragraph(text('現場照片：')), paragraph(), { type: 'mediaImage', attrs: { mediaId: MEDIA_ID, alt: '大殿' } }, paragraph()))
+    // 中間的空行保留、結尾的不輸出
+    expect(imageEnding.split(spacer)).toHaveLength(2)
+    expect(imageEnding).toMatch(/<\/figure><\/div>$/)
+  })
+
+  it('整份只有空段落時不輸出任何內容', () => {
+    expect(render(doc(paragraph(), paragraph()))).toBe('')
+  })
+})
+
 describe('拒絕未知內容', () => {
   it('未知節點與其子節點都不輸出', () => {
     const html = render(

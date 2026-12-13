@@ -18,6 +18,10 @@ interface Props {
   readOnly?: boolean
   /** 是否可調整焦點與放大（長文內的圖片不裁切，設為 false） */
   adjustable?: boolean
+  /** 選圖後的「替代文字」欄位必填（長文內的圖片）；見 MediaPicker */
+  altRequired?: boolean
+  /** 替代文字欄位的錯誤訊息；見 MediaPicker */
+  altError?: string
 }
 
 /**
@@ -36,6 +40,8 @@ export default function ContentMediaPicker({
   previews,
   readOnly = false,
   adjustable = true,
+  altRequired = false,
+  altError,
 }: Props) {
   const id = useId()
   // 替代文字被截斷的圖片（換圖或移除後不再提示）
@@ -65,7 +71,19 @@ export default function ContentMediaPicker({
         </p>
       )}
       <div className="mt-2">
-        {readOnly ? <ReadOnlyMedia value={value} /> : <MediaPicker value={value} onChange={handleChange} aspect={aspect} previews={previews} adjustable={adjustable} />}
+        {readOnly ? (
+          <ReadOnlyMedia value={value} />
+        ) : (
+          <MediaPicker
+            value={value}
+            onChange={handleChange}
+            aspect={aspect}
+            previews={previews}
+            adjustable={adjustable}
+            altRequired={altRequired}
+            altError={altError}
+          />
+        )}
       </div>
       {!readOnly && value !== null && value.mediaId === truncatedFor && (
         <p role="status" className="mt-1.5 border-l-2 border-[#b07a1c] bg-[#fbf3e2] px-3 py-2 text-[0.9375rem] text-ink-soft">

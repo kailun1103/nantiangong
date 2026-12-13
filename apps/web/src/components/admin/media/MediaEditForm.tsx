@@ -3,6 +3,7 @@ import { Save } from 'lucide-react'
 import { fetchMedia, type MediaDetail, type MediaUpdateInput } from '../../../hooks/admin/media/api'
 import { useUpdateMedia } from '../../../hooks/admin/media/useMedia'
 import { ApiError } from '../../../lib/api/errors'
+import { textLength } from '../../../lib/textLength'
 import FormField from '../ui/FormField'
 import { focusFirstErrorSoon } from '../ui/focusFirstError'
 import { useToast } from '../ui/useToast'
@@ -12,6 +13,7 @@ import FocalPointEditor from './FocalPointEditor'
 import MediaConflictPanel, { type ConflictState } from './MediaConflictPanel'
 import { mediaFieldValues, mediaFieldsText, mediaMergePatch, parseTags, type MediaFieldValues } from './mediaFormat'
 
+// 上限與 API 相同；字數以 textLength 計算（與後端 MaxLength 相同，emoji 算 1 字）
 const TITLE_MAX = 120
 const CATEGORY_MAX = 30
 const ALT_MAX = 200
@@ -53,12 +55,12 @@ function toFieldValues(state: FormState): MediaFieldValues {
 function validate(state: FormState): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!state.title.trim()) errors.title = '請輸入名稱'
-  else if (state.title.trim().length > TITLE_MAX) errors.title = `名稱請在 ${TITLE_MAX} 字以內`
-  if (state.category.trim().length > CATEGORY_MAX) errors.category = `分類請在 ${CATEGORY_MAX} 字以內`
+  else if (textLength(state.title.trim()) > TITLE_MAX) errors.title = `名稱請在 ${TITLE_MAX} 字以內`
+  if (textLength(state.category.trim()) > CATEGORY_MAX) errors.category = `分類請在 ${CATEGORY_MAX} 字以內`
   const tags = parseTags(state.tagsText)
   if (tags.length > TAGS_MAX) errors.tags = `標籤最多 ${TAGS_MAX} 個`
-  else if (tags.some((tag) => tag.length > TAG_MAX)) errors.tags = `每個標籤請在 ${TAG_MAX} 字以內`
-  if (state.defaultAlt.trim().length > ALT_MAX) errors.defaultAlt = `替代文字請在 ${ALT_MAX} 字以內`
+  else if (tags.some((tag) => textLength(tag) > TAG_MAX)) errors.tags = `每個標籤請在 ${TAG_MAX} 字以內`
+  if (textLength(state.defaultAlt.trim()) > ALT_MAX) errors.defaultAlt = `替代文字請在 ${ALT_MAX} 字以內`
   return errors
 }
 
@@ -177,7 +179,7 @@ export default function MediaEditForm({ media, categories, onReload }: Props) {
         />
       )}
 
-      <FormField label="名稱" required error={errors.title} count={{ value: state.title.trim().length, max: TITLE_MAX }}>
+      <FormField label="名稱" required error={errors.title} count={{ value: textLength(state.title.trim()), max: TITLE_MAX }}>
         {(control) => <input {...control} type="text" value={state.title} onChange={(e) => set('title', e.target.value)} className="field" />}
       </FormField>
 
@@ -209,7 +211,7 @@ export default function MediaEditForm({ media, categories, onReload }: Props) {
         label="預設替代文字"
         error={errors.defaultAlt}
         description="在內容中選用這張照片時預先帶入；各用途可再修改。修改這裡不會改到已發布的內容。"
-        count={{ value: state.defaultAlt.trim().length, max: ALT_MAX }}
+        count={{ value: textLength(state.defaultAlt.trim()), max: ALT_MAX }}
       >
         {(control) => (
           <textarea {...control} rows={3} value={state.defaultAlt} onChange={(e) => set('defaultAlt', e.target.value)} className="field resize-y" />

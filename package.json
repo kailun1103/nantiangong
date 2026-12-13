@@ -28,10 +28,13 @@
     "dev:api": "npm run dev -w @nantiangong/api",
     "dev:web": "npm run dev -w @nantiangong/web",
     "lint": "eslint .",
-    "typecheck": "npm run typecheck -w @nantiangong/contracts && npm run typecheck -w @nantiangong/api && npm run typecheck -w @nantiangong/web && tsc -p tests/e2e/tsconfig.json --noEmit",
+    "typecheck": "npm run typecheck -w @nantiangong/contracts && npm run typecheck -w @nantiangong/api && npm run typecheck -w @nantiangong/web && tsc -p tests/e2e/tsconfig.json --noEmit && tsc -p tests/load/tsconfig.json --noEmit",
     "test": "npm run test -w @nantiangong/api && npm run test -w @nantiangong/web",
     "test:integration": "npm run infra:test:up && npm run test:integration -w @nantiangong/api",
     "test:e2e": "npm run infra:test:up && playwright test -c tests/e2e/playwright.config.ts",
+    "test:e2e:webkit": "npm run infra:test:up && playwright test -c tests/e2e/playwright.webkit.config.ts",
+    "test:coverage": "npm run infra:test:up && npm run test:coverage -w @nantiangong/api && npm run test:coverage -w @nantiangong/web",
+    "test:load": "npm run infra:test:up && node --disable-warning=ExperimentalWarning tests/load/run.ts",
     "build": "npm run build -w @nantiangong/contracts && npm run build -w @nantiangong/api && npm run build -w @nantiangong/web",
     "start": "concurrently -k -n api,web -c blue,magenta \"npm:start:api\" \"npm:start:web\"",
     "start:api": "npm run start -w @nantiangong/api",
@@ -41,6 +44,7 @@
     "check": "npm run typecheck && npm run lint && npm run contracts:check && npm test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "1.65.2",
     "@types/node": "^22.20.7",

@@ -14,7 +14,8 @@ import type { UniqueFactory } from '../support/unique.ts'
  *   - 只在同一區（主祀／陪祀／護法）「有照片的神明」之間循環切換：「上一位…」「下一位…」按鈕、←／→、手機左右滑；
  *     計數「n / 總數」；該區只有一位有照片時不顯示切換按鈕與計數。
  *   - 關閉：「關閉」鈕、Esc、點視窗外暗色背景；關閉後焦點回到當初點的照片按鈕，頁面捲動位置不變。
- * 桌面案例只在 desktop-chromium（改成 1280×900）執行，手機案例只在 mobile-chromium（390×844、isMobile、hasTouch）執行。
+ * 桌面案例只在桌面 project（desktop-chromium、desktop-webkit，改成 1280×900）執行，手機案例只在手機 project
+ * （mobile-chromium 390×844、mobile-webkit 393×659，都是 isMobile、hasTouch）執行；手機滑動只在 Chromium 執行（見該 describe）。
  *
  * 共用資料：db:seed 建立的 14 位神明（apps/api/prisma/seed-data/original-content.ts 的 ORIGINAL_DEITIES）
  * 都已發布、沒有照片，公開版本也沒有介紹（待審介紹只在草稿）。
@@ -307,7 +308,7 @@ async function swipe(page: Page, target: Locator, direction: 'left' | 'right'): 
 // ── 桌面 ─────────────────────────────────────────────────
 
 test.describe('桌面（1280×900）', () => {
-  test.skip(({ isMobile }) => isMobile, '桌面案例只在 desktop-chromium 執行')
+  test.skip(({ isMobile }) => isMobile, '桌面案例只在桌面 project 執行')
   test.use({ viewport: { width: 1280, height: 900 } })
 
   test('陪祀：點照片開啟大圖與完整介紹；上一位／下一位與方向鍵循環切換；沒有照片的不可點', async ({ page, deityPhotos }) => {
@@ -438,10 +439,10 @@ test.describe('桌面（1280×900）', () => {
 // ── 手機 ─────────────────────────────────────────────────
 
 test.describe('手機（390×844、觸控）', () => {
-  test.skip(({ isMobile }) => !isMobile, '手機案例只在 mobile-chromium 執行')
+  test.skip(({ isMobile }) => !isMobile, '手機案例只在手機 project（mobile-chromium、mobile-webkit）執行')
 
-  test('點一下開啟，完整照片不超出畫面；左滑下一位、右滑上一位；關閉鈕可用', async ({ page, deityPhotos }) => {
-    const [first, second] = deityPhotos.companions
+  test('點一下開啟，完整照片不超出畫面；關閉鈕可用', async ({ page, deityPhotos }) => {
+    const [first] = deityPhotos.companions
     const trigger = await openAboutPage(page, first)
 
     await trigger.tap()
@@ -457,13 +458,31 @@ test.describe('手機（390×844、觸控）', () => {
       )
       .toBe(true)
 
-    await swipe(page, dialogPhoto(dialog, first), 'left')
-    const next = await expectDeityDialog(page, second, { index: 2, total: 3 })
-    await swipe(page, dialogPhoto(next, second), 'right')
-    await expectDeityDialog(page, first, { index: 1, total: 3 })
-
-    // CDP 送出觸控滑動後，Chromium 模擬器會吞掉下一次 tap() 的 click（在頁面任何地方滑動或捲動後都一樣，與元件無關），改用 click()
-    await anyDialog(page).getByRole('button', { name: '關閉', exact: true }).click()
+    await dialog.getByRole('button', { name: '關閉', exact: true }).tap()
     await expect(anyDialog(page)).toBeHidden()
+  })
+
+  test.describe('滑動', () => {
+    // 放在 describe 層級：在建立 deityPhotos（上傳照片、發布）之前就略過
+    test.skip(
+      ({ browserName }) => browserName === 'webkit',
+      'Playwright 在 WebKit 只能送出觸控點擊（tap），沒有送出真實觸控滑動的方法（swipe 用的 CDP 只有 Chromium 有）；iPhone 上的滑動請依 docs/manual-test-checklist.md 用真機確認',
+    )
+
+    test('左滑下一位、右滑上一位', async ({ page, deityPhotos }) => {
+      const [first, second] = deityPhotos.companions
+      const trigger = await openAboutPage(page, first)
+
+      await trigger.tap()
+      const dialog = await expectDeityDialog(page, first, { index: 1, total: 3 })
+      await swipe(page, dialogPhoto(dialog, first), 'left')
+      const next = await expectDeityDialog(page, second, { index: 2, total: 3 })
+      await swipe(page, dialogPhoto(next, second), 'right')
+      await expectDeityDialog(page, first, { index: 1, total: 3 })
+
+      // CDP 送出觸控滑動後，Chromium 模擬器會吞掉下一次 tap() 的 click（在頁面任何地方滑動或捲動後都一樣，與元件無關），改用 click()
+      await anyDialog(page).getByRole('button', { name: '關閉', exact: true }).click()
+      await expect(anyDialog(page)).toBeHidden()
+    })
   })
 })

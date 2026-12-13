@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { textLength } from '../../../lib/textLength'
 import { useRefreshAppointment, useUpdateAppointmentNotes } from '../../../hooks/admin/booking/useAppointments'
 import type { AppointmentDetail } from '../../../hooks/admin/booking/types'
 import FormField from '../ui/FormField'
@@ -33,13 +34,15 @@ export default function InternalNoteForm({ appointment }: Props) {
     setBase({ version: appointment.version, note: dirty ? base.note : saved })
   }
   const serverChangedWhileEditing = dirty && saved !== base.note
+  // 字數與後端相同（emoji 算 1 字，見 lib/textLength）；檢查與字數提示用同一個值
+  const length = textLength(text.trim())
 
   const { dialog } = useUnsavedChangesPrompt(dirty)
 
   function submit(e: FormEvent) {
     e.preventDefault()
     if (mutation.isPending) return
-    if (text.trim().length > INTERNAL_NOTE_MAX) {
+    if (length > INTERNAL_NOTE_MAX) {
       setError(`內部備註請在 ${INTERNAL_NOTE_MAX} 字以內`)
       return
     }
@@ -79,7 +82,7 @@ export default function InternalNoteForm({ appointment }: Props) {
         label="內部備註"
         description="只有後台看得到，例如聯繫紀錄、特殊需求。不會通知民眾。"
         error={error ?? undefined}
-        count={{ value: text.trim().length, max: INTERNAL_NOTE_MAX }}
+        count={{ value: length, max: INTERNAL_NOTE_MAX }}
       >
         {(control) => (
           <textarea

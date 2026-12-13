@@ -6,7 +6,7 @@ import { useInviteAdminUser } from '../../../hooks/admin/accounts/useAdminUsers'
 import FormField from '../ui/FormField'
 import { focusFirstError, focusFirstErrorSoon, focusWhenReady } from '../ui/focusFirstError'
 import AccountDialog from './AccountDialog'
-import { DISPLAY_NAME_MAX_LENGTH, isAdminRole, looksLikeEmail, ROLE_OPTIONS } from './labels'
+import { DISPLAY_NAME_MAX_LENGTH, displayNameLength, isAdminRole, looksLikeEmail, ROLE_OPTIONS } from './labels'
 
 interface Props {
   open: boolean
@@ -45,7 +45,7 @@ export default function InviteDialog({ open, onClose, onInvited, onMailFailed }:
     if (!trimmedEmail) next.email = '請輸入電子郵件'
     else if (!looksLikeEmail(trimmedEmail)) next.email = '電子郵件格式不正確'
     if (!trimmedName) next.displayName = '請輸入顯示名稱'
-    else if (trimmedName.length > DISPLAY_NAME_MAX_LENGTH) next.displayName = `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內`
+    else if (displayNameLength(trimmedName) > DISPLAY_NAME_MAX_LENGTH) next.displayName = `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內`
     setErrors(next)
     if (next.email || next.displayName) {
       requestAnimationFrame(() => focusFirstError(document.querySelector<HTMLDialogElement>('dialog[open]')))
@@ -107,7 +107,7 @@ export default function InviteDialog({ open, onClose, onInvited, onMailFailed }:
           />
         )}
       </FormField>
-      <FormField label="顯示名稱" required error={errors.displayName} count={{ value: displayName.trim().length, max: DISPLAY_NAME_MAX_LENGTH }}>
+      <FormField label="顯示名稱" required error={errors.displayName} count={{ value: displayNameLength(displayName), max: DISPLAY_NAME_MAX_LENGTH }}>
         {(control) => (
           <input
             {...control}

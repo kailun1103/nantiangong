@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { adminMeta } from '../../../lib/seo'
 import { getErrorMessage, isApiError } from '../../../lib/api/errors'
 import { requestPasswordReset } from '../../../hooks/admin/accounts/api'
+import { useHydrated } from '../../../hooks/useHydrated'
 import FormField from '../../../components/admin/ui/FormField'
 import { focusFirstError, focusFirstErrorSoon, focusWhenReady } from '../../../components/admin/ui/focusFirstError'
 import { looksLikeEmail } from '../../../components/admin/accounts/labels'
@@ -15,10 +16,13 @@ export function meta() {
 /**
  * 忘記密碼：不論帳號是否存在都顯示伺服器的同一段中性訊息（role=status）。
  * 送出後可再次申請（例如沒收到信），新連結會讓舊連結失效。
+ * 表單由伺服器先畫出，和登入頁相同：Email 欄不受 React 控制（接手前輸入的內容保留），
+ * 表單一律 POST，送出鈕在 React 接手前停用並顯示「載入中…」（Email 不會出現在網址）。
  */
 export default function ForgotPasswordPage() {
+  const hydrated = useHydrated()
   const formRef = useRef<HTMLFormElement>(null)
-  const [email, setEmail] = useState('')
+  const emailRef = useRef<HTMLInputElement>(null)
   const [emailError, setEmailError] = useState<string | undefined>()
   const mutation = useMutation({
     mutationFn: requestPasswordReset,
@@ -35,7 +39,7 @@ export default function ForgotPasswordPage() {
   function submit(e: FormEvent) {
     e.preventDefault()
     if (mutation.isPending) return
-    const trimmed = email.trim()
+    const trimmed = (emailRef.current?.value ?? '').trim()
     const problem = !trimmed ? '請輸入電子郵件' : !looksLikeEmail(trimmed) ? '電子郵件格式不正確' : undefined
     setEmailError(problem)
     if (problem) {
@@ -60,20 +64,19 @@ export default function ForgotPasswordPage() {
         )}
       </div>
 
-      <form ref={formRef} onSubmit={submit} noValidate className="mt-6 flex flex-col gap-5">
+      <form ref={formRef} method="post" onSubmit={submit} noValidate className="mt-6 flex flex-col gap-5">
         <FormField label="Email" required error={emailError}>
           {(control) => (
             <input
               {...control}
+              ref={emailRef}
               type="email"
               name="email"
               autoComplete="username"
               inputMode="email"
               maxLength={254}
-              value={email}
               disabled={mutation.isPending}
-              onChange={(e) => {
-                setEmail(e.target.value)
+              onChange={() => {
                 if (emailError) setEmailError(undefined)
               }}
               className="field"
@@ -85,9 +88,18 @@ export default function ForgotPasswordPage() {
             {generalError}
           </p>
         )}
-        <button type="submit" disabled={mutation.isPending} aria-busy={mutation.isPending} className="btn btn-primary">
-          {mutation.isPending ? '寄送中…' : mutation.data ? '重新寄送重設連結' : '寄送重設連結'}
+        {/* 接手前停用：按鈕文字就是原因，螢幕閱讀器讀到的名稱與畫面相同 */}
+        <button
+          type="submit"
+          disabled={mutation.isPending || !hydrated}
+          aria-busy={mutation.isPending || !hydrated}
+          className="btn btn-primary"
+        >
+          {!hydrated ? '載入中…' : mutation.isPending ? '寄送中…' : mutation.data ? '重新寄送重設連結' : '寄送重設連結'}
         </button>
+        <noscript>
+          <p className="text-[0.9375rem] text-ink-muted">需要開啟瀏覽器的 JavaScript 才能寄送，請開啟後重新整理此頁。</p>
+        </noscript>
       </form>
       <p className="mt-6 text-center">
         <Link to="/admin/login" className="text-ink-soft underline underline-offset-4 hover:text-vermilion">

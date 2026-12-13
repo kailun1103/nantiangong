@@ -15,7 +15,7 @@ import { toAuthUserDto } from './auth.service'
 import type { AcceptInviteDto, ChangePasswordDto, ResetPasswordDto, UpdateProfileDto } from './dto/account.dto'
 import type { AuthUserDto } from './dto/auth.dto'
 import { PasswordService } from './password.service'
-import { checkNewPassword, DISPLAY_NAME_MAX_LENGTH, normalizeDisplayName } from './password-policy'
+import { checkNewPassword, DISPLAY_NAME_MAX_LENGTH, isDisplayNameLengthValid, normalizeDisplayName } from './password-policy'
 import { SessionsService } from './sessions.service'
 import { destroySession } from './session/session.middleware'
 
@@ -194,10 +194,10 @@ export class AccountService implements OnModuleDestroy {
     await destroySession(request, response, this.config)
   }
 
-  // 本人修改顯示名稱
+  // 本人修改顯示名稱（字數規則與邀請、主管編輯、bootstrap 相同，見 normalizeDisplayName）
   async updateProfile(user: AuthenticatedUser, dto: UpdateProfileDto, requestId: string): Promise<AuthUserDto> {
     const displayName = normalizeDisplayName(dto.displayName)
-    if (displayName === '' || displayName.length > DISPLAY_NAME_MAX_LENGTH) {
+    if (!isDisplayNameLengthValid(displayName)) {
       throw AppError.validation({ displayName: [`顯示名稱需為 1–${DISPLAY_NAME_MAX_LENGTH} 字`] })
     }
     if (displayName === user.displayName) return toAuthUserDto(user)

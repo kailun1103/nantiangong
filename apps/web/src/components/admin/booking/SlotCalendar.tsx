@@ -74,18 +74,23 @@ export default function SlotCalendar({ month, today, slots, selectedDay, onMonth
                   type="button"
                   onClick={() => onSelectDay(day)}
                   aria-pressed={selected}
-                  aria-label={`${formatDate(day)}${isToday ? '（今天）' : ''}，${daySummary(daySlots)}`}
                   className={`flex min-h-16 flex-col items-stretch gap-1 border-r border-b border-line p-1 text-left align-top transition-colors md:min-h-28 md:p-1.5 ${
                     selected ? 'bg-[#fbf3f1] outline-2 -outline-offset-2 outline-vermilion' : inMonth ? 'bg-white hover:bg-paper-2/60' : 'bg-paper-2/40 text-ink-muted'
                   }`}
                 >
-                  <span className={`text-sm tabular-nums ${isToday ? 'inline-flex size-6 items-center justify-center rounded-full bg-vermilion text-white' : ''}`}>
+                  {/*
+                   * 可讀名稱由這段隱藏文字提供（完整日期＋當天摘要），格內看得到的日期數字包含在其中。
+                   * 不用 aria-label：它會取代格內文字，讓可讀名稱不含畫面上的字（WCAG 2.5.3），用語音操作的人可能點不到。
+                   * 格內的簡寫（日期數字、時段與名額）只給眼睛看，對輔助科技隱藏，避免重複朗讀。
+                   */}
+                  <span className="sr-only">{`${formatDate(day)}${isToday ? '（今天）' : ''}，${daySummary(daySlots)}`}</span>
+                  <span aria-hidden="true" className={`text-sm tabular-nums ${isToday ? 'inline-flex size-6 items-center justify-center rounded-full bg-vermilion text-white' : ''}`}>
                     {dateParts(day).day}
                   </span>
                   {daySlots.length > 0 && (
                     <>
-                      <span className="text-xs text-ink-soft md:hidden">{daySlots.length} 段</span>
-                      <span className="hidden flex-col gap-0.5 md:flex">
+                      <span aria-hidden="true" className="text-xs text-ink-soft md:hidden">{daySlots.length} 段</span>
+                      <span aria-hidden="true" className="hidden flex-col gap-0.5 md:flex">
                         {daySlots.slice(0, 4).map((slot) => {
                           const { start } = slotClock(slot)
                           return (

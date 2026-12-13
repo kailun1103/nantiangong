@@ -6,7 +6,7 @@ import { useUpdateAdminUser } from '../../../hooks/admin/accounts/useAdminUsers'
 import FormField from '../ui/FormField'
 import { focusFirstError, focusFirstErrorSoon, focusWhenReady } from '../ui/focusFirstError'
 import AccountDialog from './AccountDialog'
-import { DISPLAY_NAME_MAX_LENGTH, isAdminRole, ROLE_OPTIONS } from './labels'
+import { DISPLAY_NAME_MAX_LENGTH, displayNameLength, isAdminRole, ROLE_OPTIONS } from './labels'
 
 interface Props {
   /** role：變更角色；displayName：修改顯示名稱 */
@@ -32,7 +32,7 @@ export default function EditUserDialog({ mode, user, isSelf, onClose, onSaved }:
     if (!user) return
     if (mode === 'displayName') {
       const trimmed = displayName.trim()
-      const problem = !trimmed ? '請輸入顯示名稱' : trimmed.length > DISPLAY_NAME_MAX_LENGTH ? `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內` : undefined
+      const problem = !trimmed ? '請輸入顯示名稱' : displayNameLength(trimmed) > DISPLAY_NAME_MAX_LENGTH ? `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內` : undefined
       setFieldError(problem)
       if (problem) {
         requestAnimationFrame(() => focusFirstError(document.querySelector<HTMLDialogElement>('dialog[open]')))
@@ -108,7 +108,7 @@ export default function EditUserDialog({ mode, user, isSelf, onClose, onSaved }:
           label="顯示名稱"
           required
           error={fieldError ?? apiFieldError}
-          count={{ value: displayName.trim().length, max: DISPLAY_NAME_MAX_LENGTH }}
+          count={{ value: displayNameLength(displayName), max: DISPLAY_NAME_MAX_LENGTH }}
         >
           {(control) => (
             <input

@@ -1,3 +1,4 @@
+import { length } from 'class-validator'
 import { normalizeEmail } from '../../common/text/normalize-email'
 import { PASSWORD_MAX_LENGTH } from './auth.constants'
 
@@ -23,7 +24,20 @@ export function checkNewPassword(password: string, context: { email?: string } =
   return undefined
 }
 
-// 顯示名稱：去除前後空白後 1–50 字
+// 顯示名稱：NFC 正規化並去除前後空白後 1–50 字。
+// 邀請、主管編輯、本人修改（DTO 的 @Transform(transformDisplayName)）與 bootstrap 都先正規化，
+// 再以同一種算法計算字數（isDisplayNameLengthValid、DTO 的 MaxLength），存進資料庫的也是正規化後的值，
+// 同一個名稱在各入口的結果相同
 export function normalizeDisplayName(value: string): string {
   return value.normalize('NFC').trim()
 }
+
+// 字數算法與 DTO 的 MinLength／MaxLength 相同（validator 的 isLength：emoji、罕用字算 1 字，
+// 接在字後的 U+FE0E／U+FE0F 不另計）。傳入 normalizeDisplayName 後的值
+export function isDisplayNameLengthValid(normalized: string): boolean {
+  return length(normalized, 1, DISPLAY_NAME_MAX_LENGTH)
+}
+
+// DTO 用：字串先正規化，長度檢查與存進資料庫的是同一個值
+export const transformDisplayName = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? normalizeDisplayName(value) : value

@@ -10,7 +10,7 @@
 
 瀏覽器只連 web（預設 `http://localhost:5173`）。web 伺服器把 `/api/*` 與 `/media/*` 同源代理到 API（預設 `http://127.0.0.1:3000`），所以登入 Cookie 對瀏覽器來說是同源的。開發模式（Vite）與正式模式（`node server.ts`）使用同一份代理設定。
 
-規格文件在 `docs/`：[implementation-plan.md](docs/implementation-plan.md)（技術與資料）、[admin-spec.md](docs/admin-spec.md)（後台功能與驗收）、[claude-handoff.md](docs/claude-handoff.md)（執行規則）、[verification.md](docs/verification.md)（驗收紀錄）。
+規格文件在 `docs/`：[implementation-plan.md](docs/implementation-plan.md)（技術與資料）、[admin-spec.md](docs/admin-spec.md)（後台功能與驗收）、[claude-handoff.md](docs/claude-handoff.md)（執行規則）、[verification.md](docs/verification.md)（驗收紀錄）、[test-report-2026-12-12.md](docs/test-report-2026-12-12.md)（測試全面檢查報告）、[manual-test-checklist.md](docs/manual-test-checklist.md)（真機實測清單）。
 
 ## 1. 系統需求
 
@@ -193,8 +193,14 @@ npm start        # 同時啟動 API（apps/api/scripts/start.mjs）與 web（nod
 | `npm run contracts:check` | 重新產生 OpenAPI 與型別並比較，有漂移就失敗 |
 | `npm test` | 單元測試：API（Vitest＋SWC，不連資料庫）與 web（Vitest） |
 | `npm run test:integration` | 自動啟動測試 PostgreSQL，以真實資料庫跑 API／交易／權限整合測試 |
-| `npm run test:e2e` | Playwright 瀏覽器流程測試（見下方） |
+| `npm run test:e2e` | Playwright 瀏覽器流程測試，含 axe 無障礙掃描（見下方） |
+| `npm run test:e2e:webkit` | 同一套 E2E 改用 WebKit（Safari 引擎）跑桌面與 iPhone 尺寸；第一次需要 `npx playwright install webkit`。CI 不會跑，改動版面或觸控操作後手動執行 |
+| `npm run test:coverage` | 覆蓋率報告：API 的單元＋整合測試合併計算、web 的單元＋元件測試；報告在 `apps/api/coverage/`、`apps/web/coverage/` 的 `index.html`。需要測試 PostgreSQL，約 6 分鐘 |
+| `npm run test:load` | 壓力測試：在獨立環境（DB `nantiangong_load`、port 3400／5400）模擬多人同時瀏覽、查時段、搶名額，並驗證頻率限制。需要現有的 build，約 4 分鐘；說明見 `tests/load/options.ts` |
 | `npm run check` | typecheck＋lint＋contracts:check＋單元測試 |
+
+- web 的元件測試（`*.test.tsx`）在檔案開頭以 `// @vitest-environment happy-dom` 切換成模擬瀏覽器環境，共用的 render 輔助在 `apps/web/src/test-support/`。
+- E2E 的 `tests/e2e/specs/a11y.spec.ts` 以 axe 掃描官網與後台主要畫面（WCAG 2.2 AA）。critical／serious 的違規會讓測試失敗；已知但暫不修的項目列在該檔的 `KNOWN_ISSUES`。
 
 ### 整合測試的資料隔離
 
@@ -236,6 +242,16 @@ npm run restore -- --input storage/backups/NAME
   ```
 
 - 覆寫前會自動把目標現況備份到 `BACKUP_ROOT/pre-restore-YYYYMMDD-HHmmss`。還原後會登出所有既有登入，並撤銷尚未使用的邀請與重設連結；帳號要用原本的密碼重新登入。
+- 資料庫的匯入在同一個交易內完成。匯入途中出錯，或執行還原的程式被中途結束（關閉視窗、Ctrl+C、當機），資料庫都會維持原狀。後台的維護紀錄會顯示「已中斷」，並列出還原前備份；確認原因後，重新執行同一個還原指令即可。
+- 資料庫覆寫完成後，如果之後的步驟才失敗（筆數核對、切換媒體目錄、補套用 migrations、關聯檢查），**不會自動退回**。
+  - 錯誤訊息以「資料庫已被覆寫為備份 … 的內容」開頭，說明媒體目錄目前的狀態，最後附上回到還原前狀態的指令，例如 `npm run restore -- --input storage/backups/pre-restore-YYYYMMDD-HHmmss`。
+  - 請先停止 API，再到專案根目錄執行這個指令。
+  - 後台維護紀錄的「資料庫已還原」會顯示「是」。
+- 切換媒體目錄失敗、又無法移回時，原本的媒體檔會留在 `MEDIA_ROOT/.pre-restore-<紀錄 ID>`，不會被刪除。請依錯誤訊息手動移回。
+- 還原程式被強制結束後，PostgreSQL 容器裡可能留下停住的 `pg_restore`。它不影響資料，但**不要直接結束那個程序**，結束後該容器的 `docker exec` 可能從此卡住。請按以下步驟處理：
+  1. 停止 API。
+  2. 執行 `docker compose restart postgres` 重新啟動資料庫容器。
+  3. 如果 `docker compose ps` 仍顯示 unhealthy，改用 `docker compose up -d --force-recreate postgres` 重建容器。資料存在 volume 裡，不會因此消失。
 - 每次備份、還原與素材匯入的結果都會記錄在維護紀錄，主管可在後台「維護與備份」查看。備份還原只能從本機指令執行，網頁上沒有對應的操作。
 
 ## 10. 專案結構與產生流程
@@ -286,6 +302,11 @@ nantiangong/
 - 修改 `apps/api/prisma/schema/*.prisma` 後執行 `npm run db:migrate:dev` 產生新的 migration。Prisma 不管理 CHECK、EXCLUDE 與 partial unique index，相關欄位變更時要在新 migration 內手動調整 SQL。
 - `npm run db:generate` 產生 Prisma Client 到 `apps/api/src/generated/prisma/`。API 的 dev、build、test、typecheck 與各 CLI 指令執行前都會自動產生，一般不必手動執行。
 - `npm run db:migrate` 只套用既有 migrations，不會產生新的 migration，也不會重設資料。
+- **升級守則**：`pg`、`prisma`、`@prisma/client`、`@prisma/adapter-pg` 要當成一組一起升級，不可以只升 `pg`。原因：
+  - Prisma 在交易內讀取多個關聯時，會在同一條連線同時送出多條查詢。pg 8 會自動排隊，只印出「client.query() when the client is already executing a query」警告，結果正確。pg 9 預計不再支援這種用法。
+  - `@prisma/adapter-pg` 自己相依 pg 8。單獨升 pg 會裝出兩份 pg，adapter 可能認不得我們傳入的連線池。
+
+  升 pg 9 前，先確認 Prisma 的 release notes 寫明支援，再用 `NODE_OPTIONS=--throw-deprecation npm run test:integration` 跑完整整合測試。
 
 ### contracts（API 型別）
 
@@ -296,9 +317,21 @@ Nest DTO／decorator → OpenAPI JSON → openapi-typescript → packages/contra
 - `npm run contracts:generate`：由 API 匯出 `packages/contracts/openapi.json`，再產生 `src/generated/api.d.ts`。匯出只建立 Nest 模組圖，不連資料庫、不寄信；沒有 `.env` 時改用 `.env.example` 的範例值。
 - 修改 API 的端點或 DTO 後要重新產生並一起提交；`npm run contracts:check` 會在規格或型別漂移時失敗。產生碼不手改。
 
-## 11. GitHub Pages workflow 的狀態
+## 11. GitHub Actions（CI）
 
-`.github/workflows/deploy.yml` 是**舊版純前端 SPA** 的 GitHub Pages 部署流程，目前保留未改。它上傳的是根目錄 `dist/`，而新系統的產物在 `apps/api/dist` 與 `apps/web/build`，且需要 Node 伺服器、API 與 PostgreSQL。GitHub Pages 只能放靜態檔，**這個 workflow 無法部署目前的 SSR 全端系統，也不是驗收依據**；推送到 `main` 時它仍會被觸發。雲端部署（優先評估 Cloudflare）與 CI/CD 屬於後續工作。
+`.github/workflows/ci.yml` 在推送到任何分支、開 pull request 或手動觸發時執行，分成三個平行的 job：
+
+| job | 內容 |
+| --- | --- |
+| checks | `npm ci` → typecheck → lint → contracts:check → API 單元測試 → web 單元與元件測試（含覆蓋率門檻） |
+| integration | 以 `npm run infra:test:up` 啟動測試 PostgreSQL 與 Mailpit，API 單元＋整合測試合併跑，並檢查覆蓋率門檻 |
+| e2e | build → 安裝 Chromium → E2E（含無障礙掃描）；失敗時上傳 `playwright-report/` 與 `test-results/` |
+
+不需要設定 secret。整體約 15–25 分鐘；私人 repo 會用到 GitHub Actions 的每月免費分鐘數。
+
+覆蓋率門檻設在 `apps/api/vitest.coverage.config.mts` 與 `apps/web/vitest.config.ts`，略低於目前的實際數字。新程式沒有測試、拉低整體比例時，CI 會失敗，並把覆蓋率報告上傳成 artifact。本機可用 `npm run test:coverage` 先確認。
+
+舊版純前端 SPA 的 GitHub Pages 部署流程（`deploy.yml`）已移除：它無法部署目前的 SSR 全端系統。雲端部署（優先評估 Cloudflare）屬於後續工作。
 
 ## 12. Windows 注意事項
 

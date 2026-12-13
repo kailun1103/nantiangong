@@ -2,6 +2,7 @@ import { APPOINTMENT_LIMITS, APPOINTMENT_STEPS } from '../../data/appointment'
 import { dateParts } from '../../lib/date'
 import { formatDuration, isContiguous } from '../../lib/duration'
 import { isValidNormalizedPhone, normalizePhone } from '../../lib/phone'
+import { textLength } from '../../lib/textLength'
 import type { BookableService, SlotOption } from './api'
 
 /*
@@ -45,19 +46,12 @@ export const MAX_SLOT_COUNT = 24
 export const STEPS = APPOINTMENT_STEPS
 export const LIMITS = APPOINTMENT_LIMITS
 
-const SURROGATE_PAIR = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g
-const PRESENTATION_SEQUENCE = /[^︎️][︎️]/g
-
 /**
  * 字數，算法與 API 的 MaxLength（validator 的 isLength）相同：
  * 以字元（code point）計，罕用字、emoji 等代理對算 1 字；接在字後的異體字選擇符（U+FE0E／U+FE0F）不另計。
- * 不用 String#length，否則罕用字會被算成 2 字，前端比後端嚴格。
+ * 實作在 lib/textLength（後台表單共用同一個算法）；這裡轉出，畫面與測試照舊從 form 取用。
  */
-export function textLength(value: string): number {
-  const pairs = value.match(SURROGATE_PAIR)?.length ?? 0
-  const selectors = value.match(PRESENTATION_SEQUENCE)?.length ?? 0
-  return value.length - pairs - selectors
-}
+export { textLength }
 
 /*
  * 連續時段：一筆預約可以從一個時段開始，往後連續占用多個時段（只限 allowMultiSlot 的服務）。

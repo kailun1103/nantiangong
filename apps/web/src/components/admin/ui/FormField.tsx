@@ -27,7 +27,8 @@ interface Props {
 /**
  * 表單欄位：標籤、必填／選填、說明、字數與錯誤訊息。
  * 用法：
- *   <FormField label="標題" required error={errors.title} count={{ value: title.length, max: 60 }}>
+ *   <FormField label="標題" required error={errors.title} count={{ value: textLength(title), max: 60 }}>
+ *   （字數用 lib/textLength 的 textLength，與後端相同；不要用 .length，emoji 會被算成 2 字）
  *     {(control) => <input {...control} className="field" value={title} onChange={...} />}
  *   </FormField>
  */

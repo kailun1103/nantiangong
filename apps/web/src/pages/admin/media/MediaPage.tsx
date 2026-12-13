@@ -56,8 +56,12 @@ export default function MediaPage() {
     list.setFilters({ q: '', category: '', tag: '', status: '', usage: '' })
   }
 
-  const detailLink = (item: MediaListItem) => (
-    <Link to={`/admin/media/${item.id}`} state={detailState} className="font-medium underline decoration-gold underline-offset-4 hover:text-vermilion">
+  const detailLink = (item: MediaListItem, className = '') => (
+    <Link
+      to={`/admin/media/${item.id}`}
+      state={detailState}
+      className={`font-medium underline decoration-gold underline-offset-4 hover:text-vermilion ${className}`}
+    >
       {item.title}
     </Link>
   )
@@ -159,8 +163,9 @@ export default function MediaPage() {
                       <MediaThumbnail item={item} />
                     </Link>
                     <div className="flex min-w-0 flex-1 flex-col gap-1 p-2.5">
-                      <p className="truncate text-[0.9375rem]" title={item.title}>
-                        {detailLink(item)}
+                      {/* 名稱連結本身是 block＋truncate：點擊範圍等於看得到的寬度（不超出卡片），高度也有 24px 以上 */}
+                      <p className="text-[0.9375rem]" title={item.title}>
+                        {detailLink(item, 'block truncate')}
                       </p>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                         <MediaStatusBadge status={item.status} />

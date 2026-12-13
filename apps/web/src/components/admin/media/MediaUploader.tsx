@@ -126,9 +126,10 @@ function UploadRow({
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
       <div className="min-w-0 flex-1">
+        {/* 名稱連結本身是 block＋truncate：點擊範圍等於看得到的寬度（檔名很長也不超出這一列），高度也有 24px 以上 */}
         <p className="truncate font-medium" title={name}>
           {item.mediaId && (item.state === 'ready' || item.state === 'duplicate' || item.state === 'failed') ? (
-            <Link to={`/admin/media/${item.mediaId}`} className="underline decoration-gold underline-offset-4 hover:text-vermilion">
+            <Link to={`/admin/media/${item.mediaId}`} className="block truncate underline decoration-gold underline-offset-4 hover:text-vermilion">
               {name}
             </Link>
           ) : (

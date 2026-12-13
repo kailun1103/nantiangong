@@ -3,7 +3,7 @@ import { Transform } from 'class-transformer'
 import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
 import { PaginationQueryDto } from '../../../common/http/pagination.dto'
 import { AdminRole, AdminStatus, MailDeliveryStatus } from '../../../generated/prisma/enums'
-import { DISPLAY_NAME_MAX_LENGTH } from '../../auth/password-policy'
+import { DISPLAY_NAME_MAX_LENGTH, transformDisplayName } from '../../auth/password-policy'
 
 const trim = ({ value }: { value: unknown }): unknown => (typeof value === 'string' ? value.trim() : value)
 // 空字串查詢參數視為未提供
@@ -62,7 +62,7 @@ export class InviteAdminUserDto {
   email!: string
 
   @ApiProperty({ minLength: 1, maxLength: DISPLAY_NAME_MAX_LENGTH })
-  @Transform(trim)
+  @Transform(transformDisplayName)
   @IsString({ message: '請輸入顯示名稱' })
   @MinLength(1, { message: '請輸入顯示名稱' })
   @MaxLength(DISPLAY_NAME_MAX_LENGTH, { message: `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內` })
@@ -76,7 +76,7 @@ export class InviteAdminUserDto {
 
 export class UpdateAdminUserDto {
   @ApiPropertyOptional({ minLength: 1, maxLength: DISPLAY_NAME_MAX_LENGTH })
-  @Transform(trim)
+  @Transform(transformDisplayName)
   @IsOptional()
   @IsString({ message: '請輸入顯示名稱' })
   @MinLength(1, { message: '請輸入顯示名稱' })

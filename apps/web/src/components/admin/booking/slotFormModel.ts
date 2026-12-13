@@ -1,4 +1,5 @@
 import type { AdminSlotDetail, CreateSlotInput, UpdateSlotInput } from '../../../hooks/admin/booking/types'
+import { textLength } from '../../../lib/textLength'
 import { isValidTime } from './slotUtils'
 
 /* 時段表單的值、檢查與送出內容（純函式） */
@@ -69,7 +70,8 @@ export function validateSlotForm(values: SlotFormValues, options: ValidateOption
   else if (options.minCapacity !== undefined && capacity < options.minCapacity) {
     errors.capacity = `目前有 ${options.minCapacity} 筆有效預約，名額不能低於 ${options.minCapacity}`
   }
-  if (values.note.trim().length > SLOT_NOTE_MAX) errors.note = `內部說明請在 ${SLOT_NOTE_MAX} 字以內`
+  // 字數算法與 API 的 MaxLength 相同（emoji、罕用字算 1 字）；API 也是先去除前後空白再計算
+  if (textLength(values.note.trim()) > SLOT_NOTE_MAX) errors.note = `內部說明請在 ${SLOT_NOTE_MAX} 字以內`
   return errors
 }
 

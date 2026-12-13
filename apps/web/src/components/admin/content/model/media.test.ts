@@ -23,6 +23,14 @@ describe('clampMediaAlt', () => {
     const result = clampMediaAlt({ ...ref, alt: '𠀋'.repeat(3) }, 2)
     expect(result.alt).toBe('𠀋𠀋')
   })
+
+  it('字數算法與後端 MaxLength 相同：❤️ 算 1 字，後端接受的替代文字不截斷', () => {
+    // 媒體庫的替代文字上限也是 200 字（同一算法），後端存得進去的預設替代文字，帶入內容時不該被截斷
+    const input = { ...ref, alt: '❤️'.repeat(CONTENT_LIMITS.imageAlt) }
+    expect(clampMediaAlt(input)).toBe(input)
+    // 超過時截到 200 字，不會把 ❤️ 切成 ❤
+    expect(clampMediaAlt({ ...ref, alt: '❤️'.repeat(250) }).alt).toBe('❤️'.repeat(CONTENT_LIMITS.imageAlt))
+  })
 })
 
 describe('USAGE_PREVIEWS', () => {

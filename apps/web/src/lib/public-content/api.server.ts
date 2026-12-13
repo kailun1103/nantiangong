@@ -130,17 +130,28 @@ export async function fetchHomePageData(): Promise<HomePageData> {
   return buildHomePageData(site, events, priests)
 }
 
-/** 宮廟資料指定的主祀排在神明清單最前面（預覽宮廟草稿改了主祀時也正確） */
-function withMainDeityFirst(site: SiteDto, deities: DeityDto[]): DeityDto[] {
+/**
+ * 宮廟資料指定的主祀：清單裡有同一位時用清單裡的那一筆。
+ * 預覽主祀神明的草稿時，清單裡的是草稿（replaceById 已換上），宮廟資料附帶的仍是已發布版本，不能拿來蓋掉草稿。
+ * 官網的清單與宮廟資料都只有已發布版本，結果不變。
+ */
+function resolveMainDeity(site: SiteDto, deities: DeityDto[]): DeityDto | null {
   const main = site.temple.mainDeity
+  if (!main) return null
+  return deities.find((d) => d.id === main.id) ?? main
+}
+
+/** 宮廟資料指定的主祀排在神明清單最前面（預覽宮廟草稿改了主祀時也正確） */
+function withMainDeityFirst(main: DeityDto | null, deities: DeityDto[]): DeityDto[] {
   if (!main) return deities
   return [main, ...deities.filter((d) => d.id !== main.id)]
 }
 
 function buildAboutPageData(site: SiteDto, deityDtos: DeityDto[], priestDtos: PriestDto[]): AboutPageData {
-  const deities = withMainDeityFirst(site, deityDtos).map(toDeity)
+  const mainDeity = resolveMainDeity(site, deityDtos)
+  const deities = withMainDeityFirst(mainDeity, deityDtos).map(toDeity)
   const priests = priestDtos.map(toPriest)
-  const temple = toTempleDetail(site.temple)
+  const temple = toTempleDetail({ ...site.temple, mainDeity })
   const main = deities.find((d) => d.category === 'MAIN')
   return {
     temple,

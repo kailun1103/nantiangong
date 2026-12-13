@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 import type { Route } from './+types/AppointmentPage'
 import { APPOINTMENT_DESCRIPTION } from '../data/appointment'
+import { useHydrated } from '../hooks/useHydrated'
 import { ApiError, NetworkError, getErrorMessage } from '../lib/api/errors'
 import { pageMeta } from '../lib/seo'
 import {
@@ -66,6 +67,16 @@ function createKey(): string {
   return crypto.randomUUID()
 }
 
+/**
+ * 捲到表單頂端時表單停在離畫面頂端多遠：表單的 scroll-margin-top 加上 html 的 scroll-padding-top（含官網頁首）。
+ * 一般約 7rem；頁首較高時（例如加到主畫面的 iPhone 多了瀏海安全區）會更低，停在頁首正下方。讀不到時以 7rem 計。
+ */
+function scrollStopOf(element: HTMLElement): number {
+  const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0
+  const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
+  return margin + padding || 112
+}
+
 /*
  * 本頁的查詢與送出一律實際發出請求（networkMode 'always'）。
  * TanStack Query 預設在瀏覽器回報離線時暫停請求：按「下一步／送出申請」會一直轉圈、沒有任何提示，
@@ -77,6 +88,7 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
   const [params] = useSearchParams()
   const presetSlug = params.get('service') ?? ''
   const queryClient = useQueryClient()
+  const hydrated = useHydrated()
 
   // 所有資料只放在元件 state：不寫入 localStorage／sessionStorage／cookie，送出成功即清除
   const [draft, setDraft] = useState<AppointmentDraft>(EMPTY_DRAFT)
@@ -90,6 +102,7 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
   const submissionKey = useRef<SubmissionKey | null>(null)
   const submitting = useRef(false)
   const panelRef = useRef<HTMLDivElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   const problemRef = useRef<HTMLDivElement>(null)
   const shown = useRef({ step: 0, done: false })
 
@@ -124,17 +137,51 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
   })
   const busy = checking || submitMutation.isPending
 
-  // 換步驟或完成時，把焦點與畫面帶到表單頂端
+  /*
+   * 換步驟或完成時，焦點移到該步驟的標題（h2，tabIndex=-1），螢幕閱讀器會念出新步驟的標題；
+   * 沒有標題時（例如服務清單載入中）退回整個外框。
+   * 表單頂端高於停點（可能被頁首蓋住）或太靠下時，捲到停點，讓步驟列與標題都在頁首下方看得到。
+   * 帶回某一步並顯示錯誤時（showErrors），之後才把焦點移到第一個錯誤欄位，不會被這裡蓋掉。
+   */
   const done = receipt !== null
   useEffect(() => {
     if (shown.current.step === step && shown.current.done === done) return
     shown.current = { step, done }
     const panel = panelRef.current
     if (!panel) return
-    panel.focus({ preventScroll: true })
+    const target = panel.querySelector<HTMLElement>('h2[tabindex="-1"]') ?? panel
+    target.focus({ preventScroll: true })
     const top = panel.getBoundingClientRect().top
-    if (top < 80 || top > window.innerHeight * 0.6) panel.scrollIntoView({ block: 'start' })
+    // 容許 1px 誤差（小數點像素），避免已在停點時還捲動
+    if (top >= scrollStopOf(panel) - 1 && top <= window.innerHeight * 0.6) return
+    /*
+     * 捲動期間暫停瀏覽器的 scroll anchoring（Chromium 與 Safari 27 起都有）：新步驟的內容常在平滑捲動剛開始時才載入
+     * （例如第 2 步的日期與時段清單），表單變高。Safari 會為了「保持畫面位置」把畫面往下移，並中斷這次平滑捲動，
+     * 表單停在畫面上方外面。捲完後（平滑捲動不到 1 秒）恢復，之後內容變動時仍由瀏覽器保持畫面位置。
+     */
+    const root = document.documentElement
+    root.style.overflowAnchor = 'none'
+    const timer = window.setTimeout(() => {
+      root.style.overflowAnchor = ''
+    }, 1000)
+    panel.scrollIntoView({ block: 'start' })
+    return () => {
+      window.clearTimeout(timer)
+      root.style.overflowAnchor = ''
+    }
   }, [step, done])
+
+  /*
+   * 第一步的服務選項由伺服器先畫出，React 接手（hydration）前就能點選。接手後重新 render 會以 state 為準
+   * 把選取清掉，所以在接手的同一次 commit 先讀回畫面上已選的服務；只在第一次 commit 做一次。
+   */
+  const earlyPickRead = useRef(false)
+  useLayoutEffect(() => {
+    if (earlyPickRead.current) return
+    earlyPickRead.current = true
+    const picked = formRef.current?.querySelector<HTMLInputElement>('input[name="service"]:checked')
+    if (picked && picked.value !== serviceId) changeService(picked.value)
+  })
 
   function clearErrors(...keys: (keyof Errors)[]) {
     setErrors((e) => {
@@ -423,7 +470,9 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
       if (!services) {
         return servicesQuery.isError ? (
           <div className="space-y-6">
-            <h2 className="font-serif text-[1.625rem] tracking-[0.1em]">選擇服務項目</h2>
+            <h2 tabIndex={-1} className="font-serif text-[1.625rem] tracking-[0.1em] outline-none">
+              選擇服務項目
+            </h2>
             <div role="alert" className="space-y-4">
               <p className="text-vermilion">暫時無法取得服務項目。{getErrorMessage(servicesQuery.error)}</p>
               <button type="button" onClick={() => void servicesQuery.refetch()} className="btn btn-outline">
@@ -486,11 +535,20 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
       <PageHeader title="線上預約" description="選擇服務、日期與時段並留下聯絡方式，送出後由宮方人工確認。" />
 
       <section aria-label="線上預約" className="wrap grid grid-cols-1 gap-12 pb-24 md:pb-28 lg:grid-cols-12 lg:gap-16">
-        <div ref={panelRef} tabIndex={-1} className="min-w-0 scroll-mt-28 outline-none lg:col-span-8">
+        {/*
+         * 換步驟時表單停在離畫面頂端 7rem：html 的 scroll-padding-top 已含官網頁首（--scroll-top-offset，見 index.css），
+         * 這裡只補差額（與 section[id] 的寫法相同）；頁首比 7rem 還高時差額取 0，表單停在頁首正下方。
+         */}
+        <div
+          ref={panelRef}
+          tabIndex={-1}
+          className="min-w-0 scroll-mt-[max(0px,calc(7rem_-_var(--scroll-top-offset,0px)))] outline-none lg:col-span-8"
+        >
           {receipt ? (
             <DoneScreen receipt={receipt} onRestart={restart} />
           ) : (
             <form
+              ref={formRef}
               noValidate
               onSubmit={(e) => {
                 e.preventDefault()
@@ -530,9 +588,15 @@ export default function AppointmentPage({ loaderData }: Route.ComponentProps) {
                   ) : (
                     <span className="hidden sm:block" />
                   )}
-                  <button type="submit" disabled={busy} aria-busy={busy} className="btn btn-primary">
-                    {busy && <LoaderCircle size={18} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
-                    {isLast ? (busy ? '送出中…' : '送出申請') : checking ? '確認中…' : '下一步'}
+                  {/*
+                   * React 接手前停用並顯示「載入中…」（按鈕名稱即原因）：伺服器先畫出的第一步在接手前送出，
+                   * 會以瀏覽器預設方式重新載入頁面，所選的服務也會遺失。
+                   */}
+                  <button type="submit" disabled={busy || !hydrated} aria-busy={busy || !hydrated} className="btn btn-primary">
+                    {(busy || !hydrated) && (
+                      <LoaderCircle size={18} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                    )}
+                    {!hydrated ? '載入中…' : isLast ? (busy ? '送出中…' : '送出申請') : checking ? '確認中…' : '下一步'}
                   </button>
                 </div>
               )}

@@ -25,7 +25,9 @@ export default function StepContact({ data, errors, onChange }: Props) {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="font-serif text-[1.625rem] tracking-[0.1em]">聯絡資料</h2>
+        <h2 tabIndex={-1} className="font-serif text-[1.625rem] tracking-[0.1em] outline-none">
+          聯絡資料
+        </h2>
         <p className="mt-2 text-ink-soft">
           一筆預約為一位接受服務的人。請填寫接受服務者的姓名與可聯繫的電話，宮方會以電話或 LINE 與您確認。
         </p>

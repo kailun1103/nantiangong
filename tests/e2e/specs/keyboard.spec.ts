@@ -113,7 +113,10 @@ test.describe('鍵盤操作', () => {
     await expect.poll(async () => (await findAppointmentByReference(db, reference))?.status).toBe('CONFIRMED')
   })
 
-  test('後台外框：桌面可跳至主要內容；手機選單可用鍵盤開關且焦點回到選單按鈕', async ({ page, loginAs }) => {
+  test('後台外框：桌面可跳至主要內容；手機選單可用鍵盤開關且焦點回到選單按鈕', async ({ page, loginAs, browserName, isMobile }) => {
+    // Safari（WebKit）預設按 Tab 只停在表單欄位與按鈕、不停在連結（Mac 要按 Option+Tab 或在設定開啟「按 Tab 鍵反白顯示網頁上的每個項目」）。
+    // Playwright 的 WebKit 沒有對應的按鍵或設定可以切換，桌面的「Tab 到跳至主要內容連結」無法在 WebKit 驗證；手機的選單按鈕照常檢查。
+    test.skip(browserName === 'webkit' && !isMobile, 'WebKit 預設 Tab 不會停在連結（Safari 的預設行為），無法用 Tab 驗證「跳至主要內容」連結')
     await loginAs('ADMIN')
     await page.goto('/admin/appointments')
     await expect(page.getByRole('heading', { name: '預約管理' })).toBeVisible()

@@ -4,6 +4,7 @@ import type { MediaListItem } from '../../../hooks/admin/media/api'
 import { mediaVariantUrl } from '../../../hooks/admin/media/api'
 import { useMediaDetail } from '../../../hooks/admin/media/useMedia'
 import { ApiError } from '../../../lib/api/errors'
+import { textLength } from '../../../lib/textLength'
 import CropPreviews from './CropPreviews'
 import MediaPickerDialog, { type PickerStep } from './MediaPickerDialog'
 import { clampFocal, clampZoom, formatDimensions, formatFocal, formatZoom, type MediaAspect, type MediaDisplay, type UsagePreview } from './mediaFormat'
@@ -28,6 +29,10 @@ interface Props {
   previews?: readonly UsagePreview[]
   /** 是否可調整焦點與放大（長文內的圖片不裁切，設為 false） */
   adjustable?: boolean
+  /** 替代文字必填（例如長文內的圖片）：標籤標示「必填」並設定 aria-required；預設只標示「此用途」 */
+  altRequired?: boolean
+  /** 替代文字的錯誤訊息（由外層檢查）：顯示在欄位下方，欄位標示為錯誤並由 aria-describedby 讀出 */
+  altError?: string
 }
 
 const ALT_MAX = 200
@@ -36,7 +41,7 @@ const ALT_MAX = 200
  * 選圖元件：開啟媒體庫選圖（可直接上傳），選圖後在同一個對話框調整此用途的焦點與放大倍率並看官網裁切預覽；
  * 表單上可補替代文字、看目前的裁切結果。這些設定只存在內容草稿，發布時隨版本固化；不修改媒體庫的預設值與原圖。
  */
-export default function MediaPicker({ value, onChange, aspect, previews, adjustable = true }: Props) {
+export default function MediaPicker({ value, onChange, aspect, previews, adjustable = true, altRequired = false, altError }: Props) {
   // 對話框開啟時的步驟；null 為關閉
   const [openStep, setOpenStep] = useState<PickerStep | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -81,6 +86,8 @@ export default function MediaPicker({ value, onChange, aspect, previews, adjusta
           aspect={aspect}
           previews={previews}
           adjustable={adjustable}
+          altRequired={altRequired}
+          altError={altError}
           onChange={onChange}
           onRemove={handleRemove}
           onReplace={() => setOpenStep('select')}
@@ -106,6 +113,8 @@ function SelectedMedia({
   aspect,
   previews,
   adjustable,
+  altRequired,
+  altError,
   onChange,
   onRemove,
   onReplace,
@@ -115,6 +124,8 @@ function SelectedMedia({
   aspect: MediaAspect | undefined
   previews: readonly UsagePreview[] | undefined
   adjustable: boolean
+  altRequired: boolean
+  altError: string | undefined
   onChange: (next: MediaRef) => void
   onRemove: () => void
   onReplace: () => void
@@ -178,7 +189,7 @@ function SelectedMedia({
       <div>
         <label htmlFor={altId} className="flex items-baseline gap-2 font-medium">
           替代文字
-          <span className="text-sm font-normal text-ink-muted">此用途</span>
+          <span className={`text-sm font-normal ${altRequired ? 'text-vermilion' : 'text-ink-muted'}`}>{altRequired ? '必填' : '此用途'}</span>
         </label>
         <p id={`${altId}-hint`} className="mt-1 text-[0.9375rem] text-ink-muted">
           簡短描述圖片內容，給看不到圖片的訪客；只影響這個位置，不會改到媒體庫的預設值。
@@ -188,11 +199,18 @@ function SelectedMedia({
           type="text"
           value={value.alt}
           maxLength={ALT_MAX}
-          aria-describedby={`${altId}-hint`}
+          aria-describedby={altError ? `${altId}-error ${altId}-hint` : `${altId}-hint`}
+          aria-invalid={altError ? true : undefined}
+          aria-required={altRequired ? true : undefined}
           onKeyDown={preventEnterSubmit}
           onChange={(event) => onChange({ ...value, alt: event.target.value })}
           className="field mt-2"
         />
+        {altError && (
+          <p id={`${altId}-error`} className="mt-1.5 text-[0.9375rem] text-vermilion">
+            {altError}
+          </p>
+        )}
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
           {media && media.defaultAlt !== '' && media.defaultAlt !== value.alt ? (
             <button
@@ -205,8 +223,9 @@ function SelectedMedia({
           ) : (
             <span />
           )}
+          {/* 字數與內容圖片替代文字的後端上限相同算法（textLength，emoji 算 1 字） */}
           <span className="text-sm text-ink-muted tabular-nums">
-            {value.alt.length}／{ALT_MAX}
+            {textLength(value.alt)}／{ALT_MAX}
           </span>
         </div>
       </div>

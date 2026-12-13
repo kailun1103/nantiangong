@@ -28,6 +28,7 @@
     "prisma",
     "prisma.config.ts",
     "vitest.config.mts",
-    "vitest.integration.config.mts"
+    "vitest.integration.config.mts",
+    "vitest.coverage.config.mts"
   ]
 }

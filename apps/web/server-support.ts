@@ -4,7 +4,7 @@
  * 本檔由 Node 直接去除型別後執行，只能使用可擦除的 TypeScript 語法。
  */
 import { randomUUID } from 'node:crypto'
-import { ServerResponse, type IncomingMessage } from 'node:http'
+import { Agent, ServerResponse, type IncomingMessage } from 'node:http'
 import { isIP, type Socket } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -63,6 +63,10 @@ export function readInternalApiOrigin(): string {
     url = new URL(raw)
   } catch (cause) {
     throw new Error(`INTERNAL_API_ORIGIN 不是有效網址：${raw}`, { cause })
+  }
+  // 少寫 http:// 時（例如 localhost:3000）URL 仍解析得出來，但 origin 是字串 "null"，代理會靜默失敗
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`INTERNAL_API_ORIGIN 必須以 http:// 或 https:// 開頭（例如 http://127.0.0.1:3000）：${raw}`)
   }
   return url.origin
 }
@@ -189,6 +193,10 @@ export function createApiProxy(target: string, options: { trustTunnelProxy?: boo
   const trustTunnelProxy = options.trustTunnelProxy ?? false
   return createProxyMiddleware({
     target,
+    // 重複使用到 API 的連線。沒有 agent 時 http-proxy 會在每個轉送請求加上 Connection: close，
+    // 每個 /api、/media 請求都新開一條連線；同時請求一多，本機可用的連線埠會被用光（EADDRINUSE），代理只能回 502。
+    // Node 會依 API 回應的 Keep-Alive: timeout 提早釋放閒置連線，避免拿到已被 API 關閉的連線
+    agent: new Agent({ keepAlive: true }),
     // 不用套件的 xfwd：它會把新值附加在瀏覽器送來的標頭後面；改在 start 事件（建立轉送請求前）自行設定
     xfwd: false,
     pathFilter: (pathname) => isProxiedPath(pathname),

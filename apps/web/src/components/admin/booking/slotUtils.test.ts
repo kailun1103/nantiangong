@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupSlotsByDate, isMonth, monthGrid, shiftMonth, slotClock, weeklyDates } from './slotUtils'
+import { formatMonth, groupSlotsByDate, isMonth, monthGrid, monthOf, shiftMonth, slotClock, weekdayLabel, weeklyDates } from './slotUtils'
 
 function slot(id: string, date: string, startTime: string, endTime: string) {
   return { id, date, startTime, endTime }
@@ -42,5 +42,17 @@ describe('時段分組（測試環境刻意在洛杉磯時區，仍以 API 的�
 describe('weeklyDates', () => {
   it('每隔 7 天', () => {
     expect(weeklyDates('2026-12-27', 3)).toEqual(['2026-12-27', '2027-01-03', '2027-01-10'])
+  })
+})
+
+describe('月份與星期文字', () => {
+  it('monthOf 取曆日所在月份；formatMonth 顯示為「2026 年 12 月」（月份不補零）', () => {
+    expect(monthOf('2026-12-08')).toBe('2026-12')
+    expect(formatMonth('2027-01')).toBe('2027 年 1 月')
+  })
+
+  it('weekdayLabel 以曆日計算星期，不受執行環境時區影響', () => {
+    expect(weekdayLabel('2026-12-13')).toBe('週日')
+    expect(weekdayLabel('2026-12-11')).toBe('週五')
   })
 })

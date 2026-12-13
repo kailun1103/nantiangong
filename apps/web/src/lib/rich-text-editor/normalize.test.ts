@@ -102,6 +102,46 @@ describe('normalizeRichTextDoc', () => {
     expect(normalizeRichTextDoc(null)).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
     expect(normalizeRichTextDoc({ type: 'doc', content: [] })).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
   })
+
+  describe('文件最後的空段落（編輯器在清單、標題、圖片後自動補的）', () => {
+    const intro = { type: 'paragraph', content: [{ type: 'text', text: '準備事項：' }] }
+    const list = { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: '香' }] }] }] }
+    const image = { type: 'mediaImage', attrs: { mediaId: MEDIA_ID, alt: '正殿' } }
+
+    it('最後是清單、標題或圖片時，後面的空段落不存', () => {
+      expect(normalizeRichTextDoc({ type: 'doc', content: [intro, list, { type: 'paragraph' }] }).content).toEqual([intro, list])
+      expect(normalizeRichTextDoc({ type: 'doc', content: [intro, image, { type: 'paragraph', attrs: { textAlign: null } }] }).content).toEqual([intro, image])
+      const heading = { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: '聯絡方式' }] }
+      expect(normalizeRichTextDoc({ type: 'doc', content: [heading, { type: 'paragraph', content: [] }] }).content).toEqual([heading])
+    })
+
+    it('最後連續好幾個空段落都去掉；只含不支援內容、整理後變空的段落也算空段落', () => {
+      const doc = { type: 'doc', content: [intro, list, { type: 'paragraph' }, { type: 'paragraph', content: [{ type: 'text', text: '' }] }, { type: 'paragraph' }] }
+      expect(normalizeRichTextDoc(doc).content).toEqual([intro, list])
+    })
+
+    it('作者刻意留在中間的空行保留；最後一段有字（或換行）時不動', () => {
+      const ending = { type: 'paragraph', content: [{ type: 'text', text: '敬請參加' }] }
+      expect(normalizeRichTextDoc({ type: 'doc', content: [intro, { type: 'paragraph' }, { type: 'paragraph' }, list, ending] }).content).toEqual([
+        intro,
+        { type: 'paragraph' },
+        { type: 'paragraph' },
+        list,
+        ending,
+      ])
+      const lineBreak = { type: 'paragraph', content: [{ type: 'hardBreak' }] }
+      expect(normalizeRichTextDoc({ type: 'doc', content: [intro, lineBreak] }).content).toEqual([intro, lineBreak])
+    })
+
+    it('清單項目裡的空段落不動（只整理文件最外層的結尾）', () => {
+      const listWithEmpty = { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }
+      expect(normalizeRichTextDoc({ type: 'doc', content: [intro, listWithEmpty, { type: 'paragraph' }] }).content).toEqual([intro, listWithEmpty])
+    })
+
+    it('整份文件只有空段落時仍是一個空段落的空白文件（編輯器需要至少一個段落）', () => {
+      expect(normalizeRichTextDoc({ type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph' }] })).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
+    })
+  })
 })
 
 describe('richTextStats／richTextIssues', () => {

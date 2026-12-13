@@ -45,6 +45,11 @@ export class MaintenanceRunsService {
     return run.id
   }
 
+  // 執行中先記下的摘要（例如還原前備份名稱）：程序若被中途結束，後台仍看得到這些資訊
+  async note(id: string, result: Record<string, unknown>): Promise<void> {
+    await this.prisma.maintenanceRun.updateMany({ where: { id, status: 'RUNNING' }, data: { result: toJson(result) } })
+  }
+
   async succeed(id: string, result: Record<string, unknown>, manifestPath: string | null): Promise<void> {
     await this.prisma.maintenanceRun.update({
       where: { id },

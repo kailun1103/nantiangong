@@ -45,6 +45,37 @@
       scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
     }
   }
+  /*
+   * 頂端黏住的列：Shift+Tab 往回移動焦點、或瀏覽器把目標捲進畫面時，目標停在這些列下方（另留 0.75rem），
+   * 不被蓋住（WCAG 2.4.11）。--scroll-top-offset 記這些列的總高度＋間隔：
+   * - 官網頁首：sticky，高 4rem（lg 以上 5rem）＋下框線 1px＋瀏海安全區
+   * - 官網段落導覽（/about）：黏在頁首下方，高 3rem＋下框線 1px
+   * - 後台手機頂列：sticky，高 3.5rem，lg 以上隱藏
+   * 後台草稿預覽的提示列（--site-header-top）在頁首上方，另外加上。
+   * 段落錨點的停點不變：section[id] 的 scroll-margin-top 會扣掉這段高度（見本區最後）。
+   */
+  html:has(.site-header) {
+    --scroll-top-offset: calc(4rem + 1px + env(safe-area-inset-top, 0px) + 0.75rem);
+  }
+  html:has(.site-header):has(.subnav) {
+    --scroll-top-offset: calc(7rem + 2px + env(safe-area-inset-top, 0px) + 0.75rem);
+  }
+  @media (min-width: 64rem) {
+    html:has(.site-header) {
+      --scroll-top-offset: calc(5rem + 1px + env(safe-area-inset-top, 0px) + 0.75rem);
+    }
+    html:has(.site-header):has(.subnav) {
+      --scroll-top-offset: calc(8rem + 2px + env(safe-area-inset-top, 0px) + 0.75rem);
+    }
+  }
+  @media (max-width: 63.99rem) {
+    html:has(.admin-shell) {
+      --scroll-top-offset: 4.25rem;
+    }
+  }
+  html {
+    scroll-padding-top: calc(var(--site-header-top, 0px) + var(--scroll-top-offset, 0px));
+  }
   body {
     background: var(--color-paper);
     color: var(--color-ink);
@@ -77,12 +108,17 @@
     outline: 2px solid var(--color-vermilion);
     outline-offset: 3px;
   }
+  /*
+   * 段落錨點停在離畫面頂端 8.5rem（lg 以上 10rem）：html 的 scroll-padding-top 已含頂端黏住的列，
+   * 這裡只補差額，停點與加上 scroll-padding-top 之前相同（預覽時再往下讓出提示列的高度）。
+   * 頂端的列比停點還高時（例如瀏海很高的手機）差額取 0，段落改停在列的正下方，不被蓋住。
+   */
   section[id] {
-    scroll-margin-top: 8.5rem;
+    scroll-margin-top: max(0px, calc(8.5rem - var(--scroll-top-offset, 0px)));
   }
   @media (min-width: 1024px) {
     section[id] {
-      scroll-margin-top: 10rem;
+      scroll-margin-top: max(0px, calc(10rem - var(--scroll-top-offset, 0px)));
     }
   }
 }

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, combineDateTime, dateParts, diffDays, formatDate, taipeiToday, toTaipeiISODate } from './date'
+import {
+  addDays,
+  combineDateTime,
+  dateParts,
+  diffDays,
+  formatDate,
+  formatTimeRange,
+  taipeiParts,
+  taipeiToday,
+  toInstant,
+  toTaipeiISODate,
+} from './date'
 
 // vitest.config.ts 以 America/Los_Angeles 執行；若程式誤用本地時區，以下跨日案例會失敗
 describe('台北的今天', () => {
@@ -55,5 +66,25 @@ describe('台北日期加時間', () => {
 
   it('錯誤的時間格式直接報錯', () => {
     expect(() => combineDateTime('2026-12-09', '9:30')).toThrow(RangeError)
+  })
+})
+
+describe('時間顯示', () => {
+  it('formatTimeRange：有結束時間時顯示起訖，沒有時只顯示開始，沒有開始時不顯示', () => {
+    expect(formatTimeRange('10:00', '11:30')).toBe('10:00–11:30')
+    expect(formatTimeRange('10:00')).toBe('10:00')
+    expect(formatTimeRange(undefined, '11:30')).toBeUndefined()
+  })
+
+  it('taipeiParts：API 的 UTC 時間換成台北曆日與時分（跨日）', () => {
+    expect(taipeiParts(new Date('2026-12-08T16:30:00Z'))).toEqual({ date: '2026-12-09', hour: 0, minute: 30 })
+  })
+
+  it('toInstant：接受 Date 或 ISO 字串，無法解析時報錯而不是顯示 Invalid Date', () => {
+    expect(toInstant('2026-12-09T01:30:00.000Z').toISOString()).toBe('2026-12-09T01:30:00.000Z')
+    const now = new Date('2026-12-09T01:30:00.000Z')
+    expect(toInstant(now)).toBe(now)
+    expect(() => toInstant('not-a-date')).toThrow(RangeError)
+    expect(() => toInstant(new Date(Number.NaN))).toThrow(RangeError)
   })
 })
