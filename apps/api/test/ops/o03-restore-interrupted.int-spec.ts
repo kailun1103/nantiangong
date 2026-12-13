@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -49,8 +50,35 @@ describe('O03 還原被中途結束', () => {
     }
   }
 
+  // 依實際進度中斷。固定等 1.5 秒時，快機器可能早已把 COMMIT 寫入 psql 的輸入管線。
+  // 這兩個獨立測試庫各只有一張大量資料表。確認 PostgreSQL 已匯入部分資料才結束 Node。
+  async function interruptDuringCopy(child: ChildProcess, url: string) {
+    const monitor = new Client({ connectionString: url })
+    try {
+      await monitor.connect()
+      await expect.poll(async () => {
+        if (child.exitCode !== null || child.signalCode !== null) return 'exited'
+        const { rows } = await monitor.query<{ copying: boolean }>(`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_progress_copy p JOIN pg_stat_activity a ON a.pid=p.pid
+            WHERE p.datname=current_database() AND a.application_name='psql'
+              AND p.command='COPY FROM' AND p.tuples_processed >= 1000
+          ) AS copying`)
+        return rows[0]?.copying ? 'copying' : 'waiting'
+      }, { timeout: 60_000, interval: 10 }).not.toBe('waiting')
+      expect(child.exitCode, '匯入應尚未完成').toBeNull()
+      expect(child.signalCode).toBeNull()
+      const exited = once(child, 'exit')
+      expect(child.kill('SIGKILL')).toBe(true)
+      await exited
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      await monitor.end()
+    }
+  }
+
   it('restoreDatabase 執行到一半程序被結束：目標資料庫維持原狀，沒有半套的新資料表', { timeout: 300_000 }, async () => {
-    // 來源：資料量大、匯入需要數秒；目標：有一筆舊資料
+    // 來源有大量資料，目標有一筆舊資料
     const srcUrl = await createScratchDatabase(
       'ksrc',
       `CREATE TABLE public.admin_users (id int, auth_version int); INSERT INTO public.admin_users VALUES (1, 0);
@@ -66,16 +94,14 @@ describe('O03 還原被中途結束', () => {
     const dumpFile = join(t.config.storage.backupRoot, 'interrupted-tool.dump')
     await dumpDatabase(container, source, dumpFile)
 
-    // 子程序以實際的 restoreDatabase 匯入，1.5 秒後強制結束（只結束 Node，容器裡的 psql 會讀到輸入結尾）
+    // 只結束 Node，容器裡的 psql 會讀到輸入結尾
     const apiDir = join(t.config.storage.repoRoot, 'apps', 'api')
     const script = `
       const { restoreDatabase } = require(${JSON.stringify(join(apiDir, 'src', 'modules', 'ops', 'postgres-tools.ts'))})
       restoreDatabase(${JSON.stringify(container)}, ${JSON.stringify(target)}, ${JSON.stringify(dumpFile)},
         { before: 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;', after: 'SELECT 1;' })`
     const child = spawn(process.execPath, ['-r', '@swc-node/register', '-e', script], { cwd: apiDir, stdio: 'ignore' })
-    await delay(1_500)
-    expect(child.exitCode, '匯入應尚未完成').toBeNull()
-    child.kill('SIGKILL')
+    await interruptDuringCopy(child, tgtUrl)
 
     const maintenanceUrl = new URL(tgtUrl)
     maintenanceUrl.pathname = '/postgres'
@@ -136,7 +162,7 @@ describe('O03 還原被中途結束', () => {
     const schemaBefore = await schemaSnapshot(t.prisma)
     const database = parseDatabaseTarget(t.config.database.url).database
 
-    // 以實際的 CLI（與 npm run restore 相同的入口）執行，看到「還原資料庫」之後 1.5 秒強制結束
+    // 以實際的 CLI（與 npm run restore 相同的入口）執行，等大量資料表開始匯入後強制結束
     const apiDir = join(t.config.storage.repoRoot, 'apps', 'api')
     const child = spawn(
       process.execPath,
@@ -148,12 +174,10 @@ describe('O03 還原被中途結束', () => {
     child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')))
     try {
       await expect.poll(() => output, { timeout: 120_000, interval: 100 }).toContain('還原資料庫（')
-      await delay(1_500)
-      // 還在匯入：尚未進到下一步，程式也還沒結束
+      await interruptDuringCopy(child, t.config.database.url)
       expect(output).not.toContain('切換媒體目錄')
-      expect(child.exitCode, output).toBeNull()
     } finally {
-      child.kill('SIGKILL')
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
     }
     await waitForPsqlToFinish(t.prisma)
 
