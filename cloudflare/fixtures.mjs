@@ -1,8 +1,10 @@
-// 只有測試文字。不含真實聯絡資訊、密碼或預約。
+// 只有測試文字。不含真實聯絡資訊、密碼或預約。預約測試的申請在測試中建立，使用虛構的電話。
 export const email = 'editor@example.invalid'
 export const editor = '160dbf6e-f7c8-453e-9e44-000000000001'
 export const home = '160dbf6e-f7c8-453e-9e44-000000000002'
 export const event = '160dbf6e-f7c8-453e-9e44-000000000003'
+export const service = '160dbf6e-f7c8-453e-9e44-000000000004'
+export const serviceId = '160dbf6e-f7c8-453e-9e44-000000000005'
 const seo = { title: '', description: '', ogImage: null }
 export const eventPayload = {
   kind: 'EVENT',
@@ -39,6 +41,23 @@ export function sampleRows() {
       },
     ],
     [event, eventPayload],
+    [
+      service,
+      {
+        kind: 'SERVICE',
+        name: '測試服務',
+        mark: '測',
+        tagline: '僅供預約測試',
+        intro: null,
+        suitableFor: [],
+        preparation: [],
+        duration: '',
+        fee: '',
+        image: null,
+        sortOrder: 1,
+        seo,
+      },
+    ],
     [
       crypto.randomUUID(),
       {
@@ -79,12 +98,17 @@ export function sampleRows() {
   const entries = payloads.map(([id, p]) => ({
     id,
     kind: p.kind,
-    slug: id === event ? 'demo' : null,
+    slug: id === event ? 'demo' : id === service ? 'test-service' : null,
     draft: JSON.stringify(p),
     version: 1,
     first_published: now,
     created: now,
     updated: now,
+    // 預約預設關閉，由測試開啟
+    booking:
+      id === service
+        ? JSON.stringify({ serviceId, code: 'test-service', bookingEnabled: false, specialDateOnly: false, allowMultiSlot: false })
+        : null,
   }))
   const revisions = entries.map((e) => ({
     id: crypto.randomUUID(),

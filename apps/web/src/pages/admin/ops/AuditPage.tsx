@@ -91,7 +91,7 @@ export default function AuditPage() {
     [logs.data],
   )
   const categories = import.meta.env.VITE_PRIVATE_PREVIEW
-    ? AUDIT_CATEGORY_ORDER.filter((category) => ['account', 'content', 'media'].includes(category))
+    ? AUDIT_CATEGORY_ORDER.filter((category) => ['appointment', 'slot', 'booking_service', 'account', 'content', 'media'].includes(category))
     : me.role === 'SUPERVISOR' ? AUDIT_CATEGORY_ORDER : ADMIN_AUDIT_CATEGORIES
   const { category, actorId, resourceType, resourceId, dateFrom, dateTo } = list.filters
   // 網址帶了這個角色看不到的類型（例如一般管理員開 ?category=account）：下拉選單照實顯示並標示限主管，

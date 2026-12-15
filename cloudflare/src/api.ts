@@ -3,6 +3,9 @@ import { content } from './content'
 import { media } from './media'
 import { publicData, type Snapshot } from './public'
 import { manage } from './manage'
+import { bookingServices } from './booking'
+import { adminSlots, publicSlots } from './slots'
+import { adminAppointments, createAppointment } from './appointments'
 
 export async function handleApi(request: Request, env: Env, actor: Actor, cache: { snapshot?: Promise<Snapshot> } = {}) {
   const url = new URL(request.url)
@@ -29,8 +32,14 @@ export async function handleApi(request: Request, env: Env, actor: Actor, cache:
     return (await cache.snapshot)(path, preview, url.searchParams.get('revisionId'))
   }
   const [, area, ...parts] = path.split('/')
-  if (!path.startsWith('admin/')) return notFound()
   try {
+    // 預約頁（官網）：預覽站只有通過 Access 的編輯者能開啟，送出的申請僅供測試
+    if (get && path === 'slots') return await publicSlots(env.DB, url.searchParams)
+    if (request.method === 'POST' && path === 'appointments') return await createAppointment(request, env.DB, actor)
+    if (!path.startsWith('admin/')) return notFound()
+    if (area === 'booking-services') return await bookingServices(request, env.DB, actor, parts)
+    if (area === 'slots') return await adminSlots(request, env.DB, actor, parts, url.searchParams)
+    if (area === 'appointments') return await adminAppointments(request, env.DB, actor, parts, url.searchParams)
     if (area === 'users' || area === 'audit-logs') return await manage(request, env.DB, actor, area, parts, url.searchParams)
     if (area === 'content') return await content(request, env.DB, actor, parts, url.searchParams)
     if (area === 'media') return await media(request, env, actor, parts, url.searchParams)

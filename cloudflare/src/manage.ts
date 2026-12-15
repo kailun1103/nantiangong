@@ -78,9 +78,13 @@ async function logs(db: D1Database, q: URLSearchParams) {
   const { page, pageSize } = pagination(q)
   const source = `WITH history AS (SELECT c.*,e.name AS displayName,
     CASE WHEN c.action GLOB 'admin_user.*' THEN 'account'
-    WHEN c.action IN ('media','upload') OR c.action GLOB 'media.*' THEN 'media' ELSE 'content' END AS category
+    WHEN c.action IN ('media','upload') OR c.action GLOB 'media.*' THEN 'media'
+    WHEN c.action GLOB 'appointment.*' THEN 'appointment' WHEN c.action GLOB 'slot.*' THEN 'slot'
+    WHEN c.action GLOB 'booking_service.*' THEN 'booking_service' ELSE 'content' END AS category
     FROM changes c LEFT JOIN editors e ON c.actor=e.id),
-    items AS (SELECT *,CASE category WHEN 'account' THEN 'admin_user' WHEN 'media' THEN 'media_asset' ELSE 'content_entry' END AS resourceType FROM history)`
+    items AS (SELECT *,CASE category WHEN 'account' THEN 'admin_user' WHEN 'media' THEN 'media_asset'
+    WHEN 'appointment' THEN 'appointment' WHEN 'slot' THEN 'appointment_slot' WHEN 'booking_service' THEN 'booking_service'
+    ELSE 'content_entry' END AS resourceType FROM history)`
   const params: string[] = []
   const where: string[] = []
   for (const [name, test] of Object.entries({
@@ -106,10 +110,11 @@ async function logs(db: D1Database, q: URLSearchParams) {
   ])
   const data = list.results.map((r) => ({
     id: String(r.id),
-    source: 'audit',
+    // 預約狀態、改期、備註的時間軸項目；匯出屬一般操作紀錄
+    source: r.category === 'appointment' && r.action !== 'appointment.exported' ? 'appointment_log' : 'audit',
     category: r.category,
     resourceType: r.resourceType,
-    resourceId: r.target,
+    resourceId: r.target || null,
     action: legacy[r.action] ?? r.action,
     actor: r.displayName ? { id: r.actor, displayName: r.displayName } : null,
     changes: r.details ? JSON.parse(r.details) : null,

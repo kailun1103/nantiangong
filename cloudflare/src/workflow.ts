@@ -18,6 +18,14 @@ import {
 } from './common'
 import { type Row, detail, listItem, select, singleton, title, validRefs } from './entries'
 import { payloadSchema, versionSchema } from './validation'
+import { futureActiveSql } from './booking'
+
+// 服務尚未結束的有效預約數；不是服務時回 null
+async function futureActive(db: D1Database, row: Row) {
+  if (row.kind !== 'SERVICE' || !row.booking) return null
+  const serviceId = JSON.parse(row.booking).serviceId
+  return Number(await db.prepare(futureActiveSql).bind(serviceId, new Date().toISOString()).first('n'))
+}
 
 async function check(db: D1Database, row: Row) {
   const payload = detail(row).draft
@@ -49,7 +57,7 @@ async function references(db: D1Database, id: string, all = false) {
 
 const withdraw = versionSchema.extend({
   reason: z.string().trim().max(500).optional(),
-  confirmedActiveAppointments: z.literal(0).optional(),
+  confirmedActiveAppointments: z.int().nonnegative().optional(),
 })
 const restore = versionSchema.extend({ revisionId: z.uuid() })
 const transition = () => problem(409, 'INVALID_TRANSITION', '目前的內容狀態不允許這項操作')
@@ -81,7 +89,7 @@ export async function workflow(
   if (request.method === 'GET') {
     if (action === 'publish-check') return ok(await check(db, row))
     if (action === 'impact')
-      return ok({ publicReferences: await references(db, row.id), futureActiveAppointments: row.kind === 'SERVICE' ? 0 : null })
+      return ok({ publicReferences: await references(db, row.id), futureActiveAppointments: await futureActive(db, row) })
     return notFound()
   }
   const marker = await generation(db)
@@ -134,6 +142,23 @@ export async function workflow(
       if (action === 'unpublish' && !published) return transition()
       if (action === 'unpublish' && !input.data.reason) return invalid('請提供下架原因')
       if ((await references(db, row.id)).length) return inUse()
+      // 下架或封存後停止接受新申請，既有預約保留；有未來的有效預約時須先確認筆數
+      const appointments = await futureActive(db, row)
+      if (appointments !== null && appointments > (input.data.confirmedActiveAppointments ?? 0)) {
+        const message = `此服務有 ${appointments} 筆未來的有效預約。操作後停止接受新申請，既有預約會保留供宮方處理；請確認後再執行`
+        return Response.json(
+          {
+            error: {
+              code: 'CONFLICT',
+              message,
+              fieldErrors: { confirmedActiveAppointments: [`請確認 ${appointments} 筆未來的有效預約`] },
+              details: { futureActiveAppointments: appointments },
+            },
+          },
+          { status: 409 },
+        )
+      }
+      if (appointments !== null) changes.futureActiveAppointments = appointments
       if (input.data.reason) changes.reason = input.data.reason
       published = null
       if (action === 'archive') archived = now

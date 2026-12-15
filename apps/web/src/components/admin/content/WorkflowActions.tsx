@@ -80,7 +80,7 @@ function ImpactDescription({
       <p>{intro}</p>
       {impact.state === 'loading' && <LoadingState label="正在確認影響範圍…" className="min-h-12" />}
       {impact.state === 'error' && <LoadError error={impact.error} onRetry={onRetry} />}
-      {!import.meta.env.VITE_PRIVATE_PREVIEW && impact.state === 'ready' && typeof impact.data.futureActiveAppointments === 'number' && (
+      {impact.state === 'ready' && typeof impact.data.futureActiveAppointments === 'number' && (
         <p className={impact.data.futureActiveAppointments > 0 ? 'border-l-2 border-[#b07a1c] bg-[#fbf3e2] px-3 py-2' : ''}>
           {impact.data.futureActiveAppointments > 0
             ? `這個服務目前有 ${impact.data.futureActiveAppointments} 筆未來的有效預約（待確認或已確認）。操作後官網停止接受新申請，既有預約與名額紀錄會保留，請另行聯繫處理。`

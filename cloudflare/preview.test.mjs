@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { Miniflare, convertV4MiniflareOptions, Response as MFResponse } from 'miniflare'
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import { chromium } from '@playwright/test'
-import { email, editor, event, eventPayload, home, sampleRows } from './fixtures.mjs'
+import { email, editor, event, eventPayload, home, sampleRows, serviceId as fixtureServiceId } from './fixtures.mjs'
 import { insertRows } from './transfer.mjs'
 
 const origin = 'https://preview.example.invalid'
@@ -62,7 +62,8 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     await db.batch(
       sql
         .replace(/^--.*$/gm, '')
-        .split(';')
+        // 依行尾的分號切開；觸發器內的分號不在行尾
+        .split(/;\s*$/m)
         .map((x) => x.trim())
         .filter(Boolean)
         .map((s) => db.prepare(s)),
@@ -178,28 +179,33 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     const unsafe = { ...payload, registrationLink: { label: 'x', href: 'javascript:void(0)' } }
     assert.equal((await write(base + '/draft', { ...body, payload: unsafe, expectedVersion: version + 1 })).status, 400)
   })
+  // 瀏覽器的每個請求都轉給 Miniflare，並附上 Access 簽章
+  async function openPage(browser) {
+    const page = await browser.newPage()
+    page.setDefaultTimeout(10000)
+    page.on('pageerror', (error) => console.warn(error.message.slice(0, 130)))
+    await page.route('**/*', async (route) => {
+      const req = route.request()
+      if (new URL(req.url()).origin !== origin) return route.abort()
+      const requestHeaders = { ...req.headers(), [header]: token }
+      delete requestHeaders['accept-encoding']
+      const res = await mf.dispatchFetch(req.url(), {
+        method: req.method(),
+        headers: requestHeaders,
+        body: req.postDataBuffer(),
+      })
+      if (res.status >= 400) console.warn(req.method(), new URL(req.url()).pathname, res.status)
+      const responseHeaders = Object.fromEntries(res.headers)
+      delete responseHeaders['content-encoding']
+      delete responseHeaders['content-length']
+      return route.fulfill({ status: res.status, headers: responseHeaders, body: Buffer.from(await res.arrayBuffer()) })
+    })
+    return page
+  }
   await t.test('瀏覽器實際存稿、上傳縮圖並讀回', async () => {
     const browser = await chromium.launch()
     try {
-      const page = await browser.newPage()
-      page.setDefaultTimeout(10000)
-      page.on('pageerror', (error) => console.warn(error.message.slice(0, 130)))
-      await page.route('**/*', async (route) => {
-        const req = route.request()
-        if (new URL(req.url()).origin !== origin) return route.abort()
-        const requestHeaders = { ...req.headers(), [header]: token }
-        delete requestHeaders['accept-encoding']
-        const res = await mf.dispatchFetch(req.url(), {
-          method: req.method(),
-          headers: requestHeaders,
-          body: req.postDataBuffer(),
-        })
-        if (res.status >= 400) console.warn(req.method(), new URL(req.url()).pathname, res.status)
-        const responseHeaders = Object.fromEntries(res.headers)
-        delete responseHeaders['content-encoding']
-        delete responseHeaders['content-length']
-        return route.fulfill({ status: res.status, headers: responseHeaders, body: Buffer.from(await res.arrayBuffer()) })
-      })
+      const page = await openPage(browser)
       await page.goto(origin + '/admin/content/home')
       const input = page.getByRole('textbox', { name: /主標語/ }).first()
       const saved = page.waitForResponse((r) => r.url().endsWith('/draft') && r.request().method() === 'PUT')
@@ -322,6 +328,204 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     const homepage = '/api/v1/admin/content/HOME/' + homeId
     const { draftVersion } = await read(homepage)
     assert.equal((await post(homepage + '/archive', { expectedVersion: draftVersion })).status, 409)
+  })
+  await t.test('預約：服務設定、時段、名額、重送保護、狀態、改期、複製、匯出與權限', async (st) => {
+    const serviceEntry = rows.entries.find((e) => e.kind === 'SERVICE' && e.booking && rows.published.some(([, id]) => id === e.id))
+    if (!serviceEntry) return st.skip('沒有已發布的服務可供測試')
+    const serviceId = fromDrill ? JSON.parse(serviceEntry.booking).serviceId : fixtureServiceId
+    const patch = (path, body) => write(path, body, 'PATCH')
+    const json = async (response, status = 200) => {
+      const text = await response.text()
+      assert.equal(response.status, status, text.slice(0, 300))
+      return JSON.parse(text)
+    }
+    // 台北日期（固定 UTC+8），預設窗口為明天起 30 天
+    const taipeiDate = (days) => new Date(Date.now() + 8 * 3600e3 + days * 86400e3).toISOString().slice(0, 10)
+    const date = taipeiDate(3)
+
+    // 服務預約設定：版本衝突、開啟後官網顯示可預約
+    const bs = '/api/v1/admin/booking-services/' + serviceId
+    let service = await read(bs)
+    assert.equal(service.bookable, false)
+    assert.equal((await patch(bs, { expectedVersion: service.version })).status, 400)
+    service = (await json(await patch(bs, { expectedVersion: service.version, bookingEnabled: true, allowMultiSlot: true }))).data
+    assert.equal(service.bookable, true)
+    assert.equal((await patch(bs, { expectedVersion: 1, bookingEnabled: false })).status, 409)
+    const listed = (await read('/api/v1/public/services')).find((s) => s.booking.serviceId === serviceId)
+    assert.equal(listed.booking.enabled, true)
+    assert.equal(listed.booking.allowMultiSlot, true)
+
+    // 時段：建立、不得重疊、公開列表只顯示接受此服務的時段
+    const slotApi = '/api/v1/admin/slots'
+    const makeSlot = async (startTime, endTime, capacity = 1, day = date) =>
+      (await json(await post(slotApi, { date: day, startTime, endTime, capacity, serviceIds: [serviceId] }))).data
+    const slotA = await makeSlot('10:00', '11:00')
+    const slotB = await makeSlot('11:00', '12:00', 2)
+    const slotC = await makeSlot('12:00', '13:00')
+    const slotD = await makeSlot('14:00', '15:00')
+    const overlap = await post(slotApi, { date, startTime: '10:30', endTime: '11:30', serviceIds: [serviceId] })
+    assert.equal((await json(overlap, 409)).error.code, 'SLOT_OVERLAP')
+    assert.equal((await post(slotApi, { date: taipeiDate(-1), startTime: '10:00', endTime: '11:00', serviceIds: [serviceId] })).status, 400)
+    const open = await read('/api/v1/slots?serviceId=' + serviceId)
+    assert.deepEqual(open.slots.map((s) => s.status), ['AVAILABLE', 'AVAILABLE', 'AVAILABLE', 'AVAILABLE'])
+    assert.equal(open.slots[0].startTime, '10:00')
+
+    // 申請：兩人同時搶最後一個名額只有一人成功
+    const book = (slotId, key = crypto.randomUUID(), extra = {}) =>
+      send('/api/v1/appointments', token, {
+        method: 'POST',
+        headers: { ...headers, 'idempotency-key': key },
+        body: JSON.stringify({ serviceId, slotId, participantName: '測試申請人', phone: '0912-345-678', ...extra }),
+      })
+    const race = await Promise.all([book(slotA.id), book(slotA.id)])
+    assert.deepEqual(race.map((r) => r.status).sort(), [201, 409])
+    const loser = race.find((r) => r.status === 409)
+    assert.equal((await loser.json()).error.code, 'SLOT_FULL')
+    const winner = (await race.find((r) => r.status === 201).json()).data
+    assert.match(winner.reference, /^NT\d{6}-[2-9A-HJKMNP-Z]{5}$/)
+    assert.equal(winner.status, 'PENDING')
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM holds WHERE slot_id=?').bind(slotA.id).first('n'), 1)
+
+    // 重送保護：同一把 key 相同內容回同一張回執，內容不同回 409；缺 key 回 400
+    const key = crypto.randomUUID()
+    const once = (await json(await book(slotD.id, key), 201)).data
+    const again = (await json(await book(slotD.id, key), 201)).data
+    assert.deepEqual(again, once)
+    assert.equal((await json(await book(slotD.id, key, { note: '不同內容' }), 409)).error.code, 'IDEMPOTENCY_CONFLICT')
+    assert.equal((await book(slotB.id, 'not-a-uuid')).status, 400)
+    assert.equal((await json(await book(slotB.id, undefined, { phone: '123' }), 400)).error.fieldErrors.phone.length, 1)
+
+    // 連續兩個時段：B（名額 2）＋C（名額 1）；C 額滿後再從 B 起約兩格會失敗
+    const multi = (await json(await book(slotB.id, undefined, { slotCount: 2, participantName: '連續時段' }), 201)).data
+    assert.equal(multi.startTime, '11:00')
+    assert.equal(multi.endTime, '13:00')
+    assert.equal((await json(await book(slotB.id, undefined, { slotCount: 2 }), 409)).error.code, 'SLOT_FULL')
+    assert.equal((await json(await book(slotC.id, undefined, { slotCount: 3 }), 409)).error.code, 'SLOT_CLOSED')
+    const after = await read('/api/v1/slots?serviceId=' + serviceId)
+    assert.deepEqual(after.slots.map((s) => [s.status, s.remaining]), [['FULL', 0], ['AVAILABLE', 1], ['FULL', 0], ['FULL', 0]])
+
+    // 後台列表、搜尋（電話以數字比對）、詳細與時間軸
+    const appointments = '/api/v1/admin/appointments'
+    const page = await json(await send(appointments + '?from=' + date + '&to=' + date))
+    assert.equal(page.meta.total, 3)
+    assert.equal((await json(await send(appointments + '?q=345678'))).meta.total, 3)
+    assert.equal((await json(await send(appointments + '?q=' + encodeURIComponent('連續')))).meta.total, 1)
+    assert.equal((await send(appointments + '?status=WRONG')).status, 400)
+    const multiRow = page.data.find((a) => a.reference === multi.reference)
+    assert.equal(multiRow.slotCount, 2)
+    assert.equal(multiRow.endSlot.id, slotC.id)
+    const first = page.data.find((a) => a.reference === winner.reference)
+    let detail = await read(appointments + '/' + first.id)
+    assert.deepEqual(detail.allowedStatuses, ['CONFIRMED', 'REJECTED', 'CANCELLED'])
+    assert.equal(detail.phone, '0912345678')
+
+    // 狀態：取消需原因、版本衝突、終態不能再變
+    const status = (id, body) => patch(appointments + '/' + id + '/status', body)
+    assert.equal((await status(first.id, { expectedVersion: detail.version, status: 'CANCELLED' })).status, 400)
+    detail = (await json(await status(first.id, { expectedVersion: detail.version, status: 'CONFIRMED' }))).data
+    assert.equal(detail.status, 'CONFIRMED')
+    assert.deepEqual(detail.allowedStatuses, ['CANCELLED'])
+    assert.equal((await status(first.id, { expectedVersion: 1, status: 'CANCELLED', reason: '測試' })).status, 409)
+
+    // 改期：移到額滿的時段失敗且原預約不變；移到 B 成功並回到待確認，A 釋出名額
+    const move = (id, body) => patch(appointments + '/' + id + '/reschedule', body)
+    const full = await move(first.id, { expectedVersion: detail.version, serviceId, slotId: slotC.id, reason: '測試' })
+    assert.equal((await json(full, 409)).error.code, 'SLOT_FULL')
+    assert.equal((await read(appointments + '/' + first.id)).slot.id, slotA.id)
+    detail = (await json(await move(first.id, { expectedVersion: detail.version, serviceId, slotId: slotB.id, reason: '民眾來電改期' }))).data
+    assert.equal(detail.status, 'PENDING')
+    assert.equal(detail.slot.id, slotB.id)
+    assert.equal((await read('/api/v1/slots?serviceId=' + serviceId)).slots[0].status, 'AVAILABLE')
+    const timeline = await read(appointments + '/' + first.id + '/logs')
+    assert.deepEqual(timeline.map((l) => l.action), ['CREATED', 'STATUS_CHANGED', 'RESCHEDULED'])
+    assert.equal(timeline[2].fromSlot.id, slotA.id)
+    assert.equal(timeline[2].reason, '民眾來電改期')
+    assert.equal(timeline[0].actor, null)
+
+    // 改期後 B 有兩筆有效預約，名額不得調低到 1
+    const slotBNow = await read(slotApi + '/' + slotB.id)
+    assert.equal(slotBNow.activeCount, 2)
+    const lower = await patch(slotApi + '/' + slotB.id, { expectedVersion: slotBNow.version, capacity: 1 })
+    assert.match((await json(lower, 400)).error.fieldErrors.capacity[0], /2 筆/)
+
+    // 內部備註、不受理後釋出名額
+    detail = (await json(await patch(appointments + '/' + first.id + '/notes', { expectedVersion: detail.version, internalNote: '  已電話聯繫  ' }))).data
+    assert.equal(detail.internalNote, '已電話聯繫')
+    detail = (await json(await status(first.id, { expectedVersion: detail.version, status: 'REJECTED', reason: '測試結束' }))).data
+    assert.deepEqual(detail.allowedStatuses, [])
+    assert.equal((await json(await status(first.id, { expectedVersion: detail.version, status: 'CONFIRMED' }), 409)).error.code, 'INVALID_TRANSITION')
+
+    // 時段：有預約紀錄後時間固定、名額不得低於有效預約數、不能移除仍有預約的服務
+    const slotDetail = await read(slotApi + '/' + slotC.id)
+    assert.equal(slotDetail.timeLocked, true)
+    assert.equal(slotDetail.activeAppointments[0].reference, multi.reference)
+    assert.equal((await patch(slotApi + '/' + slotC.id, { expectedVersion: slotDetail.version, startTime: '12:30', endTime: '13:30' })).status, 400)
+    assert.equal((await patch(slotApi + '/' + slotC.id, { expectedVersion: slotDetail.version, serviceIds: [crypto.randomUUID()] })).status, 400)
+    const closed = (await json(await patch(slotApi + '/' + slotD.id, { expectedVersion: (await read(slotApi + '/' + slotD.id)).version, isOpen: false, internalNote: '暫停' }))).data
+    assert.equal(closed.isOpen, false)
+    assert.equal((await read('/api/v1/slots?serviceId=' + serviceId)).slots[3].status, 'CLOSED')
+    const listedSlots = await read(slotApi + '?from=' + date + '&to=' + date + '&serviceId=' + serviceId)
+    assert.equal(listedSlots.length, 4)
+
+    // 複製：預覽與實際建立結果一致，與既有時段重疊的項目逐項回報
+    const target = taipeiDate(4)
+    const copyBody = { sourceSlotIds: [slotA.id, slotB.id], targetDates: [target, date], dryRun: true }
+    const preview = (await json(await post(slotApi + '/copy', copyBody))).data
+    assert.deepEqual(preview.items.map((i) => i.status), ['CONFLICT', 'CONFLICT', 'READY', 'READY'])
+    const copied = (await json(await post(slotApi + '/copy', { ...copyBody, dryRun: false }))).data
+    assert.deepEqual(copied.items.map((i) => i.status), ['CONFLICT', 'CONFLICT', 'CREATED', 'CREATED'])
+    assert.equal((await read(slotApi + '?from=' + target + '&to=' + target)).length, 2)
+
+    // 下架服務前須確認未來的有效預約數
+    const content = '/api/v1/admin/content/SERVICE/' + serviceEntry.id
+    const impact = await read(content + '/impact')
+    assert.equal(impact.futureActiveAppointments, 2)
+    const entry = await read(content)
+    const blocked = await post(content + '/unpublish', { expectedVersion: entry.draftVersion, reason: '測試' })
+    assert.equal((await json(blocked, 409)).error.details.futureActiveAppointments, 2)
+
+    // 匯出限主管；一般管理員可處理預約但不能匯出
+    const csv = await send(appointments + '/export.csv?from=' + date + '&to=' + date)
+    assert.equal(csv.status, 200)
+    assert.match(csv.headers.get('content-type'), /text\/csv/)
+    // 含 UTF-8 BOM，Excel 才會正確辨識中文；Response.text() 會去掉 BOM，所以看原始位元組
+    const bytes = new Uint8Array(await csv.arrayBuffer())
+    assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf])
+    const text = new TextDecoder().decode(bytes)
+    assert.ok(text.startsWith('預約編號'))
+    assert.ok(text.includes(multi.reference))
+    const staffId = crypto.randomUUID()
+    await db
+      .prepare('INSERT INTO editors(id,email,name,enabled,role,created,updated) VALUES(?,?,?,1,?,?,?)')
+      .bind(staffId, 'staff@example.invalid', '一般管理員', 'ADMIN', new Date().toISOString(), new Date().toISOString())
+      .run()
+    const staff = await sign('staff@example.invalid')
+    assert.equal((await send(appointments + '/export.csv', staff)).status, 403)
+    assert.equal((await send(appointments, staff)).status, 200)
+    assert.equal((await send(slotApi + '?from=' + date + '&to=' + date, staff)).status, 200)
+
+    // 操作紀錄：預約、時段、服務設定都有紀錄，不含姓名電話
+    const history = await read(logs + '?category=appointment')
+    assert.ok(history.some((l) => l.action === 'appointment.rescheduled' && l.source === 'appointment_log'))
+    assert.ok(history.some((l) => l.action === 'appointment.exported' && l.source === 'audit'))
+    assert.doesNotMatch(JSON.stringify(history), /0912345678|測試申請人/)
+    assert.ok((await read(logs + '?category=slot')).some((l) => l.action === 'slot.copied'))
+    assert.ok((await read(logs + '?category=booking_service')).some((l) => l.resourceId === serviceId))
+
+    // 後台與預約頁可在 Worker 顯示
+    const browser = await chromium.launch()
+    try {
+      const page = await openPage(browser)
+      await page.goto(origin + '/admin/appointments')
+      await page.getByText(multi.reference).first().waitFor()
+      await page.goto(origin + '/admin/booking-services')
+      await page.getByText(service.name).first().waitFor()
+      await page.getByRole('link', { name: '時段設定', exact: true }).first().waitFor()
+      await page.goto(origin + '/appointment')
+      await page.getByText(service.name).first().waitFor()
+    } finally {
+      await browser.close()
+    }
   })
   await db.prepare('UPDATE editors SET enabled=0 WHERE id=?').bind(editor).run()
   assert.equal((await send('/api/v1/auth/me')).status, 403)

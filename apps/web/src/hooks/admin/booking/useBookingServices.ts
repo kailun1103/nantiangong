@@ -6,7 +6,6 @@ import { bookingKeys } from './keys'
 export function useBookingServices() {
   return useQuery({
     queryKey: bookingKeys.serviceList,
-    enabled: !import.meta.env.VITE_PRIVATE_PREVIEW,
     queryFn: ({ signal }) => fetchBookingServices(signal),
   })
 }

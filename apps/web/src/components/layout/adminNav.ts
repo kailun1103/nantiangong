@@ -67,7 +67,7 @@ export function navForRole(role: AdminRole): AdminNavGroup[] {
         if (group.id === 'system' && role === 'SUPERVISOR') {
           return [{ ...group, items: group.items.filter(({ to }) => to === '/admin/users' || to === '/admin/audit') }]
         }
-        return group.id === 'content' || group.id === 'media' ? [group] : []
+        return group.id === 'booking' || group.id === 'content' || group.id === 'media' ? [group] : []
       })
     : ADMIN_NAV
   return groups.map((group) => ({

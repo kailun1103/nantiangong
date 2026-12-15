@@ -39,7 +39,7 @@ export async function publicData(db: D1Database) {
     const b = item.booking ? JSON.parse(item.booking) : {}
     return {
       serviceId: b.serviceId ?? item.id,
-      enabled: false,
+      enabled: !!b.bookingEnabled,
       specialDateOnly: !!b.specialDateOnly,
       allowMultiSlot: !!b.allowMultiSlot,
     }

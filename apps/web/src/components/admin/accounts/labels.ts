@@ -17,7 +17,7 @@ export const DELIVERY_LABELS: Record<MailDeliveryStatus, { label: string; tone: 
 }
 
 export const ROLE_OPTIONS: ReadonlyArray<{ value: AdminRole; label: string; description: string }> = [
-  { value: 'ADMIN', label: '一般管理員', description: import.meta.env.VITE_PRIVATE_PREVIEW ? '編輯與送審內容、整理照片' : '處理預約與時段、編輯與送審內容、整理照片' },
+  { value: 'ADMIN', label: '一般管理員', description: '處理預約與時段、編輯與送審內容、整理照片' },
   { value: 'SUPERVISOR', label: '主管', description: import.meta.env.VITE_PRIVATE_PREVIEW ? '另可發布到私人預覽站、回收圖片、管理帳號與查閱操作紀錄' : '另可發布內容、管理帳號與執行維護' },
 ]
 
