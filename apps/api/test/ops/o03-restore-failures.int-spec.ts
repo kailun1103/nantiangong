@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATABASE_DUMP_FILE, MANIFEST_FILE } from '../../src/modules/ops/backup-manifest'
 import { fromPosixRelative } from '../../src/modules/ops/backup-paths'
 import { BackupService } from '../../src/modules/ops/backup.service'
@@ -76,6 +76,9 @@ describe('O03 還原途中失敗', () => {
   async function waitForNextSafetyBackupName(): Promise<void> {
     await delay(1_100)
   }
+
+  // 前一個測試的最後一次還原也會建立安全備份；名稱精確到秒，新的測試先等到下一秒，避免資料夾撞名
+  beforeEach(waitForNextSafetyBackupName)
 
   async function expectFailureAudited(runId: string): Promise<void> {
     const audit = await t.prisma.auditLog.findFirst({ where: { resourceId: runId, action: 'maintenance.restore_failed' } })
