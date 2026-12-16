@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import type { Prisma } from '../../generated/prisma/client'
 import { AppError } from '../../common/errors/app-error'
 import { addDays, diffDays, taipeiStartOfDay } from '../../common/time/taipei-time'
-import { isCheckViolation, isExclusionViolation } from '../../database/database-errors'
+import { isCheckViolation, isExclusionViolation, isForeignKeyViolation } from '../../database/database-errors'
 import { lockRowForUpdate } from '../../database/locking'
 import { PrismaService } from '../../database/prisma.service'
 import { runInTransaction, runInTransactionWithRetry, type TransactionClient } from '../../database/transactions'
@@ -22,23 +22,32 @@ import type {
   AdminSlotDetailDto,
   AdminSlotDto,
   AdminSlotListQueryDto,
+  BatchCreateSlotsDto,
+  BulkDeleteSlotsDto,
   CopySlotsDto,
   CreateSlotDto,
   PublicSlotDto,
   PublicSlotsDto,
   PublicSlotsQueryDto,
+  SlotBatchItemDto,
+  SlotBatchResultDto,
+  SlotBulkDeleteResultDto,
   SlotCopyItemDto,
   SlotCopyResultDto,
   UpdateSlotDto,
 } from './dto/slot.dto'
-import { buildSlotRange, formatSlotLabel, shiftToDate, toSlotClock } from './slot-time'
+import { assertNotBlocked, type BlockingSchedule, findBlockingSchedules } from '../internal-schedules/schedule-blocking'
+import { type AcceptedRange, END_BEFORE_START_MESSAGE, judgePlannedRange, slotOverlapMessage } from './slot-plan'
+import { buildSlotRange, formatSlotLabel, shiftToDate, taipeiInstant, toSlotClock } from './slot-time'
 
 const OVERLAP_CONSTRAINT = 'appointment_slots_no_overlap'
 const ADMIN_LIST_MAX_DAYS = 93
 const ADMIN_LIST_MAX_ROWS = 2000
 const COPY_MAX_ITEMS = 500
 const SLOT_NOT_FOUND = '找不到此時段'
+const SLOT_IN_USE_MESSAGE = '此時段有預約紀錄，不能刪除；可以改為關閉'
 const COPY_SIBLING_OVERLAP = '與本次複製的其他時段重疊'
+const BATCH_SIBLING_OVERLAP = '與本次建立的其他時段重疊'
 const SLOT_AUDIT_RESOURCE = 'appointment_slot'
 
 interface TimeRange {
@@ -168,6 +177,7 @@ export class SlotsService {
       const slotId = await runInTransactionWithRetry(this.prisma, async (tx) => {
         await assertServicesExist(tx, serviceIds)
         await assertNoOverlap(tx, range, undefined)
+        await assertNotBlocked(tx, range)
         const slot = await tx.appointmentSlot.create({
           data: {
             startsAt: range.startsAt,
@@ -236,6 +246,8 @@ export class SlotsService {
             if (range.startsAt.getTime() <= now.getTime()) throw AppError.validation({ startTime: ['不能改到已開始的時間'] })
             attemptedRange = range
             await assertNoOverlap(tx, range, id)
+            // 只在時間有變動時檢查內部行程：已在行程內的時段仍可修改名額、開關等設定
+            await assertNotBlocked(tx, range)
             data.startsAt = range.startsAt
             data.endsAt = range.endsAt
             changes.startsAt = { from: slot.startsAt.toISOString(), to: range.startsAt.toISOString() }
@@ -317,21 +329,13 @@ export class SlotsService {
     }
     planned.sort((a, b) => a.range.startsAt.getTime() - b.range.startsAt.getTime() || a.source.id.localeCompare(b.source.id))
 
-    // 一次讀出整段期間的既有時段，在記憶體比對重疊；實際建立時仍由資料庫限制把關
-    const first = planned[0]
-    const last = planned.reduce((max, item) => (item.range.endsAt > max ? item.range.endsAt : max), new Date(0))
-    const existing: Array<{ id: string; startsAt: Date; endsAt: Date }> =
-      first === undefined
-        ? []
-        : await this.prisma.appointmentSlot.findMany({
-            where: { startsAt: { lt: last }, endsAt: { gt: first.range.startsAt } },
-            select: { id: true, startsAt: true, endsAt: true },
-          })
+    // 一次讀出整段期間的既有時段與內部行程，在記憶體比對重疊；實際建立時仍由資料庫限制把關
+    const { existing, schedules } = await this.loadPlanningContext(planned.map((item) => item.range))
 
     const items: SlotCopyItemDto[] = []
     // 本次複製已接受的項目（預覽：預計建立，id 為 null；執行：已建立）。
     // 與 existing（複製前就存在的時段）分開，執行與預覽才會回報相同的衝突訊息
-    const accepted: Array<TimeRange & { id: string | null }> = []
+    const accepted: AcceptedRange[] = []
     const createdIds: string[] = []
     for (const item of planned) {
       const base = {
@@ -341,36 +345,14 @@ export class SlotsService {
         startsAt: item.range.startsAt.toISOString(),
         endsAt: item.range.endsAt.toISOString(),
       }
-      if (item.range.startsAt.getTime() <= now.getTime()) {
-        items.push({ ...base, status: 'INVALID', message: '時間已過，不能建立', conflictSlotIds: [], createdSlotId: null })
-        continue
-      }
-      const conflicts = existing.filter((slot) => overlaps(slot, item.range))
-      if (conflicts.length > 0) {
-        items.push({
-          ...base,
-          status: 'CONFLICT',
-          message: `與既有時段重疊：${conflicts.map((slot) => formatSlotLabel(slot.startsAt, slot.endsAt)).join('、')}`,
-          conflictSlotIds: conflicts.map((slot) => slot.id),
-          createdSlotId: null,
-        })
-        continue
-      }
-      const siblings = accepted.filter((range) => overlaps(range, item.range))
-      if (siblings.length > 0) {
-        items.push({
-          ...base,
-          status: 'CONFLICT',
-          message: COPY_SIBLING_OVERLAP,
-          // 執行時重疊的同批時段已建立，附上編號；預覽時尚未建立，沒有編號
-          conflictSlotIds: siblings.flatMap((sibling) => (sibling.id === null ? [] : [sibling.id])),
-          createdSlotId: null,
-        })
+      const verdict = judgePlannedRange(item.range, { now, existing, schedules, accepted, siblingMessage: COPY_SIBLING_OVERLAP })
+      if (verdict.status !== 'OK') {
+        items.push({ ...base, ...verdict, createdSlotId: null })
         continue
       }
       if (dto.dryRun) {
         accepted.push({ ...item.range, id: null })
-        items.push({ ...base, status: 'READY', message: null, conflictSlotIds: [], createdSlotId: null })
+        items.push({ ...base, status: 'READY', message: null, conflictSlotIds: [], conflictScheduleIds: [], createdSlotId: null })
         continue
       }
       try {
@@ -390,18 +372,10 @@ export class SlotsService {
         )
         accepted.push(created)
         createdIds.push(created.id)
-        items.push({ ...base, status: 'CREATED', message: null, conflictSlotIds: [], createdSlotId: created.id })
+        items.push({ ...base, status: 'CREATED', message: null, conflictSlotIds: [], conflictScheduleIds: [], createdSlotId: created.id })
       } catch (error) {
         // 併發建立的重疊時段：逐項回報，不中斷其他項目
-        if (!isExclusionViolation(error, OVERLAP_CONSTRAINT)) throw error
-        const concurrent = await findOverlapping(this.prisma, item.range, undefined)
-        items.push({
-          ...base,
-          status: 'CONFLICT',
-          message: `與既有時段重疊：${concurrent.map((slot) => formatSlotLabel(slot.startsAt, slot.endsAt)).join('、')}`,
-          conflictSlotIds: concurrent.map((slot) => slot.id),
-          createdSlotId: null,
-        })
+        items.push({ ...base, ...(await this.concurrentConflict(error, item.range)), createdSlotId: null })
       }
     }
 
@@ -424,7 +398,206 @@ export class SlotsService {
     return { dryRun: dto.dryRun, items, okCount, failedCount: items.length - okCount }
   }
 
+  // 同一天建立多個時段（快速排一天）；每個項目獨立建立，衝突項目逐項回報
+  async batchCreate(
+    dto: BatchCreateSlotsDto,
+    actorId: string,
+    requestId: string | undefined,
+    now: Date = new Date(),
+  ): Promise<SlotBatchResultDto> {
+    const serviceIds = dto.serviceIds.map((id) => id.toLowerCase())
+    await assertServicesExist(this.prisma, serviceIds)
+
+    const planned = dto.items
+      .map((item) => ({
+        startTime: item.startTime,
+        endTime: item.endTime,
+        startsAt: taipeiInstant(dto.date, item.startTime),
+        endsAt: taipeiInstant(dto.date, item.endTime),
+      }))
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.endsAt.getTime() - b.endsAt.getTime())
+    const { existing, schedules } = await this.loadPlanningContext(planned.filter((item) => item.endsAt > item.startsAt))
+
+    const items: SlotBatchItemDto[] = []
+    const accepted: AcceptedRange[] = []
+    const createdIds: string[] = []
+    for (const item of planned) {
+      const range = { startsAt: item.startsAt, endsAt: item.endsAt }
+      const base = {
+        startTime: item.startTime,
+        endTime: item.endTime,
+        startsAt: item.startsAt.toISOString(),
+        endsAt: item.endsAt.toISOString(),
+      }
+      if (item.endsAt.getTime() <= item.startsAt.getTime()) {
+        items.push({
+          ...base,
+          status: 'INVALID',
+          message: END_BEFORE_START_MESSAGE,
+          conflictSlotIds: [],
+          conflictScheduleIds: [],
+          createdSlotId: null,
+        })
+        continue
+      }
+      const verdict = judgePlannedRange(range, { now, existing, schedules, accepted, siblingMessage: BATCH_SIBLING_OVERLAP })
+      if (verdict.status !== 'OK') {
+        items.push({ ...base, ...verdict, createdSlotId: null })
+        continue
+      }
+      if (dto.dryRun) {
+        accepted.push({ ...range, id: null })
+        items.push({ ...base, status: 'READY', message: null, conflictSlotIds: [], conflictScheduleIds: [], createdSlotId: null })
+        continue
+      }
+      try {
+        const created = await runInTransaction(this.prisma, (tx) =>
+          tx.appointmentSlot.create({
+            data: {
+              startsAt: range.startsAt,
+              endsAt: range.endsAt,
+              capacity: dto.capacity ?? 1,
+              isOpen: dto.isOpen ?? true,
+              internalNote: dto.internalNote ?? null,
+              createdById: actorId,
+              slotServices: { create: serviceIds.map((serviceId) => ({ serviceId })) },
+            },
+            select: { id: true, startsAt: true, endsAt: true },
+          }),
+        )
+        accepted.push(created)
+        createdIds.push(created.id)
+        items.push({ ...base, status: 'CREATED', message: null, conflictSlotIds: [], conflictScheduleIds: [], createdSlotId: created.id })
+      } catch (error) {
+        items.push({ ...base, ...(await this.concurrentConflict(error, range)), createdSlotId: null })
+      }
+    }
+
+    if (!dto.dryRun) {
+      await this.audit.record({
+        actorId,
+        resourceType: SLOT_AUDIT_RESOURCE,
+        resourceId: null,
+        action: 'slot.batch_created',
+        changes: { date: dto.date, createdSlotIds: createdIds, failedCount: items.length - createdIds.length },
+        requestId: requestId ?? null,
+      })
+    }
+    const okCount = items.filter((item) => item.status === 'READY' || item.status === 'CREATED').length
+    return { dryRun: dto.dryRun, items, okCount, failedCount: items.length - okCount }
+  }
+
+  // 刪除時段：只有從未有預約紀錄的時段可以刪除，否則只能關閉
+  async remove(id: string, expectedVersion: number, actorId: string, requestId: string | undefined): Promise<void> {
+    try {
+      await runInTransactionWithRetry(this.prisma, async (tx) => {
+        // 與申請、改期相同：先 FOR UPDATE 鎖時段，再檢查預約紀錄
+        if (!(await lockRowForUpdate(tx, 'appointment_slots', id))) throw new AppError('NOT_FOUND', SLOT_NOT_FOUND)
+        const slot = await tx.appointmentSlot.findUniqueOrThrow({ where: { id }, include: slotWithServices })
+        if (slot.version !== expectedVersion) throw new AppError('EDIT_CONFLICT')
+        if (await hasAppointmentHistory(tx, id)) throw new AppError('SLOT_IN_USE', SLOT_IN_USE_MESSAGE)
+        await tx.appointmentSlot.delete({ where: { id } })
+        await this.audit.record(
+          {
+            actorId,
+            resourceType: SLOT_AUDIT_RESOURCE,
+            resourceId: id,
+            action: 'slot.deleted',
+            changes: deletedSnapshot(slot),
+            requestId: requestId ?? null,
+          },
+          tx,
+        )
+      })
+    } catch (error) {
+      // 預約紀錄的外鍵（RESTRICT）擋下刪除：與事先檢查相同結果
+      if (isForeignKeyViolation(error)) throw new AppError('SLOT_IN_USE', SLOT_IN_USE_MESSAGE)
+      throw error
+    }
+  }
+
+  // 一次刪除多個時段（復原「新增」用）；每個時段各自判斷，不檢查版本
+  async bulkDelete(dto: BulkDeleteSlotsDto, actorId: string, requestId: string | undefined): Promise<SlotBulkDeleteResultDto> {
+    const ids = [...new Set(dto.slotIds.map((id) => id.toLowerCase()))]
+    const deletedIds: string[] = []
+    const deletedSlots: Array<Record<string, unknown>> = []
+    const skipped: SlotBulkDeleteResultDto['skipped'] = []
+    for (const id of ids) {
+      let outcome: 'NOT_FOUND' | 'IN_USE' | SlotWithServices
+      try {
+        outcome = await runInTransactionWithRetry(this.prisma, async (tx) => {
+          if (!(await lockRowForUpdate(tx, 'appointment_slots', id))) return 'NOT_FOUND' as const
+          const slot = await tx.appointmentSlot.findUniqueOrThrow({ where: { id }, include: slotWithServices })
+          if (await hasAppointmentHistory(tx, id)) return 'IN_USE' as const
+          await tx.appointmentSlot.delete({ where: { id } })
+          return slot
+        })
+      } catch (error) {
+        if (!isForeignKeyViolation(error)) throw error
+        outcome = 'IN_USE'
+      }
+      if (outcome === 'NOT_FOUND') {
+        skipped.push({ id, reason: 'NOT_FOUND', message: SLOT_NOT_FOUND })
+      } else if (outcome === 'IN_USE') {
+        skipped.push({ id, reason: 'IN_USE', message: SLOT_IN_USE_MESSAGE })
+      } else {
+        deletedIds.push(id)
+        deletedSlots.push({ id, ...slotSnapshot(outcome) })
+      }
+    }
+
+    await this.audit.record({
+      actorId,
+      resourceType: SLOT_AUDIT_RESOURCE,
+      resourceId: null,
+      action: 'slot.bulk_deleted',
+      changes: {
+        deletedIds,
+        skipped: skipped.map(({ id, reason }) => ({ id, reason })),
+        slots: deletedSlots,
+      },
+      requestId: requestId ?? null,
+    })
+    return { deletedIds, skipped }
+  }
+
   // ---- 內部 ----
+
+  // 複製／批次建立：一次讀出涵蓋所有項目的既有時段與內部行程
+  private async loadPlanningContext(
+    ranges: readonly TimeRange[],
+  ): Promise<{ existing: Array<{ id: string; startsAt: Date; endsAt: Date }>; schedules: BlockingSchedule[] }> {
+    if (ranges.length === 0) return { existing: [], schedules: [] }
+    const window = {
+      startsAt: new Date(Math.min(...ranges.map((range) => range.startsAt.getTime()))),
+      endsAt: new Date(Math.max(...ranges.map((range) => range.endsAt.getTime()))),
+    }
+    const [existing, schedules] = await Promise.all([
+      // 依開始時間排序：衝突訊息與 conflictSlotIds 的順序固定（與預覽站相同）
+      this.prisma.appointmentSlot.findMany({
+        where: { startsAt: { lt: window.endsAt }, endsAt: { gt: window.startsAt } },
+        orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, startsAt: true, endsAt: true },
+      }),
+      findBlockingSchedules(this.prisma, window),
+    ])
+    return { existing, schedules }
+  }
+
+  // 逐項建立時被併發建立的重疊時段擋下：改為回報衝突，不中斷其他項目
+  private async concurrentConflict(
+    error: unknown,
+    range: TimeRange,
+  ): Promise<{ status: 'CONFLICT'; message: string; conflictSlotIds: string[]; conflictScheduleIds: string[] }> {
+    if (!isExclusionViolation(error, OVERLAP_CONSTRAINT)) throw error
+    const concurrent = await findOverlapping(this.prisma, range, undefined)
+    return {
+      status: 'CONFLICT',
+      message: slotOverlapMessage(concurrent),
+      conflictSlotIds: concurrent.map((slot) => slot.id),
+      conflictScheduleIds: [],
+    }
+  }
 
   // 最後一次建立或修改此時段的稽核操作者；複製建立的時段沒有個別紀錄，退回 created_by
   private async lastEditor(client: DbClient, id: string, createdById: string | null): Promise<AuditActor | null> {
@@ -438,18 +611,27 @@ export class SlotsService {
     if (slots.length === 0) return []
     const ids = slots.map((slot) => slot.id)
     // 預約紀錄以占用計算（多時段預約的每個時段都算）；改期離開的時段由紀錄的第一／最後時段判斷
-    const [services, activeCounts, totals, movedAway, movedAwayEnd] = await Promise.all([
+    const [services, activeCounts, totals, movedAway, movedAwayEnd, movedTo, movedToEnd] = await Promise.all([
       serviceMap(client),
       countActiveBySlot(client, ids),
       client.appointmentSlotHold.groupBy({ by: ['slotId'], where: { slotId: { in: ids } }, _count: { _all: true } }),
       client.appointmentLog.groupBy({ by: ['fromSlotId'], where: { fromSlotId: { in: ids } }, _count: { _all: true } }),
       client.appointmentLog.groupBy({ by: ['fromEndSlotId'], where: { fromEndSlotId: { in: ids } }, _count: { _all: true } }),
+      client.appointmentLog.groupBy({ by: ['toSlotId'], where: { toSlotId: { in: ids } }, _count: { _all: true } }),
+      client.appointmentLog.groupBy({ by: ['toEndSlotId'], where: { toEndSlotId: { in: ids } }, _count: { _all: true } }),
     ])
     const totalBySlot = new Map(totals.map((group) => [group.slotId, group._count._all]))
     const movedBySlot = new Map<string | null, number>(movedAway.map((group) => [group.fromSlotId, group._count._all]))
     for (const group of movedAwayEnd) {
       movedBySlot.set(group.fromEndSlotId, (movedBySlot.get(group.fromEndSlotId) ?? 0) + group._count._all)
     }
+    // 可刪除：沒有占用，也不被任何預約紀錄（改期前後的第一／最後時段）引用（與 hasAppointmentHistory 相同規則）
+    const loggedSlots = new Set<string | null>([
+      ...movedAway.map((group) => group.fromSlotId),
+      ...movedAwayEnd.map((group) => group.fromEndSlotId),
+      ...movedTo.map((group) => group.toSlotId),
+      ...movedToEnd.map((group) => group.toEndSlotId),
+    ])
     const order = [...services.keys()]
 
     return slots.map((slot) => {
@@ -472,6 +654,7 @@ export class SlotsService {
         remaining: Math.max(0, slot.capacity - active),
         appointmentCount: total,
         timeLocked: total > 0 || (movedBySlot.get(slot.id) ?? 0) > 0,
+        deletable: total === 0 && !loggedSlots.has(slot.id),
         version: slot.version,
         createdAt: slot.createdAt.toISOString(),
         updatedAt: slot.updatedAt.toISOString(),
@@ -497,9 +680,9 @@ async function serviceMap(client: DbClient): Promise<Map<string, BookingServiceS
   return new Map(summaries.map((summary) => [summary.id, summary]))
 }
 
-async function assertServicesExist(tx: TransactionClient, serviceIds: readonly string[]): Promise<void> {
+async function assertServicesExist(client: DbClient, serviceIds: readonly string[]): Promise<void> {
   if (serviceIds.length === 0) return
-  const found = await tx.bookingService.count({ where: { id: { in: [...serviceIds] } } })
+  const found = await client.bookingService.count({ where: { id: { in: [...serviceIds] } } })
   if (found !== new Set(serviceIds).size) throw AppError.validation({ serviceIds: ['包含不存在的服務'] })
 }
 
@@ -579,8 +762,20 @@ async function applyServiceChange(
   return { from: [...current].sort(), to: [...next].sort() }
 }
 
-function overlaps(a: TimeRange, b: TimeRange): boolean {
-  return a.startsAt.getTime() < b.endsAt.getTime() && b.startsAt.getTime() < a.endsAt.getTime()
+// 刪除前的時段設定，供稽核紀錄追溯
+function slotSnapshot(slot: SlotWithServices): Record<string, unknown> {
+  return {
+    startsAt: slot.startsAt.toISOString(),
+    endsAt: slot.endsAt.toISOString(),
+    capacity: slot.capacity,
+    isOpen: slot.isOpen,
+    internalNote: slot.internalNote,
+    serviceIds: slot.slotServices.map(({ serviceId }) => serviceId).sort(),
+  }
+}
+
+function deletedSnapshot(slot: SlotWithServices): Record<string, { from: unknown; to: null }> {
+  return Object.fromEntries(Object.entries(slotSnapshot(slot)).map(([key, value]) => [key, { from: value, to: null }]))
 }
 
 function pickClock(range: TimeRange): { startTime: string; endTime: string } {

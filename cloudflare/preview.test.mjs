@@ -534,6 +534,178 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     assert.deepEqual(copied.items.map((i) => i.status), ['CONFLICT', 'CONFLICT', 'CREATED', 'CREATED'])
     assert.equal((await read(slotApi + '?from=' + target + '&to=' + target)).length, 2)
 
+    // 內部行程：建立、驗證、列表與單筆
+    const schedules = '/api/v1/admin/internal-schedules'
+    const [dayA, dayB, dayC] = [taipeiDate(5), taipeiDate(6), taipeiDate(7)]
+    const outing = (
+      await json(await post(schedules, { title: '  法師外出  ', date: dayA, allDay: false, startTime: '09:00', endTime: '12:00' }), 201)
+    ).data
+    assert.equal(outing.title, '法師外出')
+    assert.deepEqual([outing.note, outing.date, outing.startTime, outing.endTime, outing.version], [null, dayA, '09:00', '12:00', 1])
+    const retreat = (await json(await post(schedules, { title: '閉關', note: ' 不接受預約 ', date: dayB, allDay: true, startTime: '10:00' }), 201)).data
+    assert.deepEqual([retreat.allDay, retreat.startTime, retreat.endTime, retreat.note], [true, null, null, '不接受預約'])
+    assert.equal(retreat.startsAt, new Date(dayB + 'T00:00:00+08:00').toISOString())
+    assert.equal(retreat.endsAt, new Date(dayC + 'T00:00:00+08:00').toISOString())
+    const missingTimes = (await json(await post(schedules, { title: '缺時間', date: dayA, allDay: false }), 400)).error
+    assert.deepEqual(Object.keys(missingTimes.fieldErrors).sort(), ['endTime', 'startTime'])
+    const backwards = await post(schedules, { title: '顛倒', date: dayA, allDay: false, startTime: '12:00', endTime: '11:00' })
+    assert.ok((await json(backwards, 400)).error.fieldErrors.endTime)
+    assert.ok((await json(await post(schedules, { title: '   ', date: dayA, allDay: true }), 400)).error.fieldErrors.title)
+    assert.deepEqual((await read(schedules + '?from=' + dayA + '&to=' + dayB)).map((s) => s.id), [outing.id, retreat.id])
+    assert.deepEqual((await read(schedules + '?from=' + dayB + '&to=' + dayB)).map((s) => s.id), [retreat.id])
+    assert.equal((await send(schedules + '?from=' + dayB + '&to=' + dayA)).status, 400)
+    assert.equal((await send(schedules)).status, 400)
+    assert.equal((await read(schedules + '/' + outing.id)).title, '法師外出')
+    assert.equal((await json(await send(schedules + '/' + crypto.randomUUID()), 404)).error.message, '找不到此內部行程')
+
+    // 時段不能建立或移入內部行程的時間；先檢查時段重疊；前後相接可以；既有時段的其他欄位仍可修改
+    const blockedSlot = (await json(await post(slotApi, { date: dayA, startTime: '10:00', endTime: '11:00', serviceIds: [serviceId] }), 409)).error
+    assert.equal(blockedSlot.code, 'SLOT_BLOCKED')
+    assert.equal(blockedSlot.message, '這段時間有內部行程：法師外出 09:00–12:00')
+    assert.deepEqual(blockedSlot.fieldErrors.startTime, [blockedSlot.message])
+    const allDayBlocked = (await json(await post(slotApi, { date: dayB, startTime: '18:00', endTime: '19:00', serviceIds: [serviceId] }), 409)).error
+    assert.equal(allDayBlocked.message, '這段時間有內部行程：閉關 整天')
+    const noon = await makeSlot('12:00', '13:00', 1, dayA)
+    assert.equal(noon.deletable, true)
+    const afternoon = await makeSlot('13:00', '14:00', 1, dayA)
+    const meeting = (await json(await post(schedules, { title: '會議', date: dayA, allDay: false, startTime: '13:30', endTime: '15:00' }), 201)).data
+    const overlapFirst = await post(slotApi, { date: dayA, startTime: '13:30', endTime: '14:30', serviceIds: [serviceId] })
+    assert.equal((await json(overlapFirst, 409)).error.code, 'SLOT_OVERLAP')
+    const moveIn = await patch(slotApi + '/' + noon.id, { expectedVersion: noon.version, startTime: '11:00', endTime: '12:00' })
+    assert.equal((await json(moveIn, 409)).error.code, 'SLOT_BLOCKED')
+    const kept = (await json(await patch(slotApi + '/' + afternoon.id, { expectedVersion: afternoon.version, capacity: 3 }))).data
+    assert.equal(kept.capacity, 3)
+
+    // 複製到有內部行程的日期：預覽與實際建立都回報衝突並列出行程
+    const copyBlocked = { sourceSlotIds: [slotA.id], targetDates: [dayB, dayA], dryRun: true }
+    for (const dryRun of [true, false]) {
+      const result = (await json(await post(slotApi + '/copy', { ...copyBlocked, dryRun }))).data
+      assert.deepEqual(result.items.map((i) => [i.targetDate, i.status, i.conflictScheduleIds]), [
+        [dayA, 'CONFLICT', [outing.id]],
+        [dayB, 'CONFLICT', [retreat.id]],
+      ])
+      assert.equal(result.items[0].message, '與內部行程重疊：法師外出 09:00–12:00')
+      assert.equal(result.items[1].message, '與內部行程重疊：閉關 整天')
+    }
+    assert.deepEqual(preview.items.map((i) => i.conflictScheduleIds), [[], [], [], []])
+
+    // 複製寫入時原時段已不存在：該項不算建立，操作紀錄只列實際建立的時段。
+    // 以觸發器略過寫入，模擬預覽後原時段被刪除（無法在測試中穩定重現同時刪除）。
+    const skipNote = '測試略過寫入'
+    await json(await patch(slotApi + '/' + afternoon.id, { expectedVersion: kept.version, internalNote: skipNote }))
+    await db
+      .prepare(`CREATE TRIGGER test_skip_copy BEFORE INSERT ON slots WHEN NEW.internal_note='${skipNote}' BEGIN SELECT RAISE(IGNORE); END`)
+      .run()
+    try {
+      const dayD = taipeiDate(8)
+      const partial = (await json(await post(slotApi + '/copy', { sourceSlotIds: [noon.id, afternoon.id], targetDates: [dayD], dryRun: false }))).data
+      assert.deepEqual(partial.items.map((i) => [i.startTime, i.status, i.message]), [
+        ['12:00', 'CREATED', null],
+        ['13:00', 'INVALID', '原時段已不存在'],
+      ])
+      assert.equal(partial.items[1].createdSlotId, null)
+      assert.deepEqual([partial.okCount, partial.failedCount], [1, 1])
+      assert.deepEqual((await read(slotApi + '?from=' + dayD + '&to=' + dayD)).map((s) => s.id), [partial.items[0].createdSlotId])
+      const copyLog = (await read(logs + '?category=slot')).find((l) => l.action === 'slot.copied').changes
+      assert.deepEqual([copyLog.createdSlotIds, copyLog.failedCount], [[partial.items[0].createdSlotId], 1])
+    } finally {
+      await db.prepare('DROP TRIGGER test_skip_copy').run()
+    }
+
+    // 修改內部行程：版本衝突、改成有時間須填時間、沒有變化不遞增版本；刪除後可在原時間建立時段
+    const editSchedule = (id, body) => patch(schedules + '/' + id, body)
+    assert.equal((await json(await editSchedule(retreat.id, { expectedVersion: 9, title: '改' }), 409)).error.code, 'EDIT_CONFLICT')
+    assert.ok((await json(await editSchedule(retreat.id, { expectedVersion: 1, allDay: false }), 400)).error.fieldErrors.startTime)
+    const timed = (await json(await editSchedule(retreat.id, { expectedVersion: 1, allDay: false, startTime: '08:00', endTime: '09:00' }))).data
+    assert.deepEqual([timed.allDay, timed.startTime, timed.endTime, timed.version], [false, '08:00', '09:00', 2])
+    const moved = (await json(await editSchedule(retreat.id, { expectedVersion: 2, date: dayC }))).data
+    assert.deepEqual([moved.date, moved.startTime, moved.endTime, moved.version], [dayC, '08:00', '09:00', 3])
+    assert.equal((await json(await editSchedule(retreat.id, { expectedVersion: 3, title: '閉關' }))).data.version, 3)
+    assert.equal((await send(schedules + '/' + meeting.id + '?expectedVersion=2', token, { method: 'DELETE', headers })).status, 409)
+    assert.equal((await send(schedules + '/' + meeting.id, token, { method: 'DELETE', headers })).status, 400)
+    assert.equal((await send(schedules + '/' + meeting.id + '?expectedVersion=1', token, { method: 'DELETE', headers })).status, 204)
+    assert.equal((await send(schedules + '/' + meeting.id)).status, 404)
+    await makeSlot('14:00', '15:00', 1, dayA)
+    await makeSlot('18:00', '19:00', 1, dayB)
+
+    // 快速排一天：依開始時間排序，逐項回報；預覽與實際建立一致
+    const batchApi = slotApi + '/batch'
+    const batchBody = {
+      date: dayC,
+      items: [
+        { startTime: '10:00', endTime: '11:00' },
+        { startTime: '08:30', endTime: '09:30' },
+        { startTime: '09:00', endTime: '10:00' },
+        { startTime: '09:30', endTime: '10:30' },
+        { startTime: '12:00', endTime: '11:00' },
+      ],
+      capacity: 2,
+      serviceIds: [serviceId],
+      internalNote: '  快速排程  ',
+      dryRun: true,
+    }
+    const expectStatuses = (ready) => [
+      ['08:30', 'CONFLICT'],
+      ['09:00', ready],
+      ['09:30', 'CONFLICT'],
+      ['10:00', ready],
+      ['12:00', 'INVALID'],
+    ]
+    const dry = (await json(await post(batchApi, batchBody))).data
+    assert.deepEqual(dry.items.map((i) => [i.startTime, i.status]), expectStatuses('READY'))
+    assert.deepEqual([dry.dryRun, dry.okCount, dry.failedCount], [true, 2, 3])
+    assert.deepEqual(dry.items[0].conflictScheduleIds, [retreat.id])
+    assert.equal(dry.items[0].message, '與內部行程重疊：閉關 08:00–09:00')
+    assert.equal(dry.items[2].message, '與本次建立的其他時段重疊')
+    assert.equal(dry.items[4].message, '結束時間必須晚於開始時間')
+    assert.equal((await read(slotApi + '?from=' + dayC + '&to=' + dayC)).length, 0)
+    const unknownService = await post(batchApi, { ...batchBody, serviceIds: [crypto.randomUUID()] })
+    assert.ok((await json(unknownService, 400)).error.fieldErrors.serviceIds)
+    assert.equal((await post(batchApi, { ...batchBody, items: [] })).status, 400)
+    const past = (await json(await post(batchApi, { ...batchBody, date: taipeiDate(-1) }))).data
+    assert.equal(past.items[0].message, '時間已過，不能建立')
+    const made = (await json(await post(batchApi, { ...batchBody, dryRun: false }))).data
+    assert.deepEqual(made.items.map((i) => [i.startTime, i.status]), expectStatuses('CREATED'))
+    assert.deepEqual(made.items[2].conflictSlotIds, [made.items[1].createdSlotId])
+    const daySlots = await read(slotApi + '?from=' + dayC + '&to=' + dayC)
+    assert.deepEqual(daySlots.map((s) => s.id), [made.items[1].createdSlotId, made.items[3].createdSlotId])
+    assert.ok(daySlots.every((s) => s.capacity === 2 && s.isOpen && s.internalNote === '快速排程' && s.deletable))
+    assert.match((await json(await post(batchApi, batchBody))).data.items[1].message, /^與既有時段重疊/)
+
+    // 刪除時段：沒有預約紀錄才可刪除；版本衝突；有紀錄的時段只能關閉
+    const [first9, second10] = daySlots
+    const removeSlot = (id, query = '') => send(slotApi + '/' + id + query, token, { method: 'DELETE', headers })
+    assert.equal((await removeSlot(first9.id)).status, 400)
+    assert.equal((await json(await removeSlot(first9.id, '?expectedVersion=' + (first9.version + 1)), 409)).error.code, 'EDIT_CONFLICT')
+    assert.equal((await removeSlot(first9.id, '?expectedVersion=' + first9.version)).status, 204)
+    assert.equal((await removeSlot(first9.id, '?expectedVersion=' + first9.version)).status, 404)
+    assert.equal((await send(slotApi + '/' + first9.id)).status, 404)
+    const slotANow = await read(slotApi + '/' + slotA.id)
+    assert.equal(slotANow.deletable, false)
+    const inUse = (await json(await removeSlot(slotA.id, '?expectedVersion=' + slotANow.version), 409)).error
+    assert.deepEqual([inUse.code, inUse.message], ['SLOT_IN_USE', '此時段有預約紀錄，不能刪除；可以改為關閉'])
+    // 改期離開、已無占用的時段仍有紀錄
+    assert.equal((await read(slotApi + '/' + slotA.id)).appointmentCount, 0)
+
+    // 一次刪除多個：各自判斷，略過的回報原因
+    const ghost = crypto.randomUUID()
+    const bulk = (await json(await post(slotApi + '/bulk-delete', { slotIds: [second10.id, slotA.id, ghost] }))).data
+    assert.deepEqual(bulk.deletedIds, [second10.id])
+    assert.deepEqual(bulk.skipped, [
+      { id: slotA.id, reason: 'IN_USE', message: '此時段有預約紀錄，不能刪除；可以改為關閉' },
+      { id: ghost, reason: 'NOT_FOUND', message: '找不到此時段' },
+    ])
+    assert.equal((await post(slotApi + '/bulk-delete', { slotIds: [ghost, ghost] })).status, 400)
+    assert.equal((await post(slotApi + '/bulk-delete', { slotIds: [] })).status, 400)
+    assert.equal((await read(slotApi + '?from=' + dayC + '&to=' + dayC)).length, 0)
+    const slotLogs = await read(logs + '?category=slot&pageSize=100')
+    for (const action of ['slot.deleted', 'slot.bulk_deleted', 'slot.batch_created']) assert.ok(slotLogs.some((l) => l.action === action), action)
+    const bulkLog = slotLogs.find((l) => l.action === 'slot.bulk_deleted').changes
+    assert.deepEqual([bulkLog.deletedIds, bulkLog.slots.map((s) => s.id), bulkLog.skipped.length], [[second10.id], [second10.id], 2])
+    const scheduleLogs = await read(logs + '?resourceId=' + retreat.id)
+    assert.deepEqual(scheduleLogs.map((l) => l.action).sort(), ['internal_schedule.created', 'internal_schedule.updated', 'internal_schedule.updated'])
+    assert.ok((await read(logs + '?resourceId=' + meeting.id)).some((l) => l.action === 'internal_schedule.deleted'))
+
     // 下架服務前須確認未來的有效預約數
     const content = '/api/v1/admin/content/SERVICE/' + serviceEntry.id
     const impact = await read(content + '/impact')

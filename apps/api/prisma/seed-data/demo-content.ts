@@ -62,3 +62,19 @@ export const DEMO_SPECIAL_DATE_DAYS: Readonly<Record<string, number>> = {
   'qilin-wenchang': 12,
 }
 export const DEMO_SPECIAL_DATE_SLOT_TIMES: readonly string[] = ['09:30', '11:00']
+
+// ---------- 示範內部行程 ----------
+
+// 後台行事曆的內部行程（不公開）。day 為相對明天的天數；放在示範時段之外，不與示範時段重疊。
+// 已有同名行程就略過（不論日期），重跑不重複
+export const DEMO_INTERNAL_SCHEDULES: ReadonlyArray<{
+  title: string
+  note: string | null
+  day: number
+  allDay: boolean
+  startTime?: string
+  endTime?: string
+}> = [
+  { title: `${DEMO_TITLE_PREFIX}場地整理`, note: '示範內部行程，只供本機展示', day: 2, allDay: false, startTime: '12:15', endTime: '13:45' },
+  { title: `${DEMO_TITLE_PREFIX}宮務會議`, note: null, day: DEMO_SLOT_DAYS, allDay: true },
+]

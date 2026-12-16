@@ -49,6 +49,7 @@ model AdminUser {
   authTokens          AuthToken[]        @relation("AuthTokenUser")
   createdAuthTokens   AuthToken[]        @relation("AuthTokenCreatedBy")
   createdSlots        AppointmentSlot[]
+  createdSchedules    InternalSchedule[]
   appointmentLogs     AppointmentLog[]
   reviewRequests      ContentEntry[]
   createdRevisions    ContentRevision[]

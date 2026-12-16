@@ -44,7 +44,12 @@ export const AUDIT_CATEGORY_RULES: readonly CategoryRule[] = [
     actionPrefixes: ['appointment'],
     resourceTypes: ['appointment', 'appointments', 'appointment_log', 'appointment_export'],
   },
-  { category: 'slot', actionPrefixes: ['slot'], resourceTypes: ['appointment_slot', 'appointment_slots', 'slot', 'slots'] },
+  // 內部行程屬於時段行事曆，與時段同一類
+  {
+    category: 'slot',
+    actionPrefixes: ['slot', 'internal_schedule'],
+    resourceTypes: ['appointment_slot', 'appointment_slots', 'slot', 'slots', 'internal_schedule', 'internal_schedules'],
+  },
   { category: 'booking_service', actionPrefixes: ['booking_service'], resourceTypes: ['booking_service', 'booking_services'] },
   {
     category: 'content',

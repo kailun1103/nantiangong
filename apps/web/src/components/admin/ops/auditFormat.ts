@@ -44,6 +44,7 @@ export function isAuditCategory(value: string): value is AuditCategory {
 const RESOURCE_LABELS: Record<string, string> = {
   appointment: '預約',
   appointment_slot: '時段',
+  internal_schedule: '內部行程',
   booking_service: '預約服務',
   content_entry: '內容',
   content_revision: '內容版本',
@@ -107,6 +108,11 @@ const ACTION_LABELS: Record<string, string> = {
   'slot.updated': '更新時段',
   'slot.copied': '複製時段',
   'slot.deleted': '刪除時段',
+  'slot.batch_created': '快速排時段',
+  'slot.bulk_deleted': '刪除多個時段',
+  'internal_schedule.created': '新增內部行程',
+  'internal_schedule.updated': '更新內部行程',
+  'internal_schedule.deleted': '刪除內部行程',
   'booking_service.updated': '更新服務預約設定',
   'maintenance.backup_succeeded': '備份完成',
   'maintenance.backup_failed': '備份失敗',
@@ -117,6 +123,7 @@ const ACTION_LABELS: Record<string, string> = {
 const DOMAIN_LABELS: Record<string, string> = {
   appointment: '預約',
   slot: '時段',
+  internal_schedule: '內部行程',
   booking_service: '預約服務',
   content: '內容',
   media: '媒體',

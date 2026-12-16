@@ -9,6 +9,7 @@ import { BookingServicesModule } from './modules/booking-services/booking-servic
 import { ContentModule } from './modules/content/content.module'
 import { DashboardModule } from './modules/dashboard/dashboard.module'
 import { HealthModule } from './modules/health/health.module'
+import { InternalSchedulesModule } from './modules/internal-schedules/internal-schedules.module'
 import { MailModule } from './modules/mail/mail.module'
 import { MediaModule } from './modules/media/media.module'
 import { OpsModule } from './modules/ops/ops.module'
@@ -27,6 +28,7 @@ import { SlotsModule } from './modules/slots/slots.module'
     MailModule,
     BookingServicesModule,
     SlotsModule,
+    InternalSchedulesModule,
     AppointmentsModule,
     DashboardModule,
     ContentModule,

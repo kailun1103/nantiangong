@@ -6,6 +6,7 @@ import { expect, test } from '../support/fixtures.ts'
 /*
  * 後台時間欄位（TimeField）：24 小時制、可直接輸入、整天每 5 分鐘一格的選單；
  * 結束時間選單只列開始之後的時間並標示長度。活動表單另有「整日活動」勾選框。
+ * 時段行事曆的面板改用原生下拉選單（calendar/TimeSelect.tsx），同樣只列開始之後的時間並標示長度。
  */
 
 function timePayload(payload: unknown): { startTime: unknown; endTime: unknown } {
@@ -80,17 +81,22 @@ test.describe('後台時間欄位', () => {
 
   test('時段設定：結束時間選單只列開始之後的時間', async ({ page, loginAs }) => {
     await loginAs('SUPERVISOR')
+    // 舊的新增時段網址導向時段行事曆，右側（手機為下方）開啟「新增時段」
     await page.goto('/admin/slots/new')
-    const start = page.getByRole('combobox', { name: /^開始時間/ })
-    const end = page.getByRole('combobox', { name: /^結束時間/ })
+    await expect(page).toHaveURL(/\/admin\/slots\?(?:.*&)?panel=new(?:&|$)/)
+    const panel = page.getByRole('complementary', { name: '時段編輯區' })
+    await expect(panel.getByRole('heading', { name: /^新增時段/ })).toBeVisible()
+    // 時段面板的時間是 24 小時制、每 5 分鐘一格的下拉選單（calendar/TimeSelect.tsx）
+    const start = panel.getByLabel('開始', { exact: true })
+    const end = panel.getByLabel('結束', { exact: true })
 
-    await start.fill('1400')
-    await start.press('Tab')
+    await start.selectOption('14:00')
     await expect(start).toHaveValue('14:00')
 
-    await end.click()
-    const options = page.getByRole('listbox', { name: '選擇結束時間' }).getByRole('option')
-    await expect(options.first()).toHaveText('14:05（5 分鐘）')
-    await expect(options.last()).toHaveText('23:55（9 小時 55 分鐘）')
+    // 結束時間選單只列 14:00 之後，並標示長度
+    const options = end.locator('option')
+    await expect(options.first()).toHaveText('14:05（5 分）')
+    await expect(options.last()).toHaveText('23:55（9時55分）')
+    await expect(end.locator('option', { hasText: /^14:00/ })).toHaveCount(0)
   })
 })

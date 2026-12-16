@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時段設定（草稿）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --paper: #faf8f5; --paper2: #f2ede5; --paper3: #e9e1d5;
+    --ink: #2b2b2b; --soft: #57514b; --muted: #6f675e;
+    --line: #e3dbcf; --line2: #cdbfad;
+    --red: #b23a2e; --red-deep: #952e23; --red-tint: #fbf3f1; --gold: #b8975a;
+    --ok-bg: #eef4ee; --ok-fg: #3d6b47; --ok-bar: #5f9469;
+    --full-bg: #fbf0ee; --full-fg: #952e23;
+    --warn-bg: #fbf3e0; --warn-fg: #8a6116;
+    --ev-bg: #f6efe0; --ev-fg: #76592a;
+    --nt-bg: #e9eef4; --nt-fg: #3f5266; --nt-bar: #6d86a3;
+    --sans: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+    --bar: 42px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.6; letter-spacing: .02em; }
+  button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .c-open { color: var(--ink); }
+  .c-full { color: var(--full-fg); }
+  .c-closed { color: var(--muted); }
+  .c-warn { color: var(--warn-fg); }
+
+  /* 雛型工具列 */
+  .proto-bar { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 20px; background: var(--ink); color: #fff; font-size: 14px; }
+  .proto-bar .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-left: auto; }
+  .proto-bar .ck { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .proto-bar .ck input { accent-color: var(--red); width: 16px; height: 16px; }
+  .proto-bar .reset { background: transparent; border: 1px solid #555; color: #ccc; padding: 1px 12px; border-radius: 2px; }
+
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 24px 24px 80px; }
+  .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+  .crumb { margin: 0; font-size: 14px; color: var(--muted); }
+  h1 { font-size: 28px; font-weight: 500; letter-spacing: .08em; margin: 2px 0 4px; }
+  .lead { margin: 0; color: var(--soft); max-width: 760px; font-size: 15px; }
+
+
+  /* 按鈕 */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line2); background: #fff; border-radius: 2px; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--ink); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-sm { min-height: 34px; padding: 0 11px; font-size: 15px; }
+  .btn-primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--red-deep); border-color: var(--red-deep); }
+  .btn-danger { color: var(--red); border-color: #e0a49c; }
+  .btn-danger:hover:not(:disabled) { border-color: var(--red); background: var(--red-tint); }
+  .btn-danger-solid { background: var(--red); border-color: var(--red); color: #fff; }
+  .linkbtn { background: none; border: 0; padding: 2px 0; color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
+  .linkbtn.small { font-size: 14px; }
+  .iconbtn { width: 40px; height: 40px; border: 1px solid var(--line2); background: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 20px; line-height: 1; border-radius: 2px; }
+  .iconbtn:hover { border-color: var(--ink); }
+
+  /* 工具列 */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 18px 0 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line2); }
+  .seg button { min-height: 40px; padding: 0 16px; border: 0; background: #fff; }
+  .seg button + button { border-left: 1px solid var(--line2); }
+  .seg button:hover { background: var(--paper2); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .nav { display: flex; align-items: center; gap: 4px; }
+  .nav h2 { font-size: 18px; font-weight: 500; margin: 0 6px; min-width: 11.5em; text-align: center; font-variant-numeric: tabular-nums; }
+  .toolbar .grow { flex: 1; }
+  .svcsel { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+  select { height: 40px; border: 1px solid var(--line2); background: #fff; padding: 0 8px; border-radius: 2px; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+  .cal { min-width: 0; }
+
+  .cp-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--paper2); border: 1px solid var(--line); padding: 6px 12px; margin-bottom: 10px; font-size: 15px; }
+  .cp-banner .btn { margin-left: auto; }
+
+  /* 月：每格只放總覽 */
+  .month { border-top: 1px solid var(--line); border-left: 1px solid var(--line); background: #fff; }
+  .mhead, .mweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .mhead div { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--paper2); text-align: center; font-size: 14px; color: var(--soft); padding: 4px 0; }
+  .mcell { position: relative; min-height: 108px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 6px 7px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; background: #fff; min-width: 0; }
+  .mcell:hover { background: #fdfbf8; }
+  .mcell.out { background: #f7f3ed; color: var(--muted); }
+  .mcell.sel { background: var(--red-tint); outline: 2px solid var(--red); outline-offset: -2px; }
+  .mcell.drafting { outline: 2px dashed var(--red); outline-offset: -3px; }
+  .mtop { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+  .dnum { border: 0; background: none; padding: 0 4px; min-width: 26px; height: 26px; font-size: 14px; font-variant-numeric: tabular-nums; border-radius: 13px; }
+  .dnum.today { background: var(--red); color: #fff; }
+  .madd { opacity: 0; border: 1px solid var(--line2); background: #fff; width: 26px; height: 26px; line-height: 1; color: var(--soft); border-radius: 2px; font-size: 16px; padding: 0; }
+  .madd:hover { border-color: var(--red); color: var(--red); }
+  .mcell:hover .madd, .madd:focus-visible { opacity: 1; }
+  @media (hover: none) { .madd { opacity: 1; } }
+  .chip { display: block; width: 100%; text-align: left; border: 0; border-radius: 2px; padding: 0 5px; font-size: 12.5px; line-height: 21px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip:hover { filter: brightness(.96); }
+  .chip.ev { background: var(--ev-bg); color: var(--ev-fg); }
+  .chip.nt { background: var(--nt-bg); color: var(--nt-fg); }
+  .chip.ghostchip { border: 1px dashed var(--red); color: var(--red-deep); background: #fff; line-height: 19px; }
+  .msum { margin-top: auto; display: flex; flex-direction: column; gap: 1px; font-size: 13px; line-height: 1.4; }
+  .mseg { color: var(--muted); }
+  .mrem { }
+  .mrem-s { display: none; }
+  .evdot { display: none; }
+  .copying .mcell { cursor: copy; }
+  .mcell.cp-src { outline: 2px dashed var(--ink); outline-offset: -3px; background: #fff; }
+  .mcell.cp-tgt { background: #fff6f4; outline: 2px solid var(--red); outline-offset: -2px; }
+  .mcell.cp-no { cursor: not-allowed; }
+  .cptag { font-size: 12px; font-weight: 500; padding: 0 6px; border-radius: 2px; align-self: flex-start; line-height: 20px; margin-top: auto; }
+  .msum + .cptag { margin-top: 3px; }
+  .cptag.ok { background: #fff; color: var(--ink); border: 1px solid var(--line2); }
+  .cptag.part { background: var(--warn-bg); color: var(--warn-fg); }
+  .cptag.bad { background: var(--full-bg); color: var(--full-fg); }
+  .cptag.src { background: var(--ink); color: #fff; }
+
+  /* 週／日 時間軸 */
+  .tg-wrap { overflow-x: auto; border: 1px solid var(--line); background: #fff; }
+  .tg { min-width: 760px; }
+  .tg.one { min-width: 0; }
+  @media (min-width: 1024px) { .tg-wrap { overflow: visible; } .tg { min-width: 0; } }
+  .tg-row { display: grid; grid-template-columns: 56px repeat(var(--n), minmax(0, 1fr)); }
+  .tg-head { position: sticky; top: var(--bar); z-index: 6; }
+  .tg-day { border: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--paper2); padding: 5px 4px; font-size: 13px; color: var(--soft); display: flex; flex-direction: column; align-items: center; line-height: 1.25; gap: 2px; }
+  .tg-day:hover { background: var(--paper3); }
+  .tg-day b { font-size: 18px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; min-width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 16px; }
+  .tg-day.today b { background: var(--red); color: #fff; }
+  .tg-day.sel { background: var(--red-tint); box-shadow: inset 0 -3px 0 var(--red); }
+  .tg-day.cp-tgt { background: #fff6f4; box-shadow: inset 0 -3px 0 var(--red); }
+  .tg-day.cp-src { box-shadow: inset 0 -3px 0 var(--ink); }
+  .tg-day .cptag { margin: 0; align-self: center; }
+  .tg-head .gut, .tg-lane .gut { border-bottom: 1px solid var(--line); background: var(--paper2); }
+  .tg-lane > div { border-left: 1px solid var(--line); border-bottom: 1px solid var(--line2); padding: 3px; min-height: 30px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tg-lane .gut { font-size: 11px; color: var(--muted); text-align: right; padding: 4px 6px 0 0; line-height: 1.3; }
+  .tg-hours { position: relative; }
+  .tg-hours span { position: absolute; right: 6px; font-size: 11px; color: var(--muted); line-height: 1; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .tg-col { position: relative; border-left: 1px solid var(--line); cursor: cell; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(#f3eee7 1px, transparent 1px); background-size: 100% var(--hour), 100% calc(var(--hour) / 2); }
+  .tg-col.past { background-color: #fbf9f6; cursor: default; }
+  .tg-col.sel { background-color: #fffaf8; }
+  .tg-col.cp-tgt { background-color: #fff6f4; }
+  .copying .tg-col { cursor: copy; }
+  .blk { position: absolute; left: 3px; right: 3px; border: 1px solid; border-radius: 2px; padding: 2px 5px; text-align: left; font-size: 12.5px; line-height: 1.35; overflow: hidden; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; }
+  .blk.t-open { background: #f3eee6; color: var(--ink); border-color: #d9ccb9; }
+  .blk.t-full { background: #f8ebe8; color: var(--full-fg); border-color: #e3b8b0; }
+  .blk.t-closed { background: #fff; color: var(--muted); border-color: var(--line2); border-style: dashed; }
+  .blk.t-closed .blk-time { text-decoration: line-through; }
+  .blk:hover { filter: brightness(.97); }
+  .blk.sel { outline: 2px solid var(--red); outline-offset: 1px; z-index: 3; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  .blk.draft { outline: 2px dashed var(--red); outline-offset: 1px; z-index: 3; }
+  .blk-time { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .blk-use { }
+  .blk-svc, .blk-names { font-size: 12px; opacity: .9; }
+  .blk-names { color: var(--ink); }
+  .one .blk { flex-direction: row; flex-wrap: wrap; column-gap: 12px; align-items: baseline; padding: 4px 10px; font-size: 14px; }
+  .one .blk-names, .one .blk-svc { font-size: 13.5px; }
+  .blk.ghost { background: #fff; border: 1px dashed var(--red); color: var(--red-deep); pointer-events: none; z-index: 4; }
+  .blk.cp-ok { background: #fff; border: 1px dashed var(--ink); color: var(--ink); pointer-events: none; z-index: 4; }
+  .blk.cp-bad { background: #fff; border: 1px dashed var(--red); color: var(--red); pointer-events: none; z-index: 4; }
+  .hover-ghost { position: absolute; left: 3px; right: 3px; border: 1px dashed var(--red); background: rgba(255,255,255,.85); color: var(--red-deep); font-size: 12px; padding: 1px 6px; pointer-events: none; z-index: 1; border-radius: 2px; }
+  .band { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; }
+  .band.ev { background: rgba(184,151,90,.13); }
+  .band.nt { background: rgba(109,134,163,.11); }
+  .now { position: absolute; left: 0; right: 0; height: 2px; background: var(--red); z-index: 5; pointer-events: none; }
+  .now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 4px; background: var(--red); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 14px; color: var(--muted); align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
+  .sw.ev { background: var(--ev-bg); border: 1px solid #ddc9a3; }
+  .sw.nt { background: var(--nt-bg); border: 1px solid #c3cfdc; }
+
+  /* 列表 */
+  .lst-wrap { overflow-x: auto; }
+  table.lst { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); font-size: 15px; }
+  .lst th { text-align: left; background: var(--paper2); font-weight: 500; color: var(--soft); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .lst td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .lst tr.sel td { background: var(--red-tint); }
+  .lst .tn { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .emptybox { border: 1px dashed var(--line2); background: #fff; padding: 32px; text-align: center; color: var(--soft); }
+
+  /* 右側面板 */
+  .panel { position: sticky; top: calc(var(--bar) + 14px); max-height: calc(100vh - var(--bar) - 28px); overflow: auto; border: 1px solid var(--line); background: #fff; overscroll-behavior: contain; }
+  .handle { display: none; }
+  .p { padding: 16px 18px 18px; }
+  .p-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+  .p h2 { font-size: 20px; font-weight: 500; margin: 2px 0; line-height: 1.4; }
+  .p h2:focus { outline: none; }
+  .p h2:focus-visible { outline: 2px solid var(--red); }
+  .kicker { font-size: 13px; color: var(--muted); margin: 0; }
+  .x { width: 36px; height: 36px; border: 0; background: none; font-size: 22px; color: var(--muted); flex: none; border-radius: 2px; }
+  .x:hover { background: var(--paper2); color: var(--ink); }
+  .x.sm { width: 28px; height: 28px; font-size: 18px; }
+  @media (min-width: 1024px) { .x.sheet-only { display: none; } }
+  .back { border: 0; background: none; padding: 6px 0; color: var(--soft); }
+  .back:hover { color: var(--red); }
+  .sum { color: var(--soft); margin: 2px 0 12px; font-size: 15px; }
+  .badge { display: inline-block; font-size: 12.5px; padding: 0 8px; border-radius: 2px; line-height: 22px; margin-left: 6px; vertical-align: 2px; font-weight: 400; white-space: nowrap; }
+  .b-open { background: var(--ok-bg); color: var(--ok-fg); }
+  .b-closed, .b-muted { background: var(--paper2); color: var(--muted); }
+  .b-full { background: var(--full-bg); color: var(--full-fg); }
+  .b-today { background: var(--red); color: #fff; }
+  .b-pend { background: var(--warn-bg); color: var(--warn-fg); }
+  .b-info { background: var(--nt-bg); color: var(--nt-fg); }
+  .dirty { font-size: 13px; color: var(--muted); vertical-align: 3px; margin-left: 10px; font-weight: 400; }
+  .h-note { font-size: 14px; color: var(--muted); margin-left: 10px; font-weight: 400; vertical-align: 2px; }
+
+  .p-items { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .item { width: 100%; text-align: left; border: 0; padding: 6px 10px; border-radius: 2px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+  .item.ev { background: var(--ev-bg); color: var(--ev-fg); }
+  .item.nt { background: var(--nt-bg); color: var(--nt-fg); }
+  .item .k { font-size: 12px; opacity: .85; }
+  .item .tm { font-size: 13px; font-variant-numeric: tabular-nums; margin-left: auto; }
+  .item:hover { filter: brightness(.97); }
+
+
+  /* 當天清單：一段一行，點開才看細節 */
+  .ps-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .ps-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 0 6px 4px 8px; }
+  .ps { border-bottom: 1px solid var(--line); }
+  .ps.exp { background: #fdfbf8; }
+  .ps.flash { animation: flash 1.4s ease-out; }
+  @keyframes flash { 0%, 30% { background: #f7f0de; } 100% { background: transparent; } }
+  .ps-line { display: flex; align-items: center; gap: 6px; padding-right: 2px; }
+  .ps-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; border: 0; background: none; padding: 9px 6px 9px 8px; text-align: left; min-height: 48px; }
+  .ps-main:hover { background: var(--paper); }
+  .ps-time { font-size: 16.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .ps.k-closed .ps-time { color: var(--muted); text-decoration: line-through; }
+  .ps-rem { font-size: 14.5px; }
+  .chev { margin-left: auto; color: var(--line2); transition: transform .15s; font-size: 16px; line-height: 1; }
+  .ps.exp .chev { transform: rotate(90deg); }
+  .ps-note1 { margin: -8px 0 8px 8px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+  .ps-more { padding: 0 12px 12px 8px; }
+  .ps-r2 { font-size: 15px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ps-svc, .ps-note { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+  .minhint { font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
+
+  .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; color: var(--soft); user-select: none; }
+  .switch input { appearance: none; -webkit-appearance: none; width: 42px; height: 24px; border-radius: 12px; background: #bdb3a6; position: relative; margin: 0; cursor: pointer; transition: background .15s; flex: none; }
+  .switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 9px; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .switch input:checked { background: #4f8a5b; }
+  .switch input:checked::after { transform: translateX(18px); }
+  .switch input:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  .ps .switch span { min-width: 2em; }
+
+  .stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--line2); background: #fff; vertical-align: middle; border-radius: 2px; }
+  .stepper button { width: 34px; min-height: 32px; border: 0; background: none; font-size: 17px; line-height: 1; }
+  .stepper button:hover:not(:disabled) { background: var(--paper2); }
+  .stepper button:disabled { color: #cfc7bc; cursor: not-allowed; }
+  .stepper output, .stepper input { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; border: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
+  .stepper input { width: 64px; height: 40px; -moz-appearance: textfield; appearance: textfield; }
+  .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .stepper.lg button { width: 42px; }
+
+  .p-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .menu { margin-top: 8px; background: #fff; border: 1px solid var(--line2); box-shadow: 0 6px 18px rgba(0,0,0,.10); padding: 4px 0; display: flex; flex-direction: column; }
+  .btn.on { box-shadow: inset 0 0 0 1px currentColor; }
+  .menu button { border: 0; background: none; text-align: left; padding: 8px 14px; font-size: 15px; }
+  .menu button:hover, .menu button:focus-visible { background: var(--paper2); }
+  .p-empty h2 { font-size: 18px; }
+  .tiplist { margin: 8px 0 0; padding-left: 1.2em; color: var(--soft); font-size: 15px; }
+  .tiplist li { margin: 3px 0; }
+
+  /* 表單 */
+  .f { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+  .lbl { display: block; font-weight: 500; font-size: 15px; margin-bottom: 4px; }
+  .req { color: var(--red); font-size: 13px; font-weight: 400; margin-left: 4px; }
+  .field { width: 100%; height: 42px; border: 1px solid var(--line2); background: #fff; border-radius: 2px; padding: 0 8px; }
+  textarea.field { height: auto; padding: 8px; resize: vertical; }
+  .field:disabled { background: var(--paper2); color: var(--muted); }
+  .field[aria-invalid="true"] { border-color: var(--red); }
+  .f-row3 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .f-row3 > :first-child { grid-column: 1 / 3; }
+  .f-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .f-help { font-size: 13.5px; color: var(--muted); margin: 4px 0 0; }
+  .err { font-size: 14px; color: var(--red); margin: 4px 0 0; }
+  .warn { font-size: 14px; color: var(--red-deep); margin-top: 6px; }
+  .warn .btn { margin-left: 4px; }
+  .info { font-size: 14px; color: var(--muted); margin-top: 4px; }
+  .lock { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+  .fs { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .pills { display: flex; flex-wrap: wrap; gap: 2px 20px; margin-top: 4px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; font-size: 15px; }
+  .pill input { width: 18px; height: 18px; margin: 0; accent-color: var(--red); }
+  .spsvc { margin-top: 8px; }
+  .spsvc summary { cursor: pointer; font-size: 14px; color: var(--soft); padding: 2px 0; }
+  .f-actions { position: sticky; bottom: -18px; background: #fff; padding: 12px 0 6px; border-top: 1px solid var(--line); display: flex; gap: 8px; z-index: 2; margin-bottom: -6px; }
+  .f-more { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .bk { list-style: none; margin: 6px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  .bk li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--red); }
+  .bp { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .pv { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 2px; margin: 3px 4px 0 0; font-variant-numeric: tabular-nums; }
+  .pv.ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .pv.bad { background: var(--full-bg); color: var(--full-fg); text-decoration: line-through; }
+
+  /* 複製 */
+  .cp-what p { margin: 0; }
+  .cp-srcs { display: grid; gap: 6px; margin-top: 8px; }
+  .cp-srcs label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line2); padding: 6px 10px; cursor: pointer; font-size: 15px; border-radius: 2px; }
+  .cp-srcs label:has(input:checked) { border-color: var(--red); background: #fffaf9; }
+  .cp-srcs input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--red); flex: none; }
+  .cp-srcs b { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .cp-srcs small { display: block; font-size: 12.5px; color: var(--muted); }
+  .qchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .hintbox { background: var(--red-tint); border: 1px dashed var(--red); padding: 7px 10px; font-size: 14px; margin: 10px 0 0; }
+  .quick { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; font-size: 14.5px; }
+  .quick .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .quick input[type="date"] { height: 34px; border: 1px solid var(--line2); padding: 0 6px; background: #fff; border-radius: 2px; }
+  .wkpick { display: inline-flex; gap: 2px; }
+  .wkpick label { cursor: pointer; }
+  .wkpick input { position: absolute; opacity: 0; pointer-events: none; }
+  .wkpick span { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border: 1px solid var(--line2); font-size: 13px; background: #fff; border-radius: 2px; }
+  .wkpick input:checked + span { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .wkpick input:focus-visible + span { outline: 2px solid var(--red); outline-offset: 1px; }
+  .cp-sum { margin-top: 14px; border: 1px solid var(--line); background: var(--paper); padding: 10px 12px; }
+  .cp-sum p { margin: 0; font-size: 15px; }
+  .cp-sumact { display: flex; gap: 16px; margin-top: 4px; }
+  .cp-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); max-height: 260px; overflow: auto; }
+  .cp-list li { display: grid; grid-template-columns: 6.2em 1fr auto; gap: 0 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+  .cp-list .d { font-variant-numeric: tabular-nums; }
+  .cp-list .st.ok { color: var(--ink); }
+  .cp-list .st.part { color: var(--warn-fg); }
+  .cp-list .st.bad { color: var(--red); }
+  .cp-list .det { grid-column: 2 / 4; font-size: 12.5px; color: var(--muted); }
+
+  /* 提示與對話框 */
+  #toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 60; align-items: center; width: max-content; max-width: calc(100% - 24px); }
+  .toast { background: var(--ink); color: #fff; padding: 9px 14px; border-radius: 2px; display: flex; align-items: center; gap: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.22); font-size: 15px; animation: tin .18s ease-out; }
+  .toast button { background: none; border: 1px solid #999; color: #fff; padding: 1px 12px; border-radius: 2px; flex: none; }
+  .toast button:hover { background: #fff; color: var(--ink); }
+  @keyframes tin { from { opacity: 0; transform: translateY(8px); } }
+  dialog { border: 0; padding: 0; max-width: 440px; width: calc(100% - 32px); box-shadow: 0 20px 50px rgba(0,0,0,.25); border-radius: 2px; }
+  dialog::backdrop { background: rgba(43,43,43,.45); }
+  .dlg { padding: 20px 22px; }
+  .dlg h2 { margin: 0 0 8px; font-size: 19px; font-weight: 500; }
+  .dlg p { color: var(--soft); margin: 0; }
+  .dlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+  /* 窄螢幕：面板改成下方滑出 */
+  @media (max-width: 1023px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .panel { position: fixed; left: 0; right: 0; bottom: 0; top: auto; max-height: 78vh; z-index: 30; border: 0; border-top: 2px solid var(--ink); box-shadow: 0 -8px 28px rgba(0,0,0,.16); transform: translateY(105%); transition: transform .2s ease-out; }
+    .panel.open { transform: none; }
+    .panel.copy { max-height: 50vh; }
+    .panel.min { max-height: 52px; overflow: hidden; }
+    .handle { display: flex; width: 100%; height: 22px; border: 0; background: #fff; align-items: center; justify-content: center; position: sticky; top: 0; z-index: 3; }
+    .handle span { width: 44px; height: 5px; border-radius: 3px; background: var(--line2); }
+    .p { padding-top: 4px; }
+    body.sheet .wrap { padding-bottom: 52vh; }
+    #toasts { bottom: auto; top: calc(var(--bar) + 10px); }
+  }
+  @media (max-width: 699px) {
+    .wrap { padding: 16px 12px 80px; }
+    h1 { font-size: 24px; }
+    .nav h2 { min-width: 0; font-size: 16px; }
+    .toolbar { gap: 10px; }
+    .mcell { min-height: 68px; padding: 3px; }
+    .mcell .chip { display: none; }
+    .mcell .evdot { display: block; width: 100%; height: 4px; border-radius: 2px; background: var(--gold); }
+    .mcell .evdot.nt { background: var(--nt-bar); }
+    .mseg, .mrem-l { display: none; }
+    .mrem-s { display: inline; }
+    .msum { font-size: 12px; }
+    .madd { display: none; }
+    .cptag { font-size: 11px; padding: 0 3px; }
+    .f-row2 { grid-template-columns: 1fr; }
+    .proto-bar .msg { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <span class="msg">草稿：資料只存在這個瀏覽器，不會動到網站</span>
+  <div class="opts">
+    <label class="ck"><input type="checkbox" data-change="opt-events">顯示法會活動</label>
+    <label class="ck"><input type="checkbox" data-change="opt-notes">顯示內部行程</label>
+    <button type="button" class="reset" data-action="reset">重設資料</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="page-head">
+    <div>
+      <p class="crumb">預約管理 › 時段設定</p>
+      <h1>時段設定</h1>
+      <p class="lead">時段由宮方手動建立，所有服務共用同一組接待資源，時段之間不能重疊（可前後相接）。民眾只能預約「開放」且接受該服務、仍有名額的時段。</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-action="new-slot">新增時段</button>
+  </header>
+
+
+  <div id="toolbar" class="toolbar"></div>
+  <div class="layout">
+    <section id="cal" class="cal" aria-label="時段日曆"></section>
+    <aside id="panel" class="panel" aria-label="時段編輯區"></aside>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+'use strict'
+
+/* ---------- 基本資料 ---------- */
+const WK = ['日', '一', '二', '三', '四', '五', '六']
+const SERVICES = [
+  { code: 'buyun', name: '補運祭改', short: '補運', special: false },
+  { code: 'mingpan', name: '命盤論事', short: '命盤', special: false },
+  { code: 'jishi', name: '專項吉事', short: '吉事', special: false },
+  { code: 'tianshe', name: '天赦日補財庫', short: '財庫', special: true },
+  { code: 'fenghuang', name: '鳳凰日補貴人招姻緣', short: '貴人', special: true },
+  { code: 'qilin', name: '麒麟日補文昌工作運', short: '文昌', special: true },
+]
+const SVC = Object.fromEntries(SERVICES.map((s) => [s.code, s]))
+const REGULAR = SERVICES.filter((s) => !s.special).map((s) => s.code)
+const STATUS = {
+  PENDING: ['待確認', 'b-pend'],
+  CONFIRMED: ['已確認', 'b-open'],
+  COMPLETED: ['已完成', 'b-info'],
+  CANCELLED: ['已取消', 'b-muted'],
+}
+const ACTIVE = ['PENDING', 'CONFIRMED']
+const NAMES = ['王小明', '陳淑芬', '林志豪', '黃美玲', '張家豪', '李怡君', '吳建宏', '劉雅婷', '蔡宗翰', '楊佩珊', '許文傑', '鄭雅文', '謝明哲', '郭慧君']
+const MAX_TARGETS = 62
+const LENGTHS = [15, 20, 30, 40, 45, 50, 60, 90, 120]
+const LAST_MIN = 23 * 60 + 55
+const DATA_KEY = 'ntg-slot-calendar-proto-data-v1'
+const OPTS_KEY = 'ntg-slot-calendar-proto-opts-v2'
+
+const $ = (s, r = document) => r.querySelector(s)
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+/* ---------- 日期與時間 ---------- */
+function taipeiToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+function taipeiNowMinutes() {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())
+  const [h, m] = p.split(':').map(Number)
+  return h * 60 + m
+}
+function toUTC(d) { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd)) }
+function iso(t) { return t.toISOString().slice(0, 10) }
+function addDays(d, n) { const t = toUTC(d); t.setUTCDate(t.getUTCDate() + n); return iso(t) }
+function weekday(d) { return toUTC(d).getUTCDay() }
+function startOfWeek(d) { return addDays(d, -weekday(d)) }
+function monthOf(d) { return d.slice(0, 7) }
+function addMonths(d, n) { const [y, m] = d.split('-').map(Number); return iso(new Date(Date.UTC(y, m - 1 + n, 1))) }
+function diffDays(a, b) { return Math.round((toUTC(b) - toUTC(a)) / 86400000) }
+function monthGrid(d) {
+  const first = d.slice(0, 8) + '01'
+  const next = addMonths(first, 1)
+  const weeks = []
+  for (let s = startOfWeek(first); s < next; s = addDays(s, 7)) weeks.push(Array.from({ length: 7 }, (_, i) => addDays(s, i)))
+  return weeks
+}
+function fmtDay(d) { const t = toUTC(d); return `${t.getUTCMonth() + 1} 月 ${t.getUTCDate()} 日（${WK[t.getUTCDay()]}）` }
+function fmtShort(d) { const t = toUTC(d); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}（${WK[t.getUTCDay()]}）` }
+function fmtMonth(d) { const [y, m] = d.split('-'); return `${y} 年 ${Number(m)} 月` }
+function toMin(t) { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+function fromMin(m) { return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
+function fmtDur(min) { const h = Math.floor(min / 60), m = min % 60; return h && m ? `${h} 小時 ${m} 分` : h ? `${h} 小時` : `${m} 分鐘` }
+function fmtDurShort(min) { const h = Math.floor(min / 60), m = min % 60; return h && m ? `${h}時${m}分` : h ? `${h} 小時` : `${m} 分` }
+const overlaps = (aS, aE, bS, bE) => aS < bE && aE > bS
+
+/** 24 小時制、每 5 分鐘一格的時間選單；有 after 時只列之後的時間，並標出長度 */
+function timeSelect(id, name, value, { after, disabled, invalid, label } = {}) {
+  const a = after ? toMin(after) : null
+  let html = value ? '' : '<option value="" selected>請選擇</option>'
+  let found = false
+  for (let m = 0; m <= LAST_MIN; m += 5) {
+    if (a !== null && m <= a) continue
+    const v = fromMin(m)
+    if (v === value) found = true
+    html += `<option value="${v}" ${v === value ? 'selected' : ''}>${v}${a !== null ? `（${fmtDurShort(m - a)}）` : ''}</option>`
+  }
+  if (value && !found) html = `<option value="${value}" selected>${value}</option>` + html
+  return `<select id="${id}" name="${name}" class="field" ${disabled ? 'disabled' : ''} ${invalid ? 'aria-invalid="true"' : ''} ${label ? `aria-label="${label}"` : ''}>${html}</select>`
+}
+
+const TODAY = taipeiToday()
+
+/* ---------- 資料 ---------- */
+let data = null
+let opts = { events: true, notes: true }
+
+function nid(p) { data.seq = (data.seq || 0) + 1; return p + data.seq }
+function rnd(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) } return ((h >>> 0) % 1000) / 1000 }
+function refCode(date) {
+  const A = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+  let s = ''
+  for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)]
+  return `NT${date.replaceAll('-', '').slice(2)}-${s}`
+}
+
+function seed() {
+  data = { v: 1, seq: 0, slots: [], events: [], notes: [] }
+  let ni = 0
+  const name = () => NAMES[ni++ % NAMES.length]
+  const mk = (date, start, end, services, capacity, extra = {}) => {
+    const s = { id: nid('s'), date, start, end, services, capacity, isOpen: true, note: '', bookings: [], ...extra }
+    data.slots.push(s)
+    return s
+  }
+  const book = (slot, status) => slot.bookings.push({ ref: refCode(addDays(slot.date, -4)), name: name(), svc: slot.services[slot.bookings.length % slot.services.length], status })
+
+  for (let off = -12; off <= 12; off++) {
+    const d = addDays(TODAY, off)
+    const wd = weekday(d)
+    if (wd === 1) continue // 週一不開
+    const weekend = wd === 0 || wd === 6
+    const times = weekend
+      ? [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['14:00', '15:00'], ['15:00', '16:00']]
+      : [['09:00', '10:00'], ['10:00', '11:00'], ['14:00', '15:00']]
+    for (const [a, b] of times) {
+      const cap = weekend ? 3 : 2
+      const s = mk(d, a, b, a < '12:00' ? ['buyun', 'mingpan', 'jishi'] : ['buyun', 'jishi'], cap)
+      const r = rnd(d + a)
+      const n = off < 0 ? Math.round(r * cap) : off <= 4 ? Math.floor(r * (cap + 1)) : r > 0.75 ? 1 : 0
+      for (let i = 0; i < n; i++) book(s, off < 0 ? (r > 0.3 ? 'COMPLETED' : 'CANCELLED') : i === 0 && r > 0.55 ? 'PENDING' : 'CONFIRMED')
+    }
+  }
+
+  // 幾個特別情況，方便試各種狀態
+  const openDays = []
+  for (let off = 1; openDays.length < 6 && off < 20; off++) { const d = addDays(TODAY, off); if (weekday(d) !== 1) openDays.push(d) }
+  const at = (d, t) => data.slots.find((s) => s.date === d && s.start === t)
+  const full = at(openDays[0], '10:00')
+  if (full) { full.bookings = []; for (let i = 0; i < full.capacity; i++) book(full, 'CONFIRMED') }
+  const closed = at(openDays[1], '14:00')
+  if (closed) { closed.isOpen = false; closed.note = '道長外出，暫停一次' }
+  const one = at(openDays[2], '09:00')
+  if (one) { one.capacity = 1; one.bookings = one.bookings.slice(0, 1); one.note = '道長外出，只接一位' }
+  const cancelled = at(openDays[3], '10:00')
+  if (cancelled) { cancelled.bookings = []; book(cancelled, 'CANCELLED') }
+  const special = mk(openDays[4], '19:00', '20:00', ['tianshe'], 5, { note: '天赦日夜間加開' })
+  book(special, 'CONFIRMED'); book(special, 'PENDING')
+
+  data.events.push(
+    { id: nid('e'), title: '祈福法會', date: addDays(TODAY, 3), start: '09:00', end: '11:30', status: '已發布' },
+    { id: nid('e'), title: '補運科儀', date: addDays(TODAY, 10), start: '14:00', end: '16:00', status: '已發布' },
+    { id: nid('e'), title: '文昌祈福', date: addDays(TODAY, 24), start: '10:00', end: '12:00', status: '草稿' },
+    { id: nid('e'), title: '平安法會', date: addDays(TODAY, -9), start: '09:00', end: '11:00', status: '已發布' },
+  )
+  data.notes.push(
+    { id: nid('n'), title: '道長外出', date: openDays[1], allDay: false, start: '13:00', end: '17:00', memo: '下午只開一段' },
+    { id: nid('n'), title: '宮內大掃除', date: addDays(TODAY, 8), allDay: true, start: '', end: '', memo: '' },
+    { id: nid('n'), title: '委員會開會', date: addDays(TODAY, -3), allDay: false, start: '19:00', end: '21:00', memo: '' },
+  )
+  save()
+}
+
+function save() { try { localStorage.setItem(DATA_KEY, JSON.stringify(data)) } catch {} }
+function saveOpts() { try { localStorage.setItem(OPTS_KEY, JSON.stringify(opts)) } catch {} }
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DATA_KEY))
+    if (d && d.v === 1) data = d
+    const o = JSON.parse(localStorage.getItem(OPTS_KEY))
+    if (o) opts = { ...opts, ...o }
+  } catch {}
+  if (!data) seed()
+}
+
+const getSlot = (id) => data.slots.find((s) => s.id === id)
+const activeCount = (s) => s.bookings.filter((b) => ACTIVE.includes(b.status)).length
+const remain = (s) => Math.max(0, s.capacity - activeCount(s))
+const isLocked = (s) => s.bookings.length > 0
+const toneOf = (s) => (!s.isOpen ? 'closed' : remain(s) === 0 ? 'full' : 'open')
+const svcName = (c) => SVC[c]?.name ?? c
+const byStart = (a, b) => a.start.localeCompare(b.start)
+const eventsOn = (d) => (opts.events ? data.events.filter((e) => e.date === d).sort(byStart) : [])
+const notesOn = (d) => (opts.notes ? data.notes.filter((n) => n.date === d).sort((a, b) => (a.allDay ? '' : a.start).localeCompare(b.allDay ? '' : b.start)) : [])
+const affected = (slot, services) => slot.bookings.filter((b) => ACTIVE.includes(b.status) && !services.includes(b.svc))
+/** 給人看的剩餘名額：剩 2 位／已滿／關閉 */
+function remLabel(s, long) { if (!s.isOpen) return '關閉'; const r = remain(s); return r === 0 ? '已滿' : long ? `剩 ${r} 位` : `剩 ${r}` }
+function daySummary(sl) {
+  if (!sl.length) return null
+  const open = sl.filter((s) => s.isOpen)
+  const rem = open.reduce((a, s) => a + remain(s), 0)
+  const cap = open.reduce((a, s) => a + s.capacity, 0)
+  const act = open.reduce((a, s) => a + activeCount(s), 0)
+  const tone = !open.length ? 'closed' : rem === 0 ? 'full' : 'open'
+  return {
+    count: sl.length,
+    closed: sl.length - open.length,
+    tone,
+    text: !open.length ? '全部關閉' : rem === 0 ? '已滿' : `剩 ${rem} 位`,
+    short: !open.length ? '關閉' : rem === 0 ? '滿' : `剩${rem}`,
+    pct: !open.length ? 100 : cap ? Math.round((act / cap) * 100) : 0,
+  }
+}
+
+/* ---------- 畫面狀態 ---------- */
+const isNarrow = () => window.innerWidth < 1024
+const defaultPanel = () => (isNarrow() ? { mode: 'empty' } : { mode: 'day', day: TODAY })
+const st = {
+  view: window.innerWidth < 700 ? 'day' : 'month',
+  cursor: TODAY,
+  filter: '',
+  panel: defaultPanel(), // empty | day | slot | new | batch | copy | event | note
+  form: null,
+  formBase: null,
+  errors: {},
+  newHint: '',
+  expanded: null, // 當天清單裡展開的那一段
+  menu: null, // 'add' | 'more'
+  copy: null,
+  flash: new Set(),
+  afterBatch: null, // 剛用「快速排一天」排好的日子，提示可以複製
+  spOpen: false,
+  sheetMin: false,
+}
+let HOUR = 48
+
+function selDay() { return ['day', 'slot', 'new', 'batch', 'event', 'note'].includes(st.panel.mode) ? st.panel.day : null }
+function isDirty() { return Boolean(st.form && JSON.stringify(st.form) !== st.formBase) }
+function clearForm() { st.form = null; st.formBase = null; st.errors = {}; st.newHint = '' }
+function ensureVisible(d) {
+  if (st.view === 'week') { if (startOfWeek(d) !== startOfWeek(st.cursor)) st.cursor = d }
+  else if (st.view === 'day') st.cursor = d
+  else if (monthOf(d) !== monthOf(st.cursor)) st.cursor = d
+}
+function formTimesValid(f) { return f && /^\d{4}-\d{2}-\d{2}$/.test(f.date) && f.start && f.end && f.end > f.start }
+function setFlash(ids) { const set = new Set(ids); st.flash = set; setTimeout(() => { if (st.flash === set) st.flash = new Set() }, 1900) }
+
+/** 日曆上這天要畫的時段（含編輯中的即時預覽） */
+function calSlots(day) {
+  let list = data.slots.filter((s) => s.date === day)
+  if (st.panel.mode === 'slot' && formTimesValid(st.form)) {
+    const id = st.panel.id
+    const orig = getSlot(id)
+    list = list.filter((s) => s.id !== id)
+    if (orig && st.form.date === day) {
+      const cap = Number(st.form.capacity)
+      list.push({ ...orig, date: st.form.date, start: st.form.start, end: st.form.end, capacity: Number.isInteger(cap) && cap > 0 ? cap : orig.capacity, isOpen: st.form.isOpen, services: st.form.services, _draft: isDirty() })
+    }
+  }
+  if (st.filter) list = list.filter((s) => s.services.includes(st.filter) || s._draft)
+  return list.sort(byStart)
+}
+
+/** 快速排一天：依設定算出要建立的時段 */
+function batchPlan(f) {
+  const out = []
+  if (!f || !/^\d{4}-\d{2}-\d{2}$/.test(f.date) || !f.from || !f.to || f.to <= f.from) return out
+  const len = Number(f.len)
+  const E = toMin(f.to)
+  const hasBrk = f.brk && f.brkFrom && f.brkTo && f.brkTo > f.brkFrom
+  const bS = hasBrk ? toMin(f.brkFrom) : null
+  const bE = hasBrk ? toMin(f.brkTo) : null
+  let t = toMin(f.from)
+  for (let guard = 0; t + len <= E && guard < 300; guard++) {
+    if (hasBrk && t < bE && t + len > bS) { t = bE; continue }
+    const s = fromMin(t), e = fromMin(t + len)
+    out.push({ start: s, end: e, conflict: data.slots.filter((x) => x.date === f.date && overlaps(s, e, x.start, x.end)) })
+    t += len
+  }
+  return out
+}
+
+/** 新增中、快速排一天的預覽框 */
+function ghostsOn(day) {
+  const f = st.form
+  if (st.panel.mode === 'new' && formTimesValid(f) && f.date === day) return [{ start: f.start, end: f.end, cls: 'ghost', label: '新時段' }]
+  if (st.panel.mode === 'batch' && f && f.date === day) return batchPlan(f).map((it) => (it.conflict.length ? { start: it.start, end: it.end, cls: 'cp-bad', label: '重疊' } : { start: it.start, end: it.end, cls: 'ghost', label: '' }))
+  return []
+}
+
+/** 從 startMin 開始，找這天第一個放得下 len 分鐘的空檔 */
+function nextGap(day, startMin, len, ignoreId) {
+  const sl = data.slots.filter((x) => x.date === day && x.id !== ignoreId)
+  let t = startMin
+  for (let i = 0; i < 60; i++) {
+    const hit = sl.find((x) => overlaps(fromMin(t), fromMin(t + len), x.start, x.end))
+    if (!hit) break
+    t = toMin(hit.end)
+  }
+  if (t + len > LAST_MIN) return null
+  return { s: fromMin(t), e: fromMin(t + len) }
+}
+
+/* ---------- 複製 ---------- */
+function copyPreview() {
+  const c = st.copy
+  if (!c) return []
+  const srcs = c.sources.map(getSlot).filter(Boolean).sort(byStart)
+  return [...c.targets].sort().map((date) => {
+    const items = srcs.map((src) => ({ src, conflict: data.slots.filter((x) => x.date === date && overlaps(src.start, src.end, x.start, x.end)) }))
+    return { date, items, ok: items.filter((i) => !i.conflict.length).length }
+  })
+}
+function copyMap() { return new Map(copyPreview().map((r) => [r.date, r])) }
+function cpTag(r) {
+  const total = r.items.length
+  if (!total) return '<span class="cptag part">已選</span>'
+  if (r.ok === total) return `<span class="cptag ok">${total} 段</span>`
+  if (r.ok) return `<span class="cptag part">${r.ok} 段，有重疊</span>`
+  return '<span class="cptag bad">重疊</span>'
+}
+
+/* ---------- 工具列 ---------- */
+function rangeTitle() {
+  const c = st.cursor
+  if (st.view === 'month' || st.view === 'list') return fmtMonth(c)
+  if (st.view === 'day') return `${c.slice(0, 4)} 年 ${fmtDay(c)}`
+  const s = startOfWeek(c), e = addDays(s, 6)
+  const [ys, ms, ds] = s.split('-').map(Number)
+  const [, me, de] = e.split('-').map(Number)
+  return ms === me ? `${ys} 年 ${ms} 月 ${ds}–${de} 日` : `${ys} 年 ${ms} 月 ${ds} 日 – ${me} 月 ${de} 日`
+}
+function renderToolbar() {
+  const views = [['month', '月'], ['week', '週'], ['day', '日'], ['list', '列表']]
+  $('#toolbar').innerHTML = `
+    <div class="seg" role="group" aria-label="檢視方式">${views.map(([v, l]) => `<button type="button" data-action="view" data-v="${v}" aria-pressed="${st.view === v}">${l}</button>`).join('')}</div>
+    <div class="nav">
+      <button type="button" class="iconbtn" data-action="nav" data-d="-1" aria-label="上一段">‹</button>
+      <h2 aria-live="polite">${rangeTitle()}</h2>
+      <button type="button" class="iconbtn" data-action="nav" data-d="1" aria-label="下一段">›</button>
+      <button type="button" class="btn btn-sm" data-action="today">今天</button>
+    </div>
+    <div class="grow"></div>
+    <label class="svcsel">服務
+      <select data-change="filter">
+        <option value="">全部服務</option>
+        ${SERVICES.map((s) => `<option value="${s.code}" ${st.filter === s.code ? 'selected' : ''}>${s.name}</option>`).join('')}
+      </select>
+    </label>`
+}
+
+/* ---------- 日曆 ---------- */
+function renderCal() {
+  const el = $('#cal')
+  el.classList.toggle('copying', st.panel.mode === 'copy')
+  let body
+  if (st.view === 'month') body = renderMonth()
+  else if (st.view === 'week') { HOUR = 48; body = renderTG(Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(st.cursor), i))) }
+  else if (st.view === 'day') { HOUR = 64; body = renderTG([st.cursor]) }
+  else body = renderList()
+  el.innerHTML = copyBanner() + body + legend()
+}
+
+function copyBanner() {
+  const c = st.copy
+  if (st.panel.mode !== 'copy' || !c || c.result) return ''
+  return `<div class="cp-banner" role="status"><span>在日曆上點選要貼上的日期，再點一次取消。已選 ${c.targets.length} 天</span><button type="button" class="btn btn-sm" data-action="cancel-copy">結束複製</button></div>`
+}
+
+const evChip = (e) => `<button type="button" class="chip ev" data-action="open-event" data-id="${e.id}" title="法會活動：${esc(e.title)} ${e.start}–${e.end}">${e.start} ${esc(e.title)}</button>`
+const ntChip = (n) => `<button type="button" class="chip nt" data-action="open-note" data-id="${n.id}" title="內部行程：${esc(n.title)}">${n.allDay ? '' : n.start + ' '}${esc(n.title)}</button>`
+
+function renderMonth() {
+  const m = monthOf(st.cursor)
+  const sel = selDay()
+  const cp = st.panel.mode === 'copy' && st.copy ? copyMap() : null
+  let h = `<div class="month"><div class="mhead">${WK.map((w) => `<div>${w}</div>`).join('')}</div>`
+  for (const week of monthGrid(st.cursor)) {
+    h += '<div class="mweek">'
+    for (const d of week) {
+      const out = monthOf(d) !== m
+      const past = d < TODAY
+      const sl = calSlots(d)
+      const sum = daySummary(sl)
+      const ev = eventsOn(d)
+      const nt = notesOn(d)
+      const gh = ghostsOn(d)
+      let cls = 'mcell' + (out ? ' out' : '') + (past ? ' past' : '') + (d === sel && !cp ? ' sel' : '') + (sl.some((s) => s._draft) ? ' drafting' : '')
+      let tag = ''
+      if (cp) {
+        if (d === st.copy.day) { cls += ' cp-src'; tag = '<span class="cptag src">來源</span>' }
+        else if (cp.has(d)) { cls += ' cp-tgt'; tag = cpTag(cp.get(d)) }
+        else if (past) cls += ' cp-no'
+      }
+      const label = `${fmtDay(d)}${d === TODAY ? '（今天）' : ''}，${sum ? `${sum.count} 個時段，${sum.text}` : '沒有時段'}${ev.length ? `，${ev.length} 個法會活動` : ''}`
+      const ghostNew = gh.filter((g) => g.cls === 'ghost')
+      h += `<div class="${cls}" data-action="pick-day" data-day="${d}">
+        <div class="mtop">
+          <button type="button" class="dnum${d === TODAY ? ' today' : ''}" data-action="pick-day" data-day="${d}" aria-label="${label}">${Number(d.slice(8))}</button>
+          ${!past && !cp ? `<button type="button" class="madd" data-action="new-slot" data-day="${d}" aria-label="在 ${fmtDay(d)} 新增時段" title="在這天新增時段">＋</button>` : ''}
+        </div>
+        ${ev.map(evChip).join('')}${nt.map(ntChip).join('')}
+        ${ev.length ? '<span class="evdot" aria-hidden="true"></span>' : ''}${nt.length ? '<span class="evdot nt" aria-hidden="true"></span>' : ''}
+        ${ghostNew.length ? `<span class="chip ghostchip">${st.panel.mode === 'new' ? `${ghostNew[0].start} 新時段` : `新增 ${ghostNew.length} 段`}</span>` : ''}
+        ${sum ? `<div class="msum" aria-hidden="true">
+          <span class="mseg">${sum.count} 段${sum.closed && sum.closed < sum.count ? `（${sum.closed} 段關閉）` : ''}</span>
+          <span class="mrem c-${sum.tone}"><span class="mrem-l">${sum.text}</span><span class="mrem-s">${sum.short}</span></span>
+        </div>` : ''}
+        ${tag}
+      </div>`
+    }
+    h += '</div>'
+  }
+  return h + '</div>'
+}
+
+function pos(a, b, rs) {
+  const top = ((toMin(a) - rs) / 60) * HOUR
+  const h = Math.max(20, ((toMin(b) - toMin(a)) / 60) * HOUR - 2)
+  return `top:${top + 1}px;height:${h}px`
+}
+function hourRange(days) {
+  let s = 7 * 60, e = 21 * 60
+  const take = (a, b) => { s = Math.min(s, Math.floor(toMin(a) / 60) * 60); e = Math.max(e, Math.ceil(toMin(b) / 60) * 60) }
+  for (const d of days) {
+    for (const x of calSlots(d)) take(x.start, x.end)
+    for (const x of eventsOn(d)) if (x.start) take(x.start, x.end)
+    for (const x of notesOn(d)) if (!x.allDay) take(x.start, x.end)
+    for (const g of ghostsOn(d)) take(g.start, g.end)
+  }
+  if (st.panel.mode === 'copy' && st.copy) for (const id of st.copy.sources) { const x = getSlot(id); if (x) take(x.start, x.end) }
+  return [s, Math.min(e, 24 * 60)]
+}
+function block(s, rs, wide) {
+  const t = toneOf(s)
+  const mins = toMin(s.end) - toMin(s.start)
+  const sel = st.panel.mode === 'slot' && st.panel.id === s.id
+  let body = `<span class="blk-time">${s.start}–${s.end}</span><span class="blk-use">${remLabel(s, wide)}</span>`
+  if (wide) {
+    body += `<span class="blk-svc">${s.services.map((c) => SVC[c]?.short ?? c).join('・')}</span>`
+    const names = s.bookings.filter((b) => ACTIVE.includes(b.status)).map((b) => esc(b.name))
+    if (names.length) body += `<span class="blk-names">${names.join('、')}</span>`
+  } else if ((mins / 60) * HOUR >= 54) body += `<span class="blk-svc">${s.services.map((c) => SVC[c]?.short ?? c).join('・')}</span>`
+  return `<button type="button" class="blk t-${t}${sel ? ' sel' : ''}${s._draft ? ' draft' : ''}" style="${pos(s.start, s.end, rs)}" data-action="open-slot" data-id="${s.id}" aria-label="${s.start}–${s.end}，${remLabel(s, true)}">${body}</button>`
+}
+function renderTG(days) {
+  const wide = days.length === 1
+  const [rs, re] = hourRange(days)
+  const H = ((re - rs) / 60) * HOUR
+  const sel = selDay()
+  const cp = st.panel.mode === 'copy' && st.copy ? copyMap() : null
+  const n = days.length
+  const head = `<div class="tg-row tg-head" style="--n:${n}"><div class="gut"></div>${days.map((d) => {
+    let cls = 'tg-day' + (d === TODAY ? ' today' : '') + (d === sel && !cp ? ' sel' : '')
+    let tag = ''
+    if (cp) {
+      if (d === st.copy.day) { cls += ' cp-src'; tag = '<span class="cptag src">來源</span>' }
+      else if (cp.has(d)) { cls += ' cp-tgt'; tag = cpTag(cp.get(d)) }
+    }
+    return `<button type="button" class="${cls}" data-action="pick-day" data-day="${d}" aria-label="${fmtDay(d)}${d === TODAY ? '（今天）' : ''}"><span>${wide ? fmtDay(d) : '週' + WK[weekday(d)]}</span>${wide ? '' : `<b>${Number(d.slice(8))}</b>`}${tag}</button>`
+  }).join('')}</div>`
+  const lane = opts.events || opts.notes
+    ? `<div class="tg-row tg-lane" style="--n:${n}"><div class="gut">活動<br>行程</div>${days.map((d) => `<div>${eventsOn(d).map(evChip).join('')}${notesOn(d).map(ntChip).join('')}</div>`).join('')}</div>`
+    : ''
+  let hours = `<div class="tg-hours" style="height:${H}px">`
+  for (let m = rs; m < re; m += 60) hours += `<span style="top:${((m - rs) / 60) * HOUR}px">${fromMin(m)}</span>`
+  hours += '</div>'
+  const cols = days.map((d) => {
+    const past = d < TODAY
+    let inner = ''
+    for (const e of eventsOn(d)) if (e.start && e.end) inner += `<div class="band ev" style="${pos(e.start, e.end, rs)}"></div>`
+    for (const x of notesOn(d)) if (!x.allDay) inner += `<div class="band nt" style="${pos(x.start, x.end, rs)}"></div>`
+    for (const s of calSlots(d)) inner += block(s, rs, wide)
+    for (const g of ghostsOn(d)) inner += `<div class="blk ${g.cls}" style="${pos(g.start, g.end, rs)}"><span class="blk-time">${g.start}–${g.end}</span><span>${g.label}</span></div>`
+    if (cp && cp.has(d)) for (const it of cp.get(d).items) inner += `<div class="blk ${it.conflict.length ? 'cp-bad' : 'cp-ok'}" style="${pos(it.src.start, it.src.end, rs)}"><span class="blk-time">${it.src.start}–${it.src.end}</span><span>${it.conflict.length ? '重疊' : ''}</span></div>`
+    if (d === TODAY) { const nm = taipeiNowMinutes(); if (nm >= rs && nm <= re) inner += `<div class="now" style="top:${((nm - rs) / 60) * HOUR}px"></div>` }
+    const cls = 'tg-col' + (past ? ' past' : '') + (d === sel && !cp ? ' sel' : '') + (cp && cp.has(d) ? ' cp-tgt' : '')
+    return `<div class="${cls}" data-day="${d}" data-rs="${rs}" style="height:${H}px;--hour:${HOUR}px">${inner}</div>`
+  }).join('')
+  return `<div class="tg-wrap"><div class="tg${wide ? ' one' : ''}">${head}${lane}<div class="tg-row tg-body" style="--n:${n}">${hours}${cols}</div></div></div>`
+}
+
+function renderList() {
+  const m = monthOf(st.cursor)
+  const rows = data.slots
+    .filter((s) => monthOf(s.date) === m)
+    .filter((s) => !st.filter || s.services.includes(st.filter))
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+  if (!rows.length) return `<div class="emptybox"><p>這個月沒有時段。</p><button type="button" class="btn btn-primary btn-sm" data-action="new-slot">＋ 新增時段</button></div>`
+  return `<div class="lst-wrap"><table class="lst"><caption class="sr">時段列表</caption>
+    <thead><tr><th>日期時間</th><th>接受服務</th><th>已預約／名額</th><th>剩餘</th><th>內部說明</th><th><span class="sr">操作</span></th></tr></thead>
+    <tbody>${rows.map((s) => {
+      const t = toneOf(s)
+      const sel = st.panel.mode === 'slot' && st.panel.id === s.id
+      return `<tr class="${sel ? 'sel' : ''}"><td class="tn">${fmtShort(s.date)} ${s.start}–${s.end}</td><td>${s.services.map(svcName).join('、')}</td><td class="tn">${activeCount(s)}／${s.capacity}</td><td><span class="badge b-${t}" style="margin:0">${remLabel(s, true)}</span></td><td>${s.note ? esc(s.note) : '<span class="muted">—</span>'}</td><td><button type="button" class="btn btn-sm" data-action="open-slot" data-id="${s.id}">編輯</button></td></tr>`
+    }).join('')}</tbody></table></div>`
+}
+
+function legend() {
+  if (st.view === 'list' || (!opts.events && !opts.notes)) return ''
+  return `<div class="legend">${opts.events ? '<span><i class="sw ev"></i>法會活動</span>' : ''}${opts.notes ? '<span><i class="sw nt"></i>內部行程</span>' : ''}</div>`
+}
+
+/* ---------- 右側面板 ---------- */
+function renderPanel() {
+  const p = $('#panel')
+  const m = st.panel.mode
+  p.className = 'panel' + (m !== 'empty' ? ' open' : '') + (m === 'copy' ? ' copy' : '') + (st.sheetMin && m !== 'empty' ? ' min' : '')
+  document.body.classList.toggle('sheet', m !== 'empty' && isNarrow())
+  const handle = `<button type="button" class="handle" data-action="sheet-min" aria-label="${st.sheetMin ? '展開' : '收合'}編輯區"><span></span></button>`
+  const body = { empty: panelEmpty, day: panelDay, slot: panelForm, new: panelForm, batch: panelBatch, copy: panelCopy, event: panelEvent, note: panelNote }[m]()
+  p.innerHTML = handle + body
+  if (m === 'slot' || m === 'new') updateDerived(false)
+  if (m === 'batch') updateBatch(false)
+}
+
+function panelEmpty() {
+  return `<div class="p p-empty"><p class="muted" style="margin:0">點選日期查看當天的時段。</p></div>`
+}
+
+function slotRow(s) {
+  const act = activeCount(s)
+  const t = toneOf(s)
+  const min = Math.max(1, act)
+  const exp = st.expanded === s.id
+  return `<li class="ps k-${t}${st.flash.has(s.id) ? ' flash' : ''}${exp ? ' exp' : ''}">
+    <div class="ps-line">
+      <button type="button" class="ps-main" data-action="toggle-row" data-id="${s.id}" aria-expanded="${exp}">
+        <span class="ps-time">${s.start}–${s.end}</span>
+        <span class="ps-rem c-${t}">${remLabel(s, true)}</span>
+        <span class="chev" aria-hidden="true">›</span>
+      </button>
+      <label class="switch"><input type="checkbox" data-change="q-open" data-id="${s.id}" ${s.isOpen ? 'checked' : ''} aria-label="${s.start}–${s.end} 開放預約"></label>
+    </div>
+    ${s.note && !exp ? `<p class="ps-note1">${esc(s.note)}</p>` : ''}
+    ${exp ? `<div class="ps-more">
+      <div class="ps-r2">
+        <span>名額</span>
+        <span class="stepper">
+          <button type="button" data-action="q-cap" data-id="${s.id}" data-d="-1" ${s.capacity <= min ? 'disabled' : ''} aria-label="${s.start}–${s.end} 名額減一">−</button>
+          <output aria-live="polite">${s.capacity}</output>
+          <button type="button" data-action="q-cap" data-id="${s.id}" data-d="1" ${s.capacity >= 99 ? 'disabled' : ''} aria-label="${s.start}–${s.end} 名額加一">＋</button>
+        </span>
+        <span class="muted">已預約 ${act}</span>
+      </div>
+      <p class="ps-svc">${s.services.map(svcName).join('、')}</p>
+      ${s.note ? `<p class="ps-note">${esc(s.note)}</p>` : ''}
+      ${act ? `<p class="ps-svc">預約：${s.bookings.filter((b) => ACTIVE.includes(b.status)).map((b) => esc(b.name)).join('、')}</p>` : ''}
+      <div style="margin-top:8px"><button type="button" class="btn btn-sm" data-action="open-slot" data-id="${s.id}">編輯</button></div>
+    </div>` : ''}
+  </li>`
+}
+
+// 選單按鈕；打開後的選單內容由 openMenu() 畫在按鈕列下方（面板會捲動，浮動選單會被切掉）
+function addMenu(day, primary) {
+  const open = st.menu === 'add'
+  return `<button type="button" class="btn btn-sm${primary ? ' btn-primary' : ''}${open ? ' on' : ''}" data-action="menu" data-v="add" aria-haspopup="true" aria-expanded="${open}" aria-controls="pMenu">新增 <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>`
+}
+function moreMenu(day, anyOpen) {
+  const open = st.menu === 'more'
+  return `<button type="button" class="btn btn-sm${open ? ' on' : ''}" data-action="menu" data-v="more" aria-haspopup="true" aria-expanded="${open}" aria-controls="pMenu" aria-label="更多操作">⋯</button>`
+}
+function openMenu(day, anyOpen) {
+  if (st.menu === 'add') return `<div class="menu" id="pMenu" role="menu" aria-label="新增">
+      <button type="button" role="menuitem" data-action="new-slot" data-day="${day}">一個時段</button>
+      <button type="button" role="menuitem" data-action="batch" data-day="${day}">快速排一天</button>
+      ${opts.notes ? `<button type="button" role="menuitem" data-action="new-note" data-day="${day}">內部行程</button>` : ''}
+      ${opts.events ? `<button type="button" role="menuitem" data-action="fake" data-msg="${esc(`草稿：這裡會開啟「新增法會活動」，日期帶入 ${fmtShort(day)}`)}">法會活動</button>` : ''}
+    </div>`
+  if (st.menu === 'more') return `<div class="menu" id="pMenu" role="menu" aria-label="更多操作">
+      <button type="button" role="menuitem" data-action="close-all" data-day="${day}" data-v="${anyOpen ? '0' : '1'}">${anyOpen ? '關閉這天全部時段' : '開放這天全部時段'}</button>
+    </div>`
+  return ''
+}
+
+function panelDay() {
+  const day = st.panel.day
+  const past = day < TODAY
+  const all = data.slots.filter((s) => s.date === day).sort(byStart)
+  const list = all.filter((s) => !st.filter || s.services.includes(st.filter))
+  const sum = daySummary(list)
+  const ev = eventsOn(day)
+  const nt = notesOn(day)
+  const anyOpen = list.some((s) => s.isOpen)
+  const copyBtn = `<button type="button" class="btn btn-sm" data-action="copy-day" data-day="${day}">複製這一天</button>`
+  let actions = ''
+  if (!past && list.length) actions = addMenu(day, true) + copyBtn + moreMenu(day, anyOpen)
+  else if (!past) actions = `<button type="button" class="btn btn-primary btn-sm" data-action="batch" data-day="${day}">快速排一天</button>` + addMenu(day, false) + (all.length ? copyBtn : '')
+  else if (all.length) actions = copyBtn
+  return `<div class="p">
+    <div class="p-head">
+      <h2 id="pTitle" tabindex="-1">${fmtDay(day)}${day === TODAY ? '<span class="h-note">今天</span>' : ''}</h2>
+      <button type="button" class="x sheet-only" data-action="close-panel" aria-label="關閉">×</button>
+    </div>
+    <p class="sum">${sum ? `${sum.count} 個時段，${sum.text}` : '沒有時段'}</p>
+    ${st.filter ? `<p class="f-help" style="margin:-8px 0 10px">只顯示「${svcName(st.filter)}」</p>` : ''}
+    ${ev.length || nt.length ? `<ul class="p-items">
+      ${ev.map((e) => `<li><button type="button" class="item ev" data-action="open-event" data-id="${e.id}"><span>${esc(e.title)}</span><span class="tm">${e.start}–${e.end}</span></button></li>`).join('')}
+      ${nt.map((x) => `<li><button type="button" class="item nt" data-action="open-note" data-id="${x.id}"><span>${esc(x.title)}</span><span class="tm">${x.allDay ? '整天' : `${x.start}–${x.end}`}</span></button></li>`).join('')}
+    </ul>` : ''}
+    ${list.length ? `<div class="ps-head" aria-hidden="true"><span>時段</span><span>開放</span></div><ul class="ps-list">${list.map(slotRow).join('')}</ul>` : ''}
+    ${actions ? `<div class="p-actions">${actions}</div>${openMenu(day, anyOpen)}` : ''}
+  </div>`
+}
+
+function errP(key) { const m = st.errors[key]; return `<p class="err" id="err-${key}" ${m ? '' : 'hidden'}>${esc(m || '')}</p>` }
+function inv(key) { return st.errors[key] ? 'aria-invalid="true"' : '' }
+
+function servicePicker(selected) {
+  const reg = SERVICES.filter((s) => !s.special)
+  const sp = SERVICES.filter((s) => s.special)
+  const spSel = sp.filter((s) => selected.includes(s.code)).length
+  const pill = (s) => `<label class="pill"><input type="checkbox" name="svc" value="${s.code}" ${selected.includes(s.code) ? 'checked' : ''}><span>${s.name}</span></label>`
+  return `<fieldset class="fs">
+    <legend class="lbl">服務</legend>
+    <div class="pills">${reg.map(pill).join('')}</div>
+    <details class="spsvc" ${spSel || st.spOpen ? 'open' : ''}><summary>特殊日服務${spSel ? `（已選 ${spSel}）` : ''}</summary><div class="pills">${sp.map(pill).join('')}</div></details>
+    ${errP('services')}
+    <div id="svcWarn"></div>
+  </fieldset>`
+}
+function capStepper(id, value, min) {
+  return `<span class="stepper lg">
+    <button type="button" data-action="f-cap" data-d="-1" aria-label="名額減一">−</button>
+    <input id="${id}" name="capacity" type="number" inputmode="numeric" min="${min}" max="99" step="1" value="${esc(value)}" ${inv('capacity')}>
+    <button type="button" data-action="f-cap" data-d="1" aria-label="名額加一">＋</button>
+  </span>`
+}
+function updateSteppers() {
+  for (const sp of document.querySelectorAll('#panel .stepper.lg')) {
+    const inp = sp.querySelector('input')
+    const v = Number(inp.value)
+    sp.querySelector('[data-d="-1"]').disabled = v <= Number(inp.min || 1)
+    sp.querySelector('[data-d="1"]').disabled = v >= 99
+  }
+}
+
+function panelForm() {
+  const isNew = st.panel.mode === 'new'
+  const slot = isNew ? null : getSlot(st.panel.id)
+  if (!isNew && !slot) { st.panel = { mode: 'day', day: st.panel.day }; clearForm(); return panelDay() }
+  const f = st.form
+  const lock = Boolean(slot && isLocked(slot))
+  const act = slot ? activeCount(slot) : 0
+  const min = slot ? Math.max(1, act) : 1
+  const t = slot ? toneOf(slot) : null
+  return `<div class="p">
+    <div class="p-head">
+      <button type="button" class="back" data-action="back-day">‹ ${fmtDay(st.panel.day)}</button>
+      <button type="button" class="x" data-action="close-panel" aria-label="關閉編輯區">×</button>
+    </div>
+    <h2 id="pTitle" tabindex="-1">${isNew ? '新增時段' : `${slot.start}–${slot.end}`}<span id="dirtyMark" class="dirty" hidden>未儲存</span></h2>
+    ${slot ? `<p class="sum">已預約 ${act} 人，名額 ${slot.capacity}</p>` : ''}
+    <form id="slotForm" class="f" novalidate>
+      <div>
+        <div class="f-row3">
+          <div><label class="lbl" for="fDate">日期</label><input id="fDate" name="date" type="date" class="field" value="${f.date}" ${isNew ? `min="${TODAY}"` : ''} ${lock ? 'disabled' : ''} ${inv('date')}></div>
+          <div><label class="lbl" for="fStart">開始</label>${timeSelect('fStart', 'start', f.start, { disabled: lock, invalid: st.errors.start })}</div>
+          <div><label class="lbl" for="fEnd">結束</label>${timeSelect('fEnd', 'end', f.end, { after: f.start, disabled: lock, invalid: st.errors.end })}</div>
+        </div>
+        ${errP('date')}${errP('start')}${errP('end')}
+        <p class="f-help" id="durText"></p>
+        ${lock ? '<p class="lock">已有預約紀錄，日期和時間不能改。</p>' : ''}
+        <div id="formWarn" aria-live="polite"></div>
+      </div>
+      ${servicePicker(f.services)}
+      <div class="f-row2">
+        <div>
+          <label class="lbl" for="fCap">名額</label>
+          ${capStepper('fCap', f.capacity, min)}
+          ${slot && act ? `<p class="f-help">不能少於已預約的 ${act} 人</p>` : ''}
+          ${errP('capacity')}
+        </div>
+        <div>
+          <span class="lbl">狀態</span>
+          <label class="check" style="min-height:42px"><input type="checkbox" name="isOpen" ${f.isOpen ? 'checked' : ''}>開放預約</label>
+        </div>
+      </div>
+      <div>
+        <label class="lbl" for="fNote">內部說明</label>
+        <textarea id="fNote" name="note" rows="2" class="field" ${inv('note')} placeholder="只有後台看得到">${esc(f.note)}</textarea>
+        ${errP('note')}
+      </div>
+      ${slot ? bookingsSection(slot) : ''}
+      <div class="f-actions">
+        <button type="submit" class="btn btn-primary">${isNew ? '建立時段' : '儲存'}</button>
+        <button type="button" class="btn" data-action="cancel-form">取消</button>
+      </div>
+      ${slot ? `<div class="f-more">
+        <button type="button" class="btn btn-sm" data-action="copy-slot" data-id="${slot.id}">複製到其他日期</button>
+        ${lock ? '<p class="f-help">有過預約紀錄，不能刪除。</p>' : `<button type="button" class="btn btn-sm btn-danger" data-action="delete-slot" data-id="${slot.id}">刪除</button>`}
+      </div>` : ''}
+    </form>
+  </div>`
+}
+
+function bookingsSection(slot) {
+  const list = slot.bookings
+  return `<section>
+    <h3 class="lbl" style="margin:0">預約名單</h3>
+    ${list.length ? `<ul class="bk">${list.map((b) => `<li><button type="button" class="linkbtn" data-action="fake" data-msg="${esc(`草稿：這裡會開啟預約 ${b.ref}`)}">${b.ref}</button><span>${esc(b.name)}</span><span class="muted">${svcName(b.svc)}</span><span class="badge ${STATUS[b.status][1]}" style="margin-left:auto">${STATUS[b.status][0]}</span></li>`).join('')}</ul>` : '<p class="f-help">沒有預約</p>'}
+  </section>`
+}
+
+/** 新增／修改表單的即時資訊：時長、重疊（附一鍵改到空檔）、受影響預約；calToo 時同步重畫日曆 */
+function updateDerived(calToo = true) {
+  const f = st.form
+  if (!f || !$('#slotForm')) return
+  const slot = st.panel.mode === 'slot' ? getSlot(st.panel.id) : null
+  const valid = formTimesValid(f)
+  $('#durText').textContent = valid ? `共 ${fmtDur(toMin(f.end) - toMin(f.start))}` : ''
+  let w = ''
+  if (valid) {
+    const ov = data.slots.filter((x) => x.date === f.date && x.id !== slot?.id && overlaps(f.start, f.end, x.start, x.end))
+    if (ov.length) {
+      const gap = nextGap(f.date, toMin(f.start), toMin(f.end) - toMin(f.start), slot?.id)
+      w += `<div class="warn">跟 ${ov.map((x) => `<button type="button" class="linkbtn" data-action="open-slot" data-id="${x.id}">${x.start}–${x.end}</button>`).join('、')} 重疊${gap ? `<button type="button" class="btn btn-sm" data-action="fix-gap" data-v="${gap.s}|${gap.e}">改成 ${gap.s}–${gap.e}</button>` : ''}</div>`
+    }
+    for (const e of eventsOn(f.date)) if (overlaps(f.start, f.end, e.start, e.end)) w += `<div class="info">同時間有法會活動：${esc(e.title)} ${e.start}–${e.end}</div>`
+    for (const x of notesOn(f.date)) if (x.allDay || overlaps(f.start, f.end, x.start, x.end)) w += `<div class="info">同時間有內部行程：${esc(x.title)} ${x.allDay ? '整天' : `${x.start}–${x.end}`}</div>`
+  }
+  $('#formWarn').innerHTML = w
+  if (slot) {
+    const aff = affected(slot, f.services)
+    $('#svcWarn').innerHTML = aff.length ? `<div class="warn">這些預約用到被取消的服務，請先改期或取消：<br>${aff.map((b) => `${b.ref} ${esc(b.name)}（${svcName(b.svc)}）`).join('<br>')}</div>` : ''
+  }
+  updateSteppers()
+  $('#dirtyMark').hidden = !isDirty()
+  if (calToo) renderCal()
+}
+
+const svcsOf = (form) => SERVICES.map((s) => s.code).filter((c) => form.querySelector(`input[name="svc"][value="${c}"]`)?.checked)
+function readForm() {
+  const form = $('#slotForm')
+  if (!form || !st.form) return
+  const v = (n) => form.elements.namedItem(n)
+  st.form.date = v('date').value
+  st.form.start = v('start').value
+  st.form.end = v('end').value
+  st.form.capacity = v('capacity').value
+  st.form.isOpen = v('isOpen').checked
+  st.form.note = v('note').value
+  st.form.services = svcsOf(form)
+}
+
+function validateSlot(f, slot) {
+  const er = {}
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) er.date = '請選擇日期'
+  else if (!slot && f.date < TODAY) er.date = '請選擇今天以後的日期'
+  if (!f.start) er.start = '請選擇開始時間'
+  if (!f.end) er.end = '請選擇結束時間'
+  else if (f.start && f.end <= f.start) er.end = '結束時間要晚於開始時間'
+  if (!er.date && !er.start && !er.end) {
+    const ov = data.slots.filter((x) => x.date === f.date && x.id !== slot?.id && overlaps(f.start, f.end, x.start, x.end))
+    if (ov.length) er.start = `跟 ${ov.map((x) => `${x.start}–${x.end}`).join('、')} 重疊`
+  }
+  if (!f.services.length) er.services = '請至少勾選一項服務'
+  else if (slot && affected(slot, f.services).length) er.services = '移除的服務還有有效預約，請先改期或取消'
+  const cap = Number(f.capacity)
+  const min = slot ? Math.max(1, activeCount(slot)) : 1
+  if (f.capacity === '' || !Number.isInteger(cap)) er.capacity = '請填整數'
+  else if (cap < min) er.capacity = min > 1 ? `已有 ${min} 筆有效預約，名額不能低於 ${min}` : '名額至少 1'
+  else if (cap > 99) er.capacity = '名額最多 99'
+  if (f.note.trim().length > 500) er.note = '內部說明請在 500 字以內'
+  return er
+}
+
+/* 快速排一天 */
+function panelBatch() {
+  const f = st.form
+  return `<div class="p">
+    <div class="p-head">
+      <button type="button" class="back" data-action="back-day">‹ ${fmtDay(st.panel.day)}</button>
+      <button type="button" class="x" data-action="close-panel" aria-label="關閉編輯區">×</button>
+    </div>
+    <h2 id="pTitle" tabindex="-1">快速排一天<span id="dirtyMark" class="dirty" hidden>未儲存</span></h2>
+    <form id="batchForm" class="f" novalidate>
+      <div>
+        <div class="f-row3">
+          <div><label class="lbl" for="bDate">日期</label><input id="bDate" name="date" type="date" class="field" value="${f.date}" min="${TODAY}" ${inv('date')}></div>
+          <div><label class="lbl" for="bFrom">開始</label>${timeSelect('bFrom', 'from', f.from)}</div>
+          <div><label class="lbl" for="bTo">結束</label>${timeSelect('bTo', 'to', f.to, { after: f.from })}</div>
+        </div>
+        ${errP('date')}${errP('range')}
+      </div>
+      <div class="f-row2">
+        <div><label class="lbl" for="bLen">每段長度</label><select id="bLen" name="len" class="field">${LENGTHS.map((m) => `<option value="${m}" ${String(m) === f.len ? 'selected' : ''}>${fmtDur(m)}</option>`).join('')}</select></div>
+        <div><label class="lbl" for="bCap">每段名額</label>${capStepper('bCap', f.capacity, 1)}${errP('capacity')}</div>
+      </div>
+      <div>
+        <label class="check"><input type="checkbox" name="brk" ${f.brk ? 'checked' : ''}>中午休息</label>
+        <div class="f-row2 brk" style="margin-top:6px" ${f.brk ? '' : 'hidden'}>
+          <div>${timeSelect('bBrkFrom', 'brkFrom', f.brkFrom, { label: '休息開始' })}</div>
+          <div>${timeSelect('bBrkTo', 'brkTo', f.brkTo, { after: f.brkFrom, label: '休息結束' })}</div>
+        </div>
+      </div>
+      ${servicePicker(f.services)}
+      <label class="check"><input type="checkbox" name="isOpen" ${f.isOpen ? 'checked' : ''}>開放預約</label>
+      <div id="batchPreview" aria-live="polite"></div>
+      <div class="f-actions">
+        <button type="submit" class="btn btn-primary" id="batchSubmit">建立時段</button>
+        <button type="button" class="btn" data-action="cancel-form">取消</button>
+      </div>
+    </form>
+  </div>`
+}
+function readBatch() {
+  const form = $('#batchForm')
+  if (!form || !st.form) return
+  const v = (n) => form.elements.namedItem(n)
+  const f = st.form
+  f.date = v('date').value
+  f.from = v('from').value
+  f.to = v('to').value
+  f.len = v('len').value
+  f.brk = v('brk').checked
+  f.brkFrom = v('brkFrom').value
+  f.brkTo = v('brkTo').value
+  f.capacity = v('capacity').value
+  f.isOpen = v('isOpen').checked
+  f.services = svcsOf(form)
+  form.querySelector('.brk').hidden = !f.brk
+}
+function updateBatch(calToo = true) {
+  const f = st.form
+  if (!f || !$('#batchForm')) return
+  const plan = batchPlan(f)
+  const ok = plan.filter((i) => !i.conflict.length)
+  let html
+  if (!f.from || !f.to || f.to <= f.from) html = '<p class="f-help">結束要晚於開始</p>'
+  else if (!plan.length) html = '<p class="f-help">排不下一段</p>'
+  else {
+    html = `<p class="bp">共 ${ok.length} 段：${ok.map((i) => i.start).join('、')}</p>
+      ${plan.length > ok.length ? `<p class="f-help">${plan.filter((i) => i.conflict.length).map((i) => i.start).join('、')} 跟現有時段重疊，不會建立</p>` : ''}`
+  }
+  $('#batchPreview').innerHTML = html
+  const btn = $('#batchSubmit')
+  btn.textContent = ok.length ? `建立 ${ok.length} 個時段` : '建立時段'
+  btn.disabled = !ok.length
+  updateSteppers()
+  $('#dirtyMark').hidden = !isDirty()
+  if (calToo) renderCal()
+}
+
+function panelEvent() {
+  const e = data.events.find((x) => x.id === st.panel.id)
+  if (!e) { st.panel = { mode: 'day', day: st.panel.day }; return panelDay() }
+  const sl = data.slots.filter((s) => s.date === e.date)
+  return `<div class="p">
+    <div class="p-head"><button type="button" class="back" data-action="back-day">‹ ${fmtDay(e.date)}</button><button type="button" class="x" data-action="close-panel" aria-label="關閉編輯區">×</button></div>
+    <p class="kicker">法會活動</p>
+    <h2 id="pTitle" tabindex="-1">${esc(e.title)}</h2>
+    <p class="sum">${fmtDay(e.date)} ${e.start}–${e.end}・${e.status}</p>
+    <p class="f-help">活動內容在「內容管理 › 法會活動」修改。</p>
+    <div class="p-actions">
+      <button type="button" class="btn btn-sm" data-action="fake" data-msg="${esc(`草稿：這裡會開啟「${e.title}」的編輯頁`)}">編輯活動</button>
+    </div>
+  </div>`
+}
+
+function panelNote() {
+  const f = st.form
+  const isNew = !st.panel.id
+  return `<div class="p">
+    <div class="p-head"><button type="button" class="back" data-action="back-day">‹ ${fmtDay(st.panel.day)}</button><button type="button" class="x" data-action="close-panel" aria-label="關閉編輯區">×</button></div>
+    <p class="kicker">內部行程（只有後台看得到）</p>
+    <h2 id="pTitle" tabindex="-1">${isNew ? '新增內部行程' : esc(f.title || '內部行程')}<span id="dirtyMark" class="dirty" hidden>未儲存</span></h2>
+    <form id="noteForm" class="f" novalidate>
+      <div><label class="lbl" for="nTitle">標題</label><input id="nTitle" name="title" class="field" value="${esc(f.title)}" ${inv('title')}>${errP('title')}</div>
+      <div>
+        <div class="f-row3">
+          <div><label class="lbl" for="nDate">日期</label><input id="nDate" name="date" type="date" class="field" value="${f.date}" ${inv('ndate')}></div>
+          <div class="nt-time" ${f.allDay ? 'hidden' : ''}><label class="lbl" for="nStart">開始</label>${timeSelect('nStart', 'start', f.start)}</div>
+          <div class="nt-time" ${f.allDay ? 'hidden' : ''}><label class="lbl" for="nEnd">結束</label>${timeSelect('nEnd', 'end', f.end, { after: f.start })}</div>
+        </div>
+        ${errP('ndate')}${errP('ntime')}
+        <label class="check" style="margin-top:8px"><input type="checkbox" name="allDay" ${f.allDay ? 'checked' : ''}>整天</label>
+      </div>
+      <div><label class="lbl" for="nMemo">備註</label><textarea id="nMemo" name="memo" rows="3" class="field">${esc(f.memo)}</textarea></div>
+      <div class="f-actions"><button type="submit" class="btn btn-primary">${isNew ? '建立' : '儲存'}</button><button type="button" class="btn" data-action="cancel-form">取消</button></div>
+      ${!isNew ? `<div class="f-more"><button type="button" class="btn btn-sm btn-danger" data-action="delete-note" data-id="${st.panel.id}">刪除</button></div>` : ''}
+    </form>
+  </div>`
+}
+function readNote() {
+  const form = $('#noteForm')
+  if (!form || !st.form) return
+  const v = (n) => form.elements.namedItem(n)
+  st.form.title = v('title').value
+  st.form.date = v('date').value
+  st.form.start = v('start').value
+  st.form.end = v('end').value
+  st.form.allDay = v('allDay').checked
+  st.form.memo = v('memo').value
+  form.querySelectorAll('.nt-time').forEach((el) => { el.hidden = st.form.allDay })
+  $('#dirtyMark').hidden = !isDirty()
+}
+
+/* 複製這一天 */
+function panelCopy() {
+  const c = st.copy
+  if (!c) return panelEmpty()
+  if (c.result) return copyResult()
+  const daySlots = data.slots.filter((s) => s.date === c.day).sort(byStart)
+  const srcs = daySlots.filter((s) => c.sources.includes(s.id))
+  const pv = copyPreview()
+  const tot = pv.reduce((a, r) => a + r.ok, 0)
+  const conflictDays = pv.filter((r) => r.items.length && r.ok < r.items.length).length
+  const wd = WK[weekday(c.day)]
+  return `<div class="p">
+    <div class="p-head"><h2 id="pTitle" tabindex="-1">複製 ${fmtShort(c.day)}</h2><button type="button" class="x" data-action="cancel-copy" aria-label="結束複製">×</button></div>
+    <p class="sum">${srcs.length} 個時段：${srcs.map((s) => s.start).join('、') || '—'}
+      <button type="button" class="linkbtn small" data-action="cp-toggle" data-v="showSrc" aria-expanded="${c.showSrc}">${c.showSrc ? '收起' : '選擇時段'}</button></p>
+    ${c.showSrc ? `<div class="cp-srcs">${daySlots.map((s) => `<label><input type="checkbox" data-change="cp-src" data-id="${s.id}" ${c.sources.includes(s.id) ? 'checked' : ''}><span><b>${s.start}–${s.end}</b>　名額 ${s.capacity}${s.isOpen ? '' : '，關閉'}<small>${s.services.map(svcName).join('、')}${s.note ? `　${esc(s.note)}` : ''}</small></span></label>`).join('')}</div>` : ''}
+    <p class="f-help" style="margin-top:-6px">服務、名額和說明會一起複製，預約不會。</p>
+    <h3 class="lbl" style="margin:16px 0 8px">貼到</h3>
+    <div class="qchips">
+      <button type="button" class="btn btn-sm" data-action="cp-quick" data-v="next">下週${wd}</button>
+      <button type="button" class="btn btn-sm" data-action="cp-quick" data-v="4w">之後 4 週的週${wd}</button>
+      <button type="button" class="btn btn-sm" data-action="cp-quick" data-v="empty">本月還沒排的日子</button>
+      <button type="button" class="btn btn-sm${c.showRange ? ' on' : ''}" data-action="cp-toggle" data-v="showRange" aria-expanded="${c.showRange}">自訂期間</button>
+    </div>
+    ${c.showRange ? `<div class="quick">
+      <div class="row"><input type="date" id="cpFrom" value="${c.from}" min="${TODAY}" aria-label="起日"> 到 <input type="date" id="cpTo" value="${c.to}" min="${TODAY}" aria-label="迄日"></div>
+      <div class="row">每週 <span class="wkpick" role="group" aria-label="星期幾">${WK.map((w, i) => `<label><input type="checkbox" data-change="cp-wd" value="${i}" ${c.wds.includes(i) ? 'checked' : ''} aria-label="星期${w}"><span>${w}</span></label>`).join('')}</span> <button type="button" class="btn btn-sm" data-action="cp-range">加入</button></div>
+    </div>` : ''}
+    <p class="err" role="alert" ${c.err ? '' : 'hidden'}>${esc(c.err)}</p>
+    ${pv.length ? `<div class="cp-sum" role="status">
+      <p>已選 ${pv.length} 天，共 ${tot} 個時段${conflictDays ? `；其中 ${conflictDays} 天有時間重疊，重疊的不會建立` : ''}</p>
+      <div class="cp-sumact">
+        <button type="button" class="linkbtn small" data-action="cp-toggle" data-v="showDetail" aria-expanded="${c.showDetail}">${c.showDetail ? '收起' : '明細'}</button>
+        <button type="button" class="linkbtn small" data-action="cp-clear">清除</button>
+      </div>
+      ${c.showDetail ? `<ul class="cp-list">${pv.map(cpRow).join('')}</ul>` : ''}
+    </div>` : ''}
+    <div class="f-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-primary" data-action="cp-submit" ${tot ? '' : 'disabled'}>${tot ? `建立 ${tot} 個時段` : '建立'}</button>
+      <button type="button" class="btn" data-action="cancel-copy">取消</button>
+    </div>
+  </div>`
+}
+function cpRow(r) {
+  const total = r.items.length
+  const [cls, text] = !total ? ['part', '沒有選時段'] : r.ok === total ? ['ok', `${total} 段`] : r.ok ? ['part', `${r.ok} 段，${total - r.ok} 段重疊`] : ['bad', '全部重疊']
+  const det = r.items.filter((i) => i.conflict.length).map((i) => `${i.src.start}–${i.src.end} 跟 ${i.conflict.map((x) => `${x.start}–${x.end}`).join('、')} 重疊`).join('；')
+  return `<li><span class="d">${fmtShort(r.date)}</span><span class="st ${cls}">${text}</span><button type="button" class="x sm" data-action="cp-remove" data-day="${r.date}" aria-label="移除 ${fmtShort(r.date)}">×</button>${det ? `<span class="det">${det}</span>` : ''}</li>`
+}
+function copyResult() {
+  const r = st.copy.result
+  const by = new Map()
+  for (const x of r.created) { if (!by.has(x.date)) by.set(x.date, []); by.get(x.date).push(x) }
+  return `<div class="p">
+    <div class="p-head"><h2 id="pTitle" tabindex="-1">已建立 ${r.created.length} 個時段</h2><button type="button" class="x" data-action="cp-done" aria-label="完成">×</button></div>
+    ${r.skipped.length ? `<p class="sum">略過 ${r.skipped.length} 個（時間重疊）</p>` : ''}
+    <ul class="cp-list">
+      ${[...by.entries()].map(([d, xs]) => `<li><span class="d">${fmtShort(d)}</span><span class="st">${xs.map((x) => x.start).join('、')}</span><span></span></li>`).join('')}
+      ${r.skipped.map((x) => `<li><span class="d">${fmtShort(x.date)}</span><span class="st bad">${x.start}–${x.end} 重疊，略過</span><span></span></li>`).join('')}
+    </ul>
+    <div class="f-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-primary" data-action="cp-done">完成</button>
+      <button type="button" class="btn" data-action="cp-again">再複製到其他日期</button>
+    </div>
+  </div>`
+}
+
+/* ---------- 焦點與整體重畫 ---------- */
+let lastPanelKey = ''
+let renders = 0
+function captureFocus() {
+  const a = document.activeElement
+  if (!a || a === document.body) return null
+  return { ds: { ...a.dataset }, id: a.id, inToolbar: Boolean(a.closest('#toolbar')), inProto: Boolean(a.closest('.proto-bar')) }
+}
+function restoreFocus(f) {
+  if (!f || f.inProto) return
+  let el = f.id ? document.getElementById(f.id) : null
+  if (!el && (f.ds.action || f.ds.change)) {
+    el = [...document.querySelectorAll('[data-action],[data-change]')].find((x) => ['action', 'change', 'id', 'day', 'd', 'v'].every((k) => (x.dataset[k] ?? '') === (f.ds[k] ?? '')))
+  }
+  if (el && el !== document.activeElement) el.focus({ preventScroll: true })
+}
+function renderAll() {
+  renders++
+  const f = captureFocus()
+  renderToolbar()
+  renderPanel()
+  renderCal()
+  const key = [st.panel.mode, st.panel.id, st.panel.day, st.copy?.result ? 'r' : ''].join('|')
+  if (key !== lastPanelKey && st.panel.mode !== 'empty' && !(f && (f.inToolbar || f.inProto)) && lastPanelKey !== '') {
+    lastPanelKey = key
+    $('#pTitle')?.focus({ preventScroll: true })
+  } else {
+    lastPanelKey = key
+    restoreFocus(f)
+  }
+}
+
+/* ---------- 提示、對話框、復原 ---------- */
+const toastMap = new Map()
+function toast(msg, { undo, key, before } = {}) {
+  const box = $('#toasts')
+  if (key && toastMap.has(key)) { const old = toastMap.get(key); clearTimeout(old.timer); old.el.remove(); toastMap.delete(key) }
+  const el = document.createElement('div')
+  el.className = 'toast'
+  const span = document.createElement('span')
+  span.textContent = msg
+  el.append(span)
+  const rec = { el, before, timer: 0 }
+  const remove = () => { clearTimeout(rec.timer); el.remove(); if (key && toastMap.get(key) === rec) toastMap.delete(key) }
+  if (undo) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = '復原'
+    b.onclick = () => { remove(); undo() }
+    el.append(b)
+  }
+  rec.timer = setTimeout(remove, undo ? 6000 : 3000)
+  box.append(el)
+  if (key) toastMap.set(key, rec)
+  while (box.children.length > 2) box.firstElementChild.remove()
+}
+
+/** 修改資料：存檔、重畫，並給一個可以復原的提示 */
+function mutate(label, fn, { key, after } = {}) {
+  const prev = key ? toastMap.get(key) : null
+  const before = prev?.before ?? JSON.stringify(data)
+  fn()
+  after?.()
+  save()
+  renderAll()
+  toast(label, {
+    key,
+    before,
+    undo: () => {
+      data = JSON.parse(before)
+      save()
+      clearForm()
+      st.afterBatch = null
+      if (st.panel.mode === 'copy') st.copy = null
+      if (st.panel.mode !== 'empty') st.panel = { mode: 'day', day: st.panel.day }
+      renderAll()
+      toast('已復原')
+    },
+  })
+}
+
+function confirmDialog({ title, body, ok = '確定', cancel = '取消', danger = false }) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog')
+    d.innerHTML = `<form method="dialog" class="dlg"><h2>${esc(title)}</h2><p>${esc(body)}</p><div class="acts"><button value="cancel" class="btn">${esc(cancel)}</button><button value="ok" class="btn ${danger ? 'btn-danger-solid' : 'btn-primary'}">${esc(ok)}</button></div></form>`
+    document.body.append(d)
+    d.addEventListener('close', () => { resolve(d.returnValue === 'ok'); d.remove() })
+    d.showModal()
+    d.querySelector('button[value="cancel"]').focus()
+  })
+}
+
+async function guard(fn) {
+  if (!isDirty()) return fn()
+  const ok = await confirmDialog({ title: '放棄修改？', body: '剛才的修改還沒儲存。', ok: '放棄', cancel: '繼續編輯', danger: true })
+  if (!ok) return
+  clearForm()
+  fn()
+}
+
+/* ---------- 動作 ---------- */
+function suggestTimes(day, startMin, ignoreId) {
+  const sl = data.slots.filter((x) => x.date === day && x.id !== ignoreId).sort(byStart)
+  for (const x of sl) if (toMin(x.start) <= startMin && startMin < toMin(x.end)) startMin = toMin(x.end)
+  const prev = sl.filter((x) => toMin(x.end) <= startMin).pop()
+  const next = sl.find((x) => toMin(x.start) >= startMin)
+  const len = prev ? toMin(prev.end) - toMin(prev.start) : next ? toMin(next.end) - toMin(next.start) : 60
+  startMin = Math.min(startMin, LAST_MIN - 5)
+  let endMin = Math.min(startMin + len, LAST_MIN)
+  if (next && endMin > toMin(next.start)) endMin = toMin(next.start)
+  if (endMin <= startMin) endMin = Math.min(startMin + 30, LAST_MIN)
+  return { s: fromMin(startMin), e: fromMin(endMin) }
+}
+
+function openNew(day, s, e) {
+  if (!day || day < TODAY) day = TODAY
+  const same = data.slots.filter((x) => x.date === day).sort(byStart)
+  if (!s) { const last = same[same.length - 1]; const r = suggestTimes(day, last ? toMin(last.end) : 9 * 60); s = r.s; e = r.e }
+  const ref = same.filter((x) => x.end <= s).pop() || same[0]
+  st.form = { date: day, start: s, end: e, services: ref ? [...ref.services] : [...REGULAR], capacity: String(ref ? ref.capacity : 1), isOpen: true, note: '' }
+  st.formBase = JSON.stringify(st.form)
+  st.errors = {}
+  st.newHint = ''
+  st.panel = { mode: 'new', day }
+  st.sheetMin = false
+  ensureVisible(day)
+  renderAll()
+}
+
+function openBatch(day) {
+  if (!day || day < TODAY) day = TODAY
+  const sameDay = data.slots.filter((s) => s.date === day).sort(byStart)[0]
+  const recent = data.slots.filter((s) => s.date < day).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0]
+  const ref = sameDay || recent
+  const len = ref ? toMin(ref.end) - toMin(ref.start) : 60
+  st.form = { date: day, from: '09:00', to: '17:00', len: String(LENGTHS.includes(len) ? len : 60), brk: true, brkFrom: '12:00', brkTo: '13:00', capacity: String(ref ? ref.capacity : 1), services: ref ? [...ref.services] : [...REGULAR], isOpen: true }
+  st.formBase = JSON.stringify(st.form)
+  st.errors = {}
+  st.panel = { mode: 'batch', day }
+  st.sheetMin = false
+  ensureVisible(day)
+  renderAll()
+}
+
+function openSlot(id) {
+  const s = getSlot(id)
+  if (!s) return
+  st.form = { date: s.date, start: s.start, end: s.end, services: [...s.services], capacity: String(s.capacity), isOpen: s.isOpen, note: s.note }
+  st.formBase = JSON.stringify(st.form)
+  st.errors = {}
+  st.panel = { mode: 'slot', id, day: s.date }
+  st.sheetMin = false
+  renderAll()
+}
+
+function focusFirstError(order, map) {
+  const first = order.find((k) => st.errors[k])
+  if (first) (map[first] ? $(map[first]) : null)?.focus()
+}
+
+function submitSlot() {
+  readForm()
+  const isNew = st.panel.mode === 'new'
+  const slot = isNew ? null : getSlot(st.panel.id)
+  const er = validateSlot(st.form, slot)
+  st.errors = er
+  if (Object.keys(er).length) {
+    renderPanel()
+    focusFirstError(['date', 'start', 'end', 'services', 'capacity', 'note'], { date: '#fDate', start: '#fStart', end: '#fEnd', services: '#slotForm input[name="svc"]', capacity: '#fCap', note: '#fNote' })
+    return
+  }
+  const f = st.form
+  const vals = { date: f.date, start: f.start, end: f.end, services: [...f.services], capacity: Number(f.capacity), isOpen: f.isOpen, note: f.note.trim() }
+  const done = () => { clearForm(); st.panel = { mode: 'day', day: vals.date }; ensureVisible(vals.date) }
+  if (slot) {
+    if (!isDirty()) { done(); renderAll(); return }
+    const act = activeCount(slot)
+    const keep = slot.isOpen && !vals.isOpen && act ? `（已關閉，${act} 筆預約保留）` : ''
+    setFlash([slot.id])
+    mutate(`已儲存 ${fmtShort(vals.date)} ${vals.start}–${vals.end}${keep}`, () => Object.assign(getSlot(slot.id), vals), { after: done })
+  } else {
+    mutate(`已新增 ${fmtShort(vals.date)} ${vals.start}–${vals.end}`, () => {
+      const id = nid('s')
+      data.slots.push({ id, ...vals, bookings: [] })
+      setFlash([id])
+    }, { after: done })
+  }
+}
+
+function submitBatch() {
+  readBatch()
+  const f = st.form
+  const er = {}
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) er.date = '請選擇日期'
+  else if (f.date < TODAY) er.date = '請選擇今天以後的日期'
+  if (!f.from || !f.to || f.to <= f.from) er.range = '結束要晚於開始'
+  if (!f.services.length) er.services = '請至少勾選一項服務'
+  const cap = Number(f.capacity)
+  if (!Number.isInteger(cap) || cap < 1 || cap > 99) er.capacity = '名額請填 1～99'
+  const ok = batchPlan(f).filter((i) => !i.conflict.length)
+  if (!er.range && !er.date && !ok.length) er.range = '沒有可以建立的時段'
+  st.errors = er
+  if (Object.keys(er).length) {
+    renderPanel()
+    focusFirstError(['date', 'range', 'capacity', 'services'], { date: '#bDate', range: '#bFrom', capacity: '#bCap', services: '#batchForm input[name="svc"]' })
+    return
+  }
+  const ids = []
+  const day = f.date
+  mutate(`已建立 ${fmtShort(day)} ${ok.length} 個時段`, () => {
+    for (const i of ok) {
+      const id = nid('s')
+      ids.push(id)
+      data.slots.push({ id, date: day, start: i.start, end: i.end, services: [...f.services], capacity: cap, isOpen: f.isOpen, note: '', bookings: [] })
+    }
+  }, { after: () => { setFlash(ids); st.afterBatch = day; clearForm(); st.panel = { mode: 'day', day }; ensureVisible(day) } })
+}
+
+function submitNote() {
+  readNote()
+  const f = st.form
+  const er = {}
+  if (!f.title.trim()) er.title = '請填寫標題'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) er.ndate = '請選擇日期'
+  if (!f.allDay && (!f.start || !f.end || f.end <= f.start)) er.ntime = '請選擇時間，結束要晚於開始；或勾選「整天」'
+  st.errors = er
+  if (Object.keys(er).length) { renderPanel(); focusFirstError(['title', 'ndate', 'ntime'], { title: '#nTitle', ndate: '#nDate', ntime: '#nStart' }); return }
+  const vals = { title: f.title.trim(), date: f.date, allDay: f.allDay, start: f.allDay ? '' : f.start, end: f.allDay ? '' : f.end, memo: f.memo.trim() }
+  const id = st.panel.id
+  mutate(id ? `已儲存內部行程「${vals.title}」` : `已新增內部行程「${vals.title}」`, () => {
+    if (id) Object.assign(data.notes.find((n) => n.id === id), vals)
+    else data.notes.push({ id: nid('n'), ...vals })
+  }, { after: () => { clearForm(); st.panel = { mode: 'day', day: vals.date }; ensureVisible(vals.date) } })
+}
+
+async function deleteSlot(id) {
+  const s = getSlot(id)
+  if (!s || isLocked(s)) return
+  const ok = await confirmDialog({ title: '刪除這個時段？', body: `${fmtShort(s.date)} ${s.start}–${s.end}`, ok: '刪除', danger: true })
+  if (!ok) return
+  mutate(`已刪除 ${fmtShort(s.date)} ${s.start}–${s.end}`, () => { data.slots = data.slots.filter((x) => x.id !== id) }, {
+    after: () => { clearForm(); st.expanded = null; st.panel = { mode: 'day', day: s.date } },
+  })
+}
+
+async function deleteNote(id) {
+  const n = data.notes.find((x) => x.id === id)
+  if (!n) return
+  const ok = await confirmDialog({ title: '刪除這個行程？', body: `${fmtShort(n.date)} ${n.title}`, ok: '刪除', danger: true })
+  if (!ok) return
+  mutate(`已刪除內部行程「${n.title}」`, () => { data.notes = data.notes.filter((x) => x.id !== id) }, {
+    after: () => { clearForm(); st.panel = { mode: 'day', day: n.date } },
+  })
+}
+
+function quickOpen(id, val) {
+  const s = getSlot(id)
+  if (!s) return
+  const act = activeCount(s)
+  setFlash([id])
+  mutate(val ? `已開放 ${fmtShort(s.date)} ${s.start}–${s.end}` : `已關閉 ${fmtShort(s.date)} ${s.start}–${s.end}${act ? `（${act} 筆預約保留）` : ''}`, () => { s.isOpen = val }, { key: 'open-' + id })
+}
+function quickCap(id, d) {
+  const s = getSlot(id)
+  if (!s) return
+  const next = s.capacity + d
+  if (next < Math.max(1, activeCount(s)) || next > 99) return
+  mutate(`${fmtShort(s.date)} ${s.start}–${s.end} 名額改為 ${next}`, () => { s.capacity = next }, { key: 'cap-' + id })
+}
+function closeAll(day, open) {
+  const list = data.slots.filter((s) => s.date === day && (!st.filter || s.services.includes(st.filter)))
+  const act = list.reduce((a, s) => a + activeCount(s), 0)
+  mutate(open ? `已開放 ${fmtShort(day)} 全部時段` : `已關閉 ${fmtShort(day)} 全部時段${act ? `（${act} 筆預約保留）` : ''}`, () => { for (const s of list) s.isOpen = open })
+}
+
+function startCopy(day, sources) {
+  guard(() => {
+    clearForm()
+    st.afterBatch = null
+    const from = addDays(day < TODAY ? TODAY : day, 1)
+    st.copy = {
+      day,
+      sources: sources ?? data.slots.filter((s) => s.date === day).sort(byStart).map((s) => s.id),
+      targets: [],
+      err: '',
+      result: null,
+      showSrc: Boolean(sources),
+      showRange: false,
+      showDetail: false,
+      from,
+      to: addDays(from, 13),
+      wds: [0, 1, 2, 3, 4, 5, 6].filter((i) => i !== 1),
+    }
+    st.panel = { mode: 'copy', day }
+    st.sheetMin = false
+    if (st.view === 'day' || st.view === 'list') st.view = 'month'
+    ensureVisible(day)
+    renderAll()
+  })
+}
+function toggleTarget(d) {
+  const c = st.copy
+  if (!c) return
+  if (d === c.day) return toast('這天是來源')
+  if (d < TODAY) return toast('不能貼到過去的日期')
+  c.result = null
+  const i = c.targets.indexOf(d)
+  if (i >= 0) c.targets.splice(i, 1)
+  else {
+    if (c.targets.length >= MAX_TARGETS) { c.err = `一次最多 ${MAX_TARGETS} 天`; renderAll(); return }
+    c.targets.push(d)
+  }
+  c.err = ''
+  renderAll()
+}
+function addTargets(list) {
+  const c = st.copy
+  c.result = null
+  const set = new Set(c.targets)
+  for (const d of list) if (d >= TODAY && d !== c.day) set.add(d)
+  if (set.size > MAX_TARGETS) { c.err = `一次最多 ${MAX_TARGETS} 天，請縮短期間`; renderAll(); return }
+  const added = set.size - c.targets.length
+  c.targets = [...set]
+  c.err = added ? '' : '這些日期已經選了'
+  renderAll()
+}
+function submitCopy() {
+  const pv = copyPreview()
+  const creates = []
+  const skipped = []
+  for (const r of pv) for (const it of r.items) (it.conflict.length ? skipped : creates).push({ date: r.date, src: it.src })
+  if (!creates.length) return
+  mutate(`已建立 ${creates.length} 個時段`, () => {
+    for (const x of creates) data.slots.push({ id: nid('s'), date: x.date, start: x.src.start, end: x.src.end, services: [...x.src.services], capacity: x.src.capacity, isOpen: x.src.isOpen, note: x.src.note, bookings: [] })
+  }, {
+    after: () => {
+      st.copy.result = { created: creates.map((x) => ({ date: x.date, start: x.src.start })), skipped: skipped.map((x) => ({ date: x.date, start: x.src.start, end: x.src.end })) }
+      st.copy.targets = []
+    },
+  })
+}
+
+function minuteAt(col, clientY) {
+  const r = col.getBoundingClientRect()
+  const rs = Number(col.dataset.rs)
+  const m = rs + Math.floor((((clientY - r.top) / HOUR) * 60) / 30) * 30
+  return Math.max(rs, Math.min(m, 23 * 60 + 30))
+}
+function clickTime(col, e) {
+  const day = col.dataset.day
+  if (day < TODAY) { toast('過去的日期不能新增時段'); return }
+  if (st.panel.mode === 'batch' && st.form) { st.form.date = day; st.panel.day = day; renderAll(); return }
+  const { s, e: end } = suggestTimes(day, minuteAt(col, e.clientY), st.panel.mode === 'slot' ? st.panel.id : undefined)
+  if (st.panel.mode === 'new' && st.form) {
+    st.form.date = day; st.form.start = s; st.form.end = end; st.panel.day = day
+    renderAll()
+    return
+  }
+  guard(() => openNew(day, s, end))
+}
+
+function leaveTo(panel) {
+  clearForm()
+  st.copy = null
+  st.expanded = null
+  st.panel = panel
+  st.sheetMin = false
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click', (e) => {
+  const t = e.target
+  if (!(t instanceof Element)) return
+  const rendersBefore = renders
+  // 選單開著時點到選單以外的地方：先關選單，處理完這次點擊後若畫面沒重畫，再補畫一次
+  const closedMenu = Boolean(st.menu) && !t.closest('.menu') && !t.closest('[data-action="menu"]')
+  if (closedMenu) st.menu = null
+  routeClick(e, t)
+  if (closedMenu && renders === rendersBefore) renderAll()
+})
+
+function routeClick(e, t) {
+  if (st.panel.mode === 'copy' && st.copy) {
+    const dayEl = t.closest('#cal [data-day]')
+    if (dayEl) { e.preventDefault(); toggleTarget(dayEl.dataset.day); return }
+  }
+  const col = t.closest('.tg-col')
+  if (col && !t.closest('.blk')) { clickTime(col, e); return }
+  const a = t.closest('[data-action]')
+  if (!a) return
+  if (st.menu && a.closest('.menu')) st.menu = null
+  handleAction(a)
+}
+
+function handleAction(a) {
+  const { action, id, day, d, v } = a.dataset
+  switch (action) {
+    case 'view': {
+      const sd = selDay() || st.copy?.day
+      if (v === 'week' || v === 'day') { if (sd) st.cursor = sd; else if (monthOf(st.cursor) === monthOf(TODAY)) st.cursor = TODAY }
+      st.view = v
+      renderAll()
+      break
+    }
+    case 'nav': {
+      const n = Number(d)
+      st.cursor = st.view === 'week' ? addDays(st.cursor, 7 * n) : st.view === 'day' ? addDays(st.cursor, n) : addMonths(st.cursor, n)
+      if ((st.view === 'month' || st.view === 'list') && monthOf(st.cursor) === monthOf(TODAY)) st.cursor = TODAY
+      if (st.view === 'day' && st.panel.mode === 'day') { st.panel.day = st.cursor; st.expanded = null }
+      renderAll()
+      break
+    }
+    case 'today':
+      st.cursor = TODAY
+      if (st.view === 'day' && st.panel.mode === 'day') st.panel.day = TODAY
+      renderAll()
+      break
+    case 'pick-day':
+      guard(() => {
+        if (day !== st.afterBatch) st.afterBatch = null
+        leaveTo({ mode: 'day', day })
+        if (st.view === 'day' || (st.view === 'month' && monthOf(day) !== monthOf(st.cursor))) st.cursor = day
+        renderAll()
+      })
+      break
+    case 'menu': st.menu = st.menu === v ? null : v; renderAll(); if (st.menu) { const m = document.getElementById('pMenu'); m?.scrollIntoView({ block: 'nearest' }); m?.querySelector('button')?.focus({ preventScroll: true }) } break
+    case 'toggle-row': st.expanded = st.expanded === id ? null : id; renderAll(); break
+    case 'dismiss-nudge': st.afterBatch = null; renderAll(); break
+    case 'new-slot': guard(() => { st.copy = null; openNew(day || (selDay() && selDay() >= TODAY ? selDay() : TODAY)) }); break
+    case 'batch': guard(() => { st.copy = null; openBatch(day || selDay() || TODAY) }); break
+    case 'open-slot': if (!(st.panel.mode === 'slot' && st.panel.id === id)) guard(() => { st.copy = null; openSlot(id) }); break
+    case 'open-event':
+      guard(() => { const ev = data.events.find((x) => x.id === id); leaveTo({ mode: 'event', id, day: ev.date }); renderAll() })
+      break
+    case 'open-note':
+      guard(() => {
+        const n = data.notes.find((x) => x.id === id)
+        leaveTo({ mode: 'note', id, day: n.date })
+        st.form = { title: n.title, date: n.date, allDay: n.allDay, start: n.start || '13:00', end: n.end || '14:00', memo: n.memo }
+        st.formBase = JSON.stringify(st.form)
+        renderAll()
+      })
+      break
+    case 'new-note':
+      guard(() => {
+        leaveTo({ mode: 'note', id: null, day })
+        st.form = { title: '', date: day, allDay: false, start: '13:00', end: '17:00', memo: '' }
+        st.formBase = JSON.stringify(st.form)
+        renderAll()
+      })
+      break
+    case 'close-panel': guard(() => { leaveTo(isNarrow() ? { mode: 'empty' } : { mode: 'day', day: st.panel.day || TODAY }); renderAll() }); break
+    case 'back-day':
+    case 'cancel-form': guard(() => { leaveTo({ mode: 'day', day: st.panel.day }); renderAll() }); break
+    case 'q-cap': quickCap(id, Number(d)); break
+    case 'f-cap': {
+      const inp = a.parentElement.querySelector('input')
+      const min = Number(inp.min) || 1
+      inp.value = String(Math.max(min, Math.min(99, (Number(inp.value) || 0) + Number(d))))
+      inp.dispatchEvent(new Event('input', { bubbles: true }))
+      break
+    }
+    case 'fix-gap': {
+      const [s, en] = v.split('|')
+      st.form.start = s
+      st.form.end = en
+      delete st.errors.start; delete st.errors.end
+      renderAll()
+      $('#fStart')?.focus({ preventScroll: true })
+      break
+    }
+    case 'delete-slot': deleteSlot(id); break
+    case 'delete-note': deleteNote(id); break
+    case 'copy-day': startCopy(day); break
+    case 'copy-slot': { const s = getSlot(id); startCopy(s.date, [id]); break }
+    case 'cancel-copy':
+    case 'cp-done': { const dd = st.copy?.day; leaveTo(dd ? { mode: 'day', day: dd } : defaultPanel()); renderAll(); break }
+    case 'cp-again': st.copy.result = null; renderAll(); break
+    case 'cp-toggle': st.copy[v] = !st.copy[v]; renderAll(); break
+    case 'cp-quick': {
+      const c = st.copy
+      const future = (x) => { while (x <= TODAY) x = addDays(x, 7); return x }
+      if (v === 'next') addTargets([future(addDays(c.day, 7))])
+      else if (v === '4w') { const f = future(addDays(c.day, 7)); addTargets([0, 1, 2, 3].map((i) => addDays(f, 7 * i))) }
+      else {
+        const start = addDays(c.day > TODAY ? c.day : TODAY, 1)
+        const end = addDays(addMonths(start, 1), -1)
+        const list = []
+        for (let x = start; x <= end; x = addDays(x, 1)) if (!data.slots.some((s) => s.date === x)) list.push(x)
+        if (!list.length) { c.err = '本月沒有還沒排的日子'; renderAll(); break }
+        addTargets(list)
+      }
+      break
+    }
+    case 'cp-range': {
+      const c = st.copy
+      if (!c.from || !c.to) { c.err = '請選擇起日和迄日'; renderAll(); break }
+      if (c.to < c.from) { c.err = '迄日要在起日之後'; renderAll(); break }
+      if (!c.wds.length) { c.err = '請選星期幾'; renderAll(); break }
+      if (diffDays(c.from, c.to) > 120) { c.err = '期間太長'; renderAll(); break }
+      const list = []
+      for (let x = c.from; x <= c.to; x = addDays(x, 1)) if (c.wds.includes(weekday(x))) list.push(x)
+      addTargets(list)
+      break
+    }
+    case 'cp-remove': st.copy.targets = st.copy.targets.filter((x) => x !== day); renderAll(); break
+    case 'cp-clear': st.copy.targets = []; st.copy.err = ''; renderAll(); break
+    case 'cp-submit': submitCopy(); break
+    case 'close-all': closeAll(day, v === '1'); break
+    case 'sheet-min': st.sheetMin = !st.sheetMin; renderPanel(); break
+    case 'fake': toast(a.dataset.msg); break
+    case 'reset':
+      confirmDialog({ title: '重設資料？', body: '清掉所有修改，回到範例資料。', ok: '重設', danger: true }).then((ok) => {
+        if (!ok) return
+        seed()
+        leaveTo(defaultPanel())
+        st.afterBatch = null
+        st.cursor = TODAY
+        renderAll()
+        toast('已重設')
+      })
+      break
+  }
+}
+
+function clearErr(key) {
+  if (!st.errors[key]) return
+  delete st.errors[key]
+  const p = document.getElementById('err-' + key)
+  if (p) p.hidden = true
+  const map = { date: ['#fDate', '#bDate'], start: ['#fStart'], end: ['#fEnd'], capacity: ['#fCap', '#bCap'], note: ['#fNote'], title: ['#nTitle'], ndate: ['#nDate'] }
+  for (const sel of map[key] || []) $(sel)?.removeAttribute('aria-invalid')
+}
+
+/** 開始時間改了：結束時間跟著移動、保持原本長度 */
+function shiftEnd(prev, sKey, eKey, sel) {
+  const f = st.form
+  if (prev[sKey] && prev[eKey] && prev[eKey] > prev[sKey] && f[sKey]) {
+    const len = toMin(prev[eKey]) - toMin(prev[sKey])
+    const e = Math.min(toMin(f[sKey]) + len, LAST_MIN)
+    f[eKey] = e > toMin(f[sKey]) ? fromMin(e) : ''
+  }
+  rebuildEnd(sKey, eKey, sel)
+}
+function rebuildEnd(sKey, eKey, sel) {
+  const el = $(sel)
+  if (el) el.outerHTML = timeSelect(el.id, eKey, st.form[eKey], { after: st.form[sKey], invalid: el.getAttribute('aria-invalid') === 'true', label: el.getAttribute('aria-label') })
+}
+
+function onFormInput(e) {
+  const t = e.target
+  const form = t.closest('form')
+  if (!form || !st.form) return false
+  // 離開欄位時也會觸發 change；內容沒變就不重畫，否則剛按下的日曆按鈕會被換掉，那一下點擊就不見了
+  const before = JSON.stringify(st.form)
+  if (form.id === 'slotForm') {
+    readForm()
+    if (JSON.stringify(st.form) === before) return true
+    const name = t.name === 'svc' ? 'services' : t.name
+    if (name === 'start') shiftEnd(JSON.parse(before), 'start', 'end', '#fEnd')
+    clearErr(name)
+    if (['start', 'end', 'date'].includes(name)) { clearErr('start'); clearErr('end'); clearErr('date') }
+    updateDerived()
+    return true
+  }
+  if (form.id === 'batchForm') {
+    readBatch()
+    if (JSON.stringify(st.form) === before) return true
+    if (t.name === 'from') rebuildEnd('from', 'to', '#bTo')
+    if (t.name === 'brkFrom') shiftEnd(JSON.parse(before), 'brkFrom', 'brkTo', '#bBrkTo')
+    if (['from', 'to', 'len', 'brk', 'brkFrom', 'brkTo', 'date'].includes(t.name)) { clearErr('range'); clearErr('date') }
+    clearErr(t.name === 'svc' ? 'services' : t.name)
+    if (t.name === 'date') st.panel.day = st.form.date || st.panel.day
+    updateBatch()
+    return true
+  }
+  if (form.id === 'noteForm') {
+    readNote()
+    if (t.name === 'start') shiftEnd(JSON.parse(before), 'start', 'end', '#nEnd')
+    clearErr(t.name === 'date' ? 'ndate' : t.name)
+    if (['start', 'end', 'allDay'].includes(t.name)) clearErr('ntime')
+    return true
+  }
+  return false
+}
+
+document.addEventListener('input', (e) => {
+  if (onFormInput(e)) return
+  const c = st.copy
+  if (!c) return
+  if (e.target.id === 'cpFrom') c.from = e.target.value
+  if (e.target.id === 'cpTo') c.to = e.target.value
+})
+
+document.addEventListener('change', (e) => {
+  const t = e.target
+  const ch = t.dataset?.change
+  if (ch === 'filter') { st.filter = t.value; renderAll(); return }
+  if (ch === 'q-open') { quickOpen(t.dataset.id, t.checked); return }
+  if (ch === 'cp-src') {
+    const c = st.copy
+    c.result = null
+    c.sources = t.checked ? [...c.sources, t.dataset.id] : c.sources.filter((x) => x !== t.dataset.id)
+    renderAll()
+    return
+  }
+  if (ch === 'cp-wd') { const i = Number(t.value); st.copy.wds = t.checked ? [...st.copy.wds, i] : st.copy.wds.filter((x) => x !== i); return }
+  if (ch === 'opt-events') { opts.events = t.checked; saveOpts(); if (st.panel.mode === 'event') st.panel = { mode: 'day', day: st.panel.day }; renderAll(); return }
+  if (ch === 'opt-notes') {
+    opts.notes = t.checked; saveOpts()
+    if (st.panel.mode === 'note') { clearForm(); st.panel = { mode: 'day', day: st.panel.day } }
+    renderAll(); return
+  }
+  onFormInput(e)
+})
+
+document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('spsvc')) st.spOpen = e.target.open }, true)
+
+document.addEventListener('submit', (e) => {
+  if (e.target.id === 'slotForm') { e.preventDefault(); submitSlot() }
+  else if (e.target.id === 'batchForm') { e.preventDefault(); submitBatch() }
+  else if (e.target.id === 'noteForm') { e.preventDefault(); submitNote() }
+})
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+  if (st.menu) { st.menu = null; renderAll(); return }
+  const m = st.panel.mode
+  if (m === 'copy') { const dd = st.copy?.day; leaveTo({ mode: 'day', day: dd }); renderAll() }
+  else if (['slot', 'new', 'batch', 'event', 'note'].includes(m)) guard(() => { leaveTo({ mode: 'day', day: st.panel.day }); renderAll() })
+  else if (m === 'day' && isNarrow()) { leaveTo({ mode: 'empty' }); renderAll() }
+})
+
+/* 週／日檢視：滑鼠移到空白時間時，先畫出「＋ 新增」的位置 */
+const hoverGhost = document.createElement('div')
+hoverGhost.className = 'hover-ghost'
+hoverGhost.hidden = true
+document.addEventListener('mousemove', (e) => {
+  const t = e.target
+  const col = t instanceof Element ? t.closest('.tg-col') : null
+  if (!col || t.closest('.blk') || st.panel.mode === 'copy' || st.panel.mode === 'batch' || col.classList.contains('past')) { hoverGhost.hidden = true; return }
+  const m = minuteAt(col, e.clientY)
+  const rs = Number(col.dataset.rs)
+  if (hoverGhost.parentElement !== col) col.append(hoverGhost)
+  hoverGhost.hidden = false
+  hoverGhost.style.top = `${((m - rs) / 60) * HOUR + 1}px`
+  hoverGhost.style.height = `${HOUR / 2 - 2}px`
+  hoverGhost.textContent = `＋ ${fromMin(m)}`
+})
+
+/* ---------- 開始 ---------- */
+const setBar = () => document.documentElement.style.setProperty('--bar', $('.proto-bar').offsetHeight + 'px')
+setBar()
+window.addEventListener('resize', setBar)
+load()
+document.querySelector('[data-change="opt-events"]').checked = opts.events
+document.querySelector('[data-change="opt-notes"]').checked = opts.notes
+renderAll()
+</script>
+</body>
+</html>

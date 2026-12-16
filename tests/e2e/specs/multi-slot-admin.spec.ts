@@ -75,12 +75,16 @@ test.describe('連續預約多個時段：後台', () => {
     await expect(timeField(page, 3)).toContainText(range)
     await expect(timelineSlotRow(page, '民眾送出申請')).toHaveText(range)
 
-    // 中間時段的詳細頁：這筆預約也占了它的名額
-    await page.goto(`/admin/slots/${slots[1]!.id}`)
-    await expect(page.getByText('連續預約多個時段的申請，在涵蓋的每個時段都各占一個名額，所以也會列在這裡。')).toBeVisible()
-    const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: `${reference} ${applicant.name}` }) })
-    await expect(row).toContainText(adminAppointmentTime(slots, { withDate: false }))
-    await row.getByRole('link', { name: `${reference} ${applicant.name}` }).click()
+    // 中間時段：舊的時段詳細頁網址導向時段行事曆並開啟這個時段，預約名單也列出這筆預約（它也占了這個時段的名額）
+    const middle = slots[1]!
+    await page.goto(`/admin/slots/${middle.id}`)
+    await expect(page).toHaveURL(new RegExp(`/admin/slots\\?(?=(?:.*&)?panel=slot(?:&|$))(?=(?:.*&)?slot=${middle.id}(?:&|$))`))
+    const panel = page.getByRole('complementary', { name: '時段編輯區' })
+    await expect(panel.getByRole('heading', { name: new RegExp(`^${escapeRegExp(`${middle.start}–${middle.end}`)}`) })).toBeVisible()
+    const bookings = panel.getByRole('region', { name: '預約名單' })
+    const row = bookings.getByRole('listitem').filter({ has: page.getByRole('link', { name: reference, exact: true }) })
+    await expect(row).toContainText(applicant.name)
+    await row.getByRole('link', { name: reference, exact: true }).click()
     await expect(page.getByRole('heading', { name: `預約 ${reference}` })).toBeVisible()
   })
 

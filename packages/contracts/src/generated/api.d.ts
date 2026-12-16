@@ -498,6 +498,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/internal-schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 內部行程列表（與日期區間有交集的行程，依開始時間排序，不分頁） */
+        get: operations["internalSchedulesList"];
+        put?: never;
+        /**
+         * 新增內部行程
+         * @description 整天或指定起訖時間；指定時間時起訖必填且結束晚於開始（400 fieldErrors.startTime／endTime）。可以建立在既有時段上。
+         */
+        post: operations["internalSchedulesCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/internal-schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 內部行程詳細 */
+        get: operations["internalSchedulesGet"];
+        put?: never;
+        post?: never;
+        /**
+         * 刪除內部行程
+         * @description 需 expectedVersion（不符回 409 EDIT_CONFLICT）。
+         */
+        delete: operations["internalSchedulesRemove"];
+        options?: never;
+        head?: never;
+        /**
+         * 修改內部行程
+         * @description 需 expectedVersion（不符回 409 EDIT_CONFLICT）。改為指定時間時需要起訖時間（本次送出，或原本就是指定時間）。
+         */
+        patch: operations["internalSchedulesUpdate"];
+        trace?: never;
+    };
     "/api/v1/admin/maintenance/runs": {
         parameters: {
             query?: never;
@@ -672,9 +718,49 @@ export interface paths {
         put?: never;
         /**
          * 新增時段
-         * @description 與既有時段重疊回 409 SLOT_OVERLAP（前後相接允許）；服務不存在回 400 VALIDATION_ERROR。
+         * @description 與既有時段重疊回 409 SLOT_OVERLAP（前後相接允許）；與內部行程重疊回 409 SLOT_BLOCKED（先檢查時段重疊）；服務不存在回 400 VALIDATION_ERROR。
          */
         post: operations["adminSlotsCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/slots/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 同一天建立多個時段（快速排一天）
+         * @description dryRun=true 只預覽；false 時每一項各自建立（各自的交易），失敗的項目跳過並逐項回報。項目依開始時間排序：時間不正確或已過為 INVALID；與既有時段、內部行程或本次較早的項目重疊為 CONFLICT。服務不存在回 400 VALIDATION_ERROR（fieldErrors.serviceIds）。
+         */
+        post: operations["adminSlotsBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/slots/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 一次刪除多個時段
+         * @description 每個時段各自判斷，不檢查版本；不存在（NOT_FOUND）或有預約紀錄（IN_USE）的時段略過並回報原因。
+         */
+        post: operations["adminSlotsBulkDelete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -692,7 +778,7 @@ export interface paths {
         put?: never;
         /**
          * 將選定時段的設定複製到多個日期
-         * @description dryRun=true 只預覽；false 時逐項建立，衝突的項目跳過並逐項回報。不複製預約。
+         * @description dryRun=true 只預覽；false 時逐項建立，與既有時段或內部行程重疊的項目跳過並逐項回報。不複製預約。
          */
         post: operations["adminSlotsCopy"];
         delete?: never;
@@ -712,12 +798,16 @@ export interface paths {
         get: operations["adminSlotsGet"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 刪除時段
+         * @description 只有從未有預約紀錄的時段可以刪除，否則回 409 SLOT_IN_USE（可以改為關閉）；需 expectedVersion（不符回 409 EDIT_CONFLICT）。
+         */
+        delete: operations["adminSlotsRemove"];
         options?: never;
         head?: never;
         /**
          * 修改時段（名額、開關、接受服務、內部說明、時間）
-         * @description 需 expectedVersion（不符回 409 EDIT_CONFLICT）。已有預約紀錄時不可改時間（400 VALIDATION_ERROR，fieldErrors.startTime）；名額低於有效預約數（400，fieldErrors.capacity）；移除仍有有效預約的服務（400，fieldErrors.serviceIds，訊息列出預約編號）；時間重疊回 409 SLOT_OVERLAP。關閉時段不影響既有預約。
+         * @description 需 expectedVersion（不符回 409 EDIT_CONFLICT）。已有預約紀錄時不可改時間（400 VALIDATION_ERROR，fieldErrors.startTime）；名額低於有效預約數（400，fieldErrors.capacity）；移除仍有有效預約的服務（400，fieldErrors.serviceIds，訊息列出預約編號）；時間重疊回 409 SLOT_OVERLAP；移到與內部行程重疊的時間回 409 SLOT_BLOCKED（只在時間有變動時檢查）。關閉時段不影響既有預約。
          */
         patch: operations["adminSlotsUpdate"];
         trace?: never;
@@ -1192,6 +1282,8 @@ export interface components {
             appointmentCount: number;
             /** @description 已有預約紀錄，起訖時間固定（請改用預約改期） */
             timeLocked: boolean;
+            /** @description 可以刪除：從未有預約紀錄（沒有占用、也不曾是改期前後的時段）；否則只能關閉 */
+            deletable: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -1234,6 +1326,8 @@ export interface components {
             appointmentCount: number;
             /** @description 已有預約紀錄，起訖時間固定（請改用預約改期） */
             timeLocked: boolean;
+            /** @description 可以刪除：從未有預約紀錄（沒有占用、也不曾是改期前後的時段）；否則只能關閉 */
+            deletable: boolean;
             version: number;
             /** Format: date-time */
             createdAt: string;
@@ -1499,6 +1593,24 @@ export interface components {
             displayName: string;
             role: components["schemas"]["AdminRole"];
         };
+        BatchCreateSlotsDto: {
+            /**
+             * Format: date
+             * @description 台北日期
+             */
+            date: string;
+            /** @description 要建立的起訖時間；每一項各自檢查 */
+            items: components["schemas"]["SlotBatchTimeDto"][];
+            /** @default 1 */
+            capacity: number;
+            /** @default true */
+            isOpen: boolean;
+            /** @description 接受的服務（booking_services.id） */
+            serviceIds: string[];
+            internalNote?: string | null;
+            /** @description true 只預覽（不寫入），false 實際建立沒有衝突的項目 */
+            dryRun: boolean;
+        };
         BookingServiceActorDto: {
             /** Format: uuid */
             id: string;
@@ -1559,6 +1671,10 @@ export interface components {
              * @description 可申請的最後一天（台北日期，含）
              */
             to: string;
+        };
+        BulkDeleteSlotsDto: {
+            /** @description 要刪除的時段；各自獨立判斷，不檢查版本 */
+            slotIds: string[];
         };
         ChangePasswordDto: {
             /** Format: password */
@@ -1842,6 +1958,29 @@ export interface components {
             /** @description 初始草稿；可只給部分欄位，其餘以預設值補齊。kind 須與路徑相同 */
             payload?: components["schemas"]["HomePayloadDto"] | components["schemas"]["TemplePayloadDto"] | components["schemas"]["SiteSettingsPayloadDto"] | components["schemas"]["ServicePayloadDto"] | components["schemas"]["EventPayloadDto"] | components["schemas"]["DeityPayloadDto"] | components["schemas"]["PriestPayloadDto"];
         };
+        CreateInternalScheduleDto: {
+            /** @description 名稱（去除前後空白） */
+            title: string;
+            /** @description 備註；空白視為 null */
+            note?: string | null;
+            /**
+             * Format: date
+             * @description 台北日期；可以是過去的日期
+             */
+            date: string;
+            /** @description true 整天（忽略起訖時間）；false 需要起訖時間 */
+            allDay: boolean;
+            /**
+             * @description 台北時間 HH:mm；allDay=false 時必填
+             * @example 09:00
+             */
+            startTime?: string;
+            /**
+             * @description 台北時間 HH:mm，必須晚於開始；allDay=false 時必填
+             * @example 12:00
+             */
+            endTime?: string;
+        };
         CreateSlotDto: {
             /**
              * Format: date
@@ -1965,7 +2104,7 @@ export interface components {
          * @description 錯誤碼，前端依此判斷行為
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_ERROR" | "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "CSRF_INVALID" | "NOT_FOUND" | "CONFLICT" | "SLOT_FULL" | "SLOT_CLOSED" | "SERVICE_UNAVAILABLE" | "INVALID_TRANSITION" | "EDIT_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "MEDIA_IN_USE" | "CONTENT_IN_USE" | "LAST_SUPERVISOR" | "SLOT_OVERLAP" | "MEDIA_NOT_READY" | "PUBLISH_BLOCKED" | "MAINTENANCE_LOCKED" | "TOKEN_INVALID" | "MAIL_DELIVERY_FAILED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "DEPENDENCY_UNAVAILABLE";
+        ErrorCode: "VALIDATION_ERROR" | "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "CSRF_INVALID" | "NOT_FOUND" | "CONFLICT" | "SLOT_FULL" | "SLOT_CLOSED" | "SERVICE_UNAVAILABLE" | "INVALID_TRANSITION" | "EDIT_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "MEDIA_IN_USE" | "CONTENT_IN_USE" | "LAST_SUPERVISOR" | "SLOT_OVERLAP" | "MEDIA_NOT_READY" | "PUBLISH_BLOCKED" | "MAINTENANCE_LOCKED" | "TOKEN_INVALID" | "MAIL_DELIVERY_FAILED" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "RATE_LIMITED" | "INTERNAL_ERROR" | "DEPENDENCY_UNAVAILABLE" | "SLOT_BLOCKED" | "SLOT_IN_USE";
         ErrorResponseDto: {
             error: components["schemas"]["ErrorBodyDto"];
         };
@@ -2064,6 +2203,38 @@ export interface components {
             focalY: number;
             /** @description 放大倍率：1 為填滿版面框；大於 1 時以焦點為中心放大裁切。未填視為 1 */
             zoom?: number;
+        };
+        InternalScheduleDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            note: string | null;
+            /** @description 整天（台北當日 00:00 到次日 00:00） */
+            allDay: boolean;
+            /**
+             * Format: date
+             * @description 台北日期
+             */
+            date: string;
+            /**
+             * @description 台北時間 HH:mm；整天時為 null
+             * @example 09:00
+             */
+            startTime: string | null;
+            /**
+             * @description 台北時間 HH:mm；整天時為 null
+             * @example 12:00
+             */
+            endTime: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         InviteAdminUserDto: {
             /**
@@ -2898,6 +3069,69 @@ export interface components {
             id: string;
             displayName: string;
         };
+        SlotBatchItemDto: {
+            /** @example 09:00 */
+            startTime: string;
+            /** @example 10:00 */
+            endTime: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** @description READY 預覽可建立；CREATED 已建立；CONFLICT 與既有時段、內部行程或本次其他時段重疊；INVALID 時間不正確或已過 */
+            status: components["schemas"]["SlotCopyItemStatus"];
+            /** @description 衝突或無法建立的原因 */
+            message: string | null;
+            /** @description 重疊的既有時段（含本次已建立的時段） */
+            conflictSlotIds: string[];
+            /** @description 重疊的內部行程 */
+            conflictScheduleIds: string[];
+            /**
+             * Format: uuid
+             * @description 建立的新時段（status = CREATED）
+             */
+            createdSlotId: string | null;
+        };
+        SlotBatchResultDto: {
+            dryRun: boolean;
+            /** @description 依開始時間排序 */
+            items: components["schemas"]["SlotBatchItemDto"][];
+            /** @description READY（預覽）或 CREATED 的筆數 */
+            okCount: number;
+            /** @description CONFLICT 與 INVALID 的筆數 */
+            failedCount: number;
+        };
+        SlotBatchTimeDto: {
+            /**
+             * @description 台北時間 HH:mm
+             * @example 09:00
+             */
+            startTime: string;
+            /**
+             * @description 台北時間 HH:mm，必須晚於開始
+             * @example 10:00
+             */
+            endTime: string;
+        };
+        SlotBulkDeleteResultDto: {
+            /** @description 已刪除的時段 */
+            deletedIds: string[];
+            /** @description 略過的時段與原因 */
+            skipped: components["schemas"]["SlotBulkDeleteSkipDto"][];
+        };
+        SlotBulkDeleteSkipDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description NOT_FOUND 時段不存在；IN_USE 有預約紀錄，不能刪除 */
+            reason: components["schemas"]["SlotBulkDeleteSkipReason"];
+            /** @description 略過原因 */
+            message: string;
+        };
+        /**
+         * @description NOT_FOUND 時段不存在；IN_USE 有預約紀錄，不能刪除
+         * @enum {string}
+         */
+        SlotBulkDeleteSkipReason: "NOT_FOUND" | "IN_USE";
         SlotCopyItemDto: {
             /** Format: uuid */
             sourceSlotId: string;
@@ -2917,6 +3151,8 @@ export interface components {
             message: string | null;
             /** @description 重疊的既有時段 */
             conflictSlotIds: string[];
+            /** @description 重疊的內部行程（沒有時為空陣列） */
+            conflictScheduleIds: string[];
             /**
              * Format: uuid
              * @description 建立的新時段（status = CREATED）
@@ -3006,6 +3242,30 @@ export interface components {
             specialDateOnly?: boolean;
             /** @description 可連續預約多個時段；關閉只影響新申請，既有的多時段預約保留 */
             allowMultiSlot?: boolean;
+        };
+        UpdateInternalScheduleDto: {
+            /** @description 畫面載入時的版本；不一致回 409 EDIT_CONFLICT */
+            expectedVersion: number;
+            title?: string;
+            /** @description 備註；空白或 null 清除 */
+            note?: string | null;
+            /**
+             * Format: date
+             * @description 台北日期
+             */
+            date?: string;
+            /** @description 改為整天或指定時間；改為指定時間時需要起訖時間（本次送出或原本就有） */
+            allDay?: boolean;
+            /**
+             * @description 台北時間 HH:mm；整天時忽略
+             * @example 09:00
+             */
+            startTime?: string;
+            /**
+             * @description 台北時間 HH:mm；整天時忽略
+             * @example 12:00
+             */
+            endTime?: string;
         };
         UpdateMediaDto: {
             /** @description 目前看到的版本；與伺服器不同時回 409 EDIT_CONFLICT */
@@ -5221,6 +5481,332 @@ export interface operations {
             };
         };
     };
+    internalSchedulesList: {
+        parameters: {
+            query: {
+                /** @description 台北日期起（含） */
+                from: string;
+                /** @description 台北日期迄（含）；區間最長 93 天 */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InternalScheduleDto"][];
+                    };
+                };
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    internalSchedulesCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInternalScheduleDto"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InternalScheduleDto"];
+                    };
+                };
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    internalSchedulesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InternalScheduleDto"];
+                    };
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 找不到資料（NOT_FOUND） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    internalSchedulesRemove: {
+        parameters: {
+            query: {
+                /** @description 畫面載入時的版本；不一致回 409 EDIT_CONFLICT */
+                expectedVersion: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已刪除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 找不到資料（NOT_FOUND） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 與目前狀態衝突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    internalSchedulesUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInternalScheduleDto"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InternalScheduleDto"];
+                    };
+                };
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 找不到資料（NOT_FOUND） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 與目前狀態衝突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     maintenanceRunsList: {
         parameters: {
             query?: {
@@ -6113,6 +6699,130 @@ export interface operations {
             };
         };
     };
+    adminSlotsBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchCreateSlotsDto"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SlotBatchResultDto"];
+                    };
+                };
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    adminSlotsBulkDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDeleteSlotsDto"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SlotBulkDeleteResultDto"];
+                    };
+                };
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     adminSlotsCopy: {
         parameters: {
             query?: never;
@@ -6208,6 +6918,83 @@ export interface operations {
             };
             /** @description 找不到資料（NOT_FOUND） */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    adminSlotsRemove: {
+        parameters: {
+            query: {
+                /** @description 畫面載入時的版本；不一致回 409 EDIT_CONFLICT */
+                expectedVersion: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已刪除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 找不到資料（NOT_FOUND） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 與目前狀態衝突 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

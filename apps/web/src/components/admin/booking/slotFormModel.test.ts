@@ -30,6 +30,7 @@ const slot: AdminSlotDetail = {
   remaining: 1,
   appointmentCount: 2,
   timeLocked: true,
+  deletable: false,
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
   updatedBy: null,

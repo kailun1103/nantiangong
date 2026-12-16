@@ -1,4 +1,4 @@
-import { formatDuration, formatMinutes, minutesBetween } from '../../../lib/duration'
+import { formatDuration, minutesBetween } from '../../../lib/duration'
 import { formatAdminDateTime, formatAdminTime, formatCalendarDay } from '../ui/format'
 import type { StatusTone } from '../ui/StatusBadge'
 import type {
@@ -118,27 +118,6 @@ export function formatAppointmentTime(source: AppointmentTimeSource, options: { 
   const { date, startTime, endTime, duration } = appointmentTimeParts(source)
   const day = options.withDate === false ? '' : formatCalendarDay(date)
   return `${day}${startTime}–${endTime}${duration ? `（${duration}）` : ''}`
-}
-
-const CLOCK = /^(\d{2}):(\d{2})$/
-
-function clockToMinutes(value: string): number | null {
-  const match = CLOCK.exec(value)
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null
-}
-
-/**
- * 只有台北時分的整段時間（時段詳細頁的占用預約）：10:00–13:00（3 小時）。
- * 占多個時段時才加長度；結束早於開始時視為跨過午夜。
- */
-export function formatClockRange(startTime: string, endTime: string, slotCount: number): string {
-  const start = clockToMinutes(startTime)
-  const end = clockToMinutes(endTime)
-  let duration: string | null = null
-  if (slotCount > 1 && start !== null && end !== null && end !== start) {
-    duration = formatMinutes(end > start ? end - start : end + 24 * 60 - start)
-  }
-  return `${startTime}–${endTime}${duration ? `（${duration}）` : ''}`
 }
 
 type LogTimeFields = Pick<AppointmentLog, 'action' | 'fromSlot' | 'fromEndSlot' | 'toSlot' | 'toEndSlot'>

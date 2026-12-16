@@ -5,6 +5,7 @@ import { publicData, type Snapshot } from './public'
 import { manage } from './manage'
 import { bookingServices } from './booking'
 import { adminSlots, publicSlots } from './slots'
+import { internalSchedules } from './schedules'
 import { adminAppointments, createAppointment } from './appointments'
 
 export async function handleApi(request: Request, env: Env, actor: Actor, cache: { snapshot?: Promise<Snapshot> } = {}) {
@@ -39,6 +40,7 @@ export async function handleApi(request: Request, env: Env, actor: Actor, cache:
     if (!path.startsWith('admin/')) return notFound()
     if (area === 'booking-services') return await bookingServices(request, env.DB, actor, parts)
     if (area === 'slots') return await adminSlots(request, env.DB, actor, parts, url.searchParams)
+    if (area === 'internal-schedules') return await internalSchedules(request, env.DB, actor, parts, url.searchParams)
     if (area === 'appointments') return await adminAppointments(request, env.DB, actor, parts, url.searchParams)
     if (area === 'users' || area === 'audit-logs') return await manage(request, env.DB, actor, area, parts, url.searchParams)
     if (area === 'content') return await content(request, env.DB, actor, parts, url.searchParams)

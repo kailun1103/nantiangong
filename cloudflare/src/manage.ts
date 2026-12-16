@@ -79,12 +79,12 @@ async function logs(db: D1Database, q: URLSearchParams) {
   const source = `WITH history AS (SELECT c.*,e.name AS displayName,
     CASE WHEN c.action GLOB 'admin_user.*' THEN 'account'
     WHEN c.action IN ('media','upload') OR c.action GLOB 'media.*' THEN 'media'
-    WHEN c.action GLOB 'appointment.*' THEN 'appointment' WHEN c.action GLOB 'slot.*' THEN 'slot'
+    WHEN c.action GLOB 'appointment.*' THEN 'appointment' WHEN c.action GLOB 'slot.*' OR c.action GLOB 'internal_schedule.*' THEN 'slot'
     WHEN c.action GLOB 'booking_service.*' THEN 'booking_service' ELSE 'content' END AS category
     FROM changes c LEFT JOIN editors e ON c.actor=e.id),
-    items AS (SELECT *,CASE category WHEN 'account' THEN 'admin_user' WHEN 'media' THEN 'media_asset'
+    items AS (SELECT *,CASE WHEN action GLOB 'internal_schedule.*' THEN 'internal_schedule' ELSE CASE category WHEN 'account' THEN 'admin_user' WHEN 'media' THEN 'media_asset'
     WHEN 'appointment' THEN 'appointment' WHEN 'slot' THEN 'appointment_slot' WHEN 'booking_service' THEN 'booking_service'
-    ELSE 'content_entry' END AS resourceType FROM history)`
+    ELSE 'content_entry' END END AS resourceType FROM history)`
   const params: string[] = []
   const where: string[] = []
   for (const [name, test] of Object.entries({
