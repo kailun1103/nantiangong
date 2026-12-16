@@ -21,12 +21,12 @@ export function imageZoom(image: Pick<ImageRefDto, 'zoom'>): number {
  * - 高解析整張圖 hero-full-{寬}：原圖比 4:3 窄時只做 HERO_FULL_WIDTHS 中比原圖寬小、且比一般衍生圖最大寬度更大的（給直拿的平板）；
  *   原圖本來就比 4:3 寬（橫式）時不裁，整張圖做 HERO_WIDE_WIDTHS 中比原圖寬小的（＋原圖寬超過 3840 時的原圖寬），不另做橫幅。
  * 產生規則在 apps/api/src/modules/media/hero/hero-variant-plan.ts 與 cloudflare/hero-images.mjs（兩邊須一致）。
- * - WebP 品質 HERO_WEBP_QUALITY（比一般衍生圖高，盡量保留原檔細節）。
+ * - WebP 品質 HERO_WEBP_QUALITY（與一般衍生圖相同；預覽站每次都重新下載照片，檔案小一點出現得比較快）。
  */
 export const HERO_WIDE_ASPECT = 4 / 3
 export const HERO_WIDE_WIDTHS = [1920, 2880, 3840] as const
 export const HERO_FULL_WIDTHS = [2400] as const
-export const HERO_WEBP_QUALITY = 88
+export const HERO_WEBP_QUALITY = 82
 const HERO_VARIANT_PATTERN = /^hero-(full|\d{4})-(\d{3,5})$/
 
 /** 焦點 focalY（0–1）換成衍生圖名稱用的四位數，例如 0.38 → '0380' */

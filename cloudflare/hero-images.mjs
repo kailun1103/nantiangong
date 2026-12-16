@@ -22,7 +22,7 @@ import yauzl from 'yauzl'
 export const HERO_WIDE_ASPECT = 4 / 3
 export const HERO_WIDE_WIDTHS = [1920, 2880, 3840]
 export const HERO_FULL_WIDTHS = [2400]
-export const HERO_WEBP_QUALITY = 88
+export const HERO_WEBP_QUALITY = 82
 const HERO_VARIANT_PATTERN = /^hero-(full|\d{4})-(\d{3,5})$/
 
 export function heroFocalKey(focalY) {
