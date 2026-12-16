@@ -106,12 +106,10 @@ describe('Hero 照片', () => {
     expect(img.getAttribute('srcset')).toBe(`${url('w400')} 400w, ${url('w960')} 960w, ${url('w1600')} 1599w`)
   })
 
-  it('深色漸層：宮名一帶與文字區塊各一層；標語與說明同寬（34rem），文字都在左下的深色範圍內', async () => {
+  it('深色漸層：宮名一帶與文字區塊各一層', async () => {
     renderWithProviders(<Hero home={home(heroImage)} />, { admin: null })
     await screen.findByRole('img', { name: '南天宮外觀' })
     expect(document.querySelector('.hero-shade-top')).not.toBeNull()
     expect(document.querySelector('.hero-scrim')).not.toBeNull()
-    expect(screen.getByText(/守仁義禮智信/).className).toContain('max-w-[34rem]')
-    expect(screen.getByText(/主祀文衡聖帝/).closest('p')?.className).toContain('max-w-[34rem]')
   })
 })

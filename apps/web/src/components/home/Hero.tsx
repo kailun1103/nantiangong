@@ -95,8 +95,7 @@ const LAYOUT = {
     // 平板以上提示在正中間、沒有 LINE 按鈕，留白照一般間距
     body: 'hero-scrim mt-auto pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-14 lg:pb-16',
     rule: 'hero-rise mb-5 block h-px w-10 bg-gold lg:mb-6 lg:w-12',
-    // 標語與說明同寬（34rem），文字都落在左下深色底色的範圍內（見 index.css 的 .hero-scrim）
-    tagline: 'hero-tagline max-w-[34rem]',
+    tagline: 'hero-tagline',
     lead: 'mt-3 max-w-[34rem] text-pretty text-white/85 lg:mt-4',
     cta: 'mt-6 lg:mt-8',
     link: 'text-white',
