@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker } from 'react-router'
 import { Plus } from 'lucide-react'
 import { LOGIN_PATH } from '../../../../lib/auth'
@@ -105,6 +105,8 @@ export function Workspace() {
 
   const [preview, setPreview] = useState<CalendarPreview | null>(null)
   const [targets, setTargets] = useState<string[]>([])
+  // 複製完成的結果畫面：上方「在日曆上點選…」的說明收起
+  const [copyResultShown, setCopyResultShown] = useState(false)
   const [dirty, setDirtyState] = useState(false)
   const dirtyRef = useRef(false)
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
@@ -342,6 +344,17 @@ export function Workspace() {
     calendarRef.current?.scrollIntoView({ block: 'start' })
   }, [identity, desktop, halfSheet])
 
+  /* ---------- 復原後原本的焦點位置已不在：移到編輯區標題（有打開時）或日曆 ---------- */
+  const focusAfterUndo = useCallback(() => {
+    const heading = document.querySelector<HTMLElement>('aside[aria-label="時段編輯區"]:not([inert]) h2')
+    if (heading && heading.getClientRects().length > 0) {
+      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
+      heading.focus({ preventScroll: true })
+      return
+    }
+    calendarRef.current?.focus({ preventScroll: true })
+  }, [])
+
   /* ---------- 未儲存的修改：離開這頁、上一頁／下一頁、側欄連結都先詢問 ---------- */
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
     if (!dirtyRef.current || nextLocation.pathname === LOGIN_PATH) return false
@@ -423,8 +436,8 @@ export function Workspace() {
       />
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <section ref={calendarRef} aria-label="時段日曆" className="min-w-0">
-          {copy && (
+        <section ref={calendarRef} aria-label="時段日曆" tabIndex={-1} className="min-w-0 focus:outline-none">
+          {copy && !copyResultShown && (
             <div role="status" className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border border-line bg-paper-2 px-3 py-1.5 text-[0.9375rem]">
               <span>在日曆上點選要貼上的日期，再點一次取消。已選 {copy.targets.length} 天</span>
               <button type="button" onClick={actions.backToDay} className="ml-auto min-h-[2.125rem] rounded-[2px] border border-line-strong bg-white px-3 hover:border-ink">
@@ -462,7 +475,15 @@ export function Workspace() {
         </section>
 
         <PanelFrame open={panel.mode !== 'none'} panelKey={identity} half={halfSheet} desktop={desktop}>
-          <PanelContent panel={panel} host={actions.host} today={today} serviceId={serviceId} targets={targets} onTargetsChange={setTargets} />
+          <PanelContent
+            panel={panel}
+            host={actions.host}
+            today={today}
+            serviceId={serviceId}
+            targets={targets}
+            onTargetsChange={setTargets}
+            onCopyResultShown={setCopyResultShown}
+          />
         </PanelFrame>
       </div>
 
@@ -476,7 +497,7 @@ export function Workspace() {
         onConfirm={discardChanges}
         onCancel={keepEditing}
       />
-      <WorkspaceToasts toasts={toasts.toasts} onDismiss={toasts.dismiss} notify={notify} />
+      <WorkspaceToasts toasts={toasts.toasts} onDismiss={toasts.dismiss} notify={notify} onFocusLost={focusAfterUndo} />
     </>
   )
 }
@@ -488,10 +509,11 @@ interface PanelContentProps {
   serviceId: string | null
   targets: string[]
   onTargetsChange(targets: string[]): void
+  onCopyResultShown(shown: boolean): void
 }
 
 /** 依面板模式顯示內容；換成別的面板時重新掛載（表單從頭開始） */
-function PanelContent({ panel, host, today, serviceId, targets, onTargetsChange }: PanelContentProps) {
+function PanelContent({ panel, host, today, serviceId, targets, onTargetsChange, onCopyResultShown }: PanelContentProps) {
   const key = panelIdentity(panel)
   switch (panel.mode) {
     case 'none':
@@ -507,7 +529,9 @@ function PanelContent({ panel, host, today, serviceId, targets, onTargetsChange 
     case 'batch':
       return <BatchPanel key={key} host={host} state={panel} />
     case 'copy':
-      return <CopyDayPanel key={key} host={host} state={panel} targets={targets} onTargetsChange={onTargetsChange} />
+      return (
+        <CopyDayPanel key={key} host={host} state={panel} targets={targets} onTargetsChange={onTargetsChange} onResultShown={onCopyResultShown} />
+      )
     case 'schedule':
       return <SchedulePanel key={key} host={host} state={panel} />
   }

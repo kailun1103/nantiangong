@@ -16,6 +16,8 @@ import type { CalendarPreview, CopyDayPanelProps, PanelHost } from './types'
  * 並以後端預覽（dryRun）顯示每天能建立幾段；重疊的不會建立。
  */
 
+/** 與 API 的 SLOT_COPY_MAX_SOURCES 相同 */
+const MAX_SOURCES = 50
 /** 與 API 的 SLOT_COPY_MAX_TARGET_DATES 相同 */
 const MAX_DATES = 62
 /** 與 API 一次複製最多產生的時段數相同 */
@@ -135,7 +137,7 @@ export function CopyDayPanel(props: CopyDayPanelProps) {
   return <CopyDayBody key={`${date}|${slotIds?.join(',') ?? ''}`} {...props} />
 }
 
-function CopyDayBody({ host, state, targets, onTargetsChange }: CopyDayPanelProps) {
+function CopyDayBody({ host, state, targets, onTargetsChange, onResultShown }: CopyDayPanelProps) {
   const id = useId()
   const source = state.date
   const today = taipeiToday()
@@ -176,9 +178,21 @@ function CopyDayBody({ host, state, targets, onTargetsChange }: CopyDayPanelProp
   const sortedTargets = useMemo(() => [...new Set(targets)].sort(), [targets])
   // 結果畫面時使用者在日曆上又點了日期：回到選日期的畫面（建立成功時目標日期已清空）
   if (result !== null && sortedTargets.length > 0) setResult(null)
+  const tooManySources = sourceIds.length > MAX_SOURCES
   const tooManyDates = sortedTargets.length > MAX_DATES
   const tooManyItems = sourceIds.length * sortedTargets.length > MAX_ITEMS
-  const preview = useSlotsCopyPreview(sourceIds, tooManyDates || tooManyItems ? NO_DATES : sortedTargets)
+  const preview = useSlotsCopyPreview(sourceIds, tooManySources || tooManyDates || tooManyItems ? NO_DATES : sortedTargets)
+
+  // 結果畫面出現／離開時告訴工作區（收起上方的選日期說明）
+  const onResultShownRef = useRef(onResultShown)
+  useEffect(() => {
+    onResultShownRef.current = onResultShown
+  })
+  const showingResult = result !== null
+  useEffect(() => {
+    onResultShownRef.current?.(showingResult)
+  }, [showingResult])
+  useEffect(() => () => onResultShownRef.current?.(false), [])
 
   // 每天的預覽：沿用上一次查詢中這天的結果（來源相同時仍正確），新加入的日期顯示檢查中
   const rows = useMemo<TargetRow[]>(() => {
@@ -210,7 +224,9 @@ function CopyDayBody({ host, state, targets, onTargetsChange }: CopyDayPanelProp
   const overlapDays = rows.filter((row) => row.items?.some((item) => item.status === 'CONFLICT')).length
   const pastCount = rows.reduce((sum, row) => sum + (row.items?.filter((item) => item.status === 'INVALID').length ?? 0), 0)
 
-  const limitError = tooManyDates
+  const limitError = tooManySources
+    ? `一次最多複製 ${MAX_SOURCES} 個時段，請按「選擇時段」挑選`
+    : tooManyDates
     ? `一次最多 ${MAX_DATES} 天`
     : tooManyItems
       ? `一次最多建立 ${MAX_ITEMS} 個時段，請減少日期或時段`
@@ -522,58 +538,61 @@ function CopyDayBody({ host, state, targets, onTargetsChange }: CopyDayPanelProp
         </p>
       )}
 
-      {rows.length > 0 && (
-        <div className="mt-3 border border-line bg-paper px-3 py-2.5">
-          <p role="status" className="text-[0.9375rem]">
-            {summary}
-          </p>
-          {preview.isError && !allKnown && !limitError && (
-            <p role="alert" className="mt-1 text-sm text-vermilion">
-              無法檢查這些日期：{bookingErrorMessage(preview.error)}
-              <button type="button" onClick={() => void preview.refetch()} className={`${LINK_BUTTON} ml-2`}>
-                重試
+      {/* 播報區一直存在（還沒選日期時是空的），第一次選日期的摘要才會被讀出 */}
+      <div className={rows.length > 0 ? 'mt-3 border border-line bg-paper px-3 py-2.5' : undefined}>
+        <p role="status" className={rows.length > 0 ? 'text-[0.9375rem]' : 'sr-only'}>
+          {rows.length > 0 ? summary : ''}
+        </p>
+        {rows.length > 0 && (
+          <>
+            {preview.isError && !allKnown && !limitError && (
+              <p role="alert" className="mt-1 text-sm text-vermilion">
+                無法檢查這些日期：{bookingErrorMessage(preview.error)}
+                <button type="button" onClick={() => void preview.refetch()} className={`${LINK_BUTTON} ml-2`}>
+                  重試
+                </button>
+              </p>
+            )}
+            <div className="mt-1 flex gap-4">
+              <button
+                type="button"
+                onClick={() => setShowDetail((open) => !open)}
+                aria-expanded={showDetail}
+                aria-controls={`${id}-detail`}
+                className={LINK_BUTTON}
+              >
+                {showDetail ? '收起' : '明細'}
               </button>
-            </p>
-          )}
-          <div className="mt-1 flex gap-4">
-            <button
-              type="button"
-              onClick={() => setShowDetail((open) => !open)}
-              aria-expanded={showDetail}
-              aria-controls={`${id}-detail`}
-              className={LINK_BUTTON}
-            >
-              {showDetail ? '收起' : '明細'}
-            </button>
-            <button type="button" onClick={clearTargets} className={LINK_BUTTON}>
-              清除
-            </button>
-          </div>
-          {showDetail && (
-            <ul id={`${id}-detail`} aria-label="已選的日期" className="mt-2 max-h-64 overflow-auto border-t border-line">
-              {rows.map((row) => {
-                const status = row.items ? rowStatus(row.items) : { text: '檢查中', tone: 'text-ink-muted' }
-                const problems = row.items ? problemText(row.items, lookup) : ''
-                return (
-                  <li key={row.date} className="grid grid-cols-[6.5em_1fr_auto] items-center gap-x-2 border-b border-line py-1 text-[0.9375rem]">
-                    <span className="tabular-nums">{shortDate(row.date)}</span>
-                    <span className={status.tone}>{status.text}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeTarget(row.date)}
-                      aria-label={`移除 ${shortDate(row.date)}`}
-                      className="flex size-7 items-center justify-center text-lg text-ink-muted hover:text-ink"
-                    >
-                      ×
-                    </button>
-                    {problems && <span className="col-span-2 col-start-2 text-[0.8125rem] text-ink-muted">{problems}</span>}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+              <button type="button" onClick={clearTargets} className={LINK_BUTTON}>
+                清除
+              </button>
+            </div>
+            {showDetail && (
+              <ul id={`${id}-detail`} aria-label="已選的日期" className="mt-2 max-h-64 overflow-auto border-t border-line">
+                {rows.map((row) => {
+                  const status = row.items ? rowStatus(row.items) : { text: '檢查中', tone: 'text-ink-muted' }
+                  const problems = row.items ? problemText(row.items, lookup) : ''
+                  return (
+                    <li key={row.date} className="grid grid-cols-[6.5em_1fr_auto] items-center gap-x-2 border-b border-line py-1 text-[0.9375rem]">
+                      <span className="tabular-nums">{shortDate(row.date)}</span>
+                      <span className={status.tone}>{status.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeTarget(row.date)}
+                        aria-label={`移除 ${shortDate(row.date)}`}
+                        className="flex size-7 items-center justify-center text-lg text-ink-muted hover:text-ink"
+                      >
+                        ×
+                      </button>
+                      {problems && <span className="col-span-2 col-start-2 text-[0.8125rem] text-ink-muted">{problems}</span>}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
 
       {copy.isError && (
         <p role="alert" className="mt-3 text-sm text-vermilion">

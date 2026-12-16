@@ -422,7 +422,8 @@ function SlotEditor({ host, panelDate, services, slot, newState, onDeleting, onR
           host.notify(`已新增 ${formatShortDay(created.date)} ${created.startTime}–${created.endTime}`, {
             undo: async () => {
               const result = await undoCreate.mutateAsync([created.id])
-              if (result.skipped.length > 0) throw new Error(result.skipped[0].message)
+              // ApiError：提示訊息才會顯示這段說明（一般 Error 只會顯示「未預期的錯誤」）
+              if (result.skipped.length > 0) throw new ApiError({ status: 409, code: 'SLOT_IN_USE', message: result.skipped[0].message })
             },
           })
           finish(created.date)

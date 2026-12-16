@@ -412,7 +412,8 @@ function BatchForm({ host, state, services, initial: initialFromProps }: BatchFo
               const inUse = removed.skipped.filter((s) => s.reason === 'IN_USE').length
               const gone = removed.skipped.length - inUse
               const reasons = [inUse > 0 && `${inUse} 個時段已有預約紀錄，沒有刪除`, gone > 0 && `${gone} 個時段已不存在`].filter(Boolean)
-              if (reasons.length > 0) throw new Error(reasons.join('；'))
+              // ApiError：提示訊息才會顯示這段說明（一般 Error 只會顯示「未預期的錯誤」）
+              if (reasons.length > 0) throw new ApiError({ status: 409, code: 'SLOT_IN_USE', message: reasons.join('；') })
             },
           })
           host.open({ mode: 'day', date })

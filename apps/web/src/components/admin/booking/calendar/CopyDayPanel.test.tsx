@@ -127,12 +127,14 @@ function makeHost() {
 
 let host = makeHost()
 const targetChanges: string[][] = []
+const resultShown = vi.fn<(shown: boolean) => void>()
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-16T04:00:00.000Z'))
   host = makeHost()
   targetChanges.length = 0
+  resultShown.mockReset()
   problems = {}
   fetchSlotsMock.mockImplementation((query: SlotListQuery) =>
     Promise.resolve(SLOTS.filter((s) => s.date >= query.from && s.date <= query.to)),
@@ -165,6 +167,7 @@ function Harness({ state, initialTargets = [] }: { state: CopyDayPanelProps['sta
         targetChanges.push(next)
         setTargets(next)
       }}
+      onResultShown={resultShown}
     />
   )
 }
@@ -417,6 +420,8 @@ describe('CopyDayPanel 建立', () => {
     )
     const title = await screen.findByRole('heading', { name: '已建立 5 個時段' })
     expect(document.activeElement).toBe(title)
+    // 結果畫面：工作區收起上方的選日期說明
+    expect(resultShown).toHaveBeenLastCalledWith(true)
     expect(screen.getByText('略過 1 個（時間重疊）')).toBeTruthy()
     const rows = within(screen.getByRole('list', { name: '建立結果' })).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -495,5 +500,30 @@ describe('CopyDayPanel 建立', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('系統暫時無法處理，請稍後再試。')
     expect(summary()).toBe('已選 1 天，共 3 個時段')
     expect(host.notify).not.toHaveBeenCalled()
+  })
+})
+
+describe('CopyDayPanel 數量上限與播報', () => {
+  it('來源超過 50 個時段：提示用「選擇時段」挑選，不送預覽、不能建立', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => {
+      const start = 6 * 60 + i * 20
+      const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+      return slot(`m${i}`, '2027-02-02', hhmm(start), hhmm(start + 15))
+    })
+    fetchSlotsMock.mockImplementation((query: SlotListQuery) => Promise.resolve(many.filter((s) => s.date >= query.from && s.date <= query.to)))
+    renderPanel({ date: '2027-02-02', targets: ['2027-02-09'] })
+    expect(await screen.findByText('一次最多複製 50 個時段，請按「選擇時段」挑選')).toBeTruthy()
+    expect(previewCalls()).toEqual([])
+    expect(screen.getByRole('button', { name: '建立' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('摘要的播報區在選日期前就存在（第一次選日期才讀得到）', async () => {
+    const { user } = renderPanel()
+    await ready()
+    const region = screen.getByRole('status')
+    expect(region.textContent).toBe('')
+    await user.click(screen.getByRole('button', { name: '下週二' }))
+    await waitFor(() => expect(region.textContent).toMatch(/^已選 1 天/))
+    expect(resultShown).not.toHaveBeenCalledWith(true)
   })
 })

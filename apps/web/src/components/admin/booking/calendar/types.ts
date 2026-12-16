@@ -145,6 +145,8 @@ export interface CopyDayPanelProps {
   /** 要貼上的日期（工作區持有；複製模式下點日曆會切換選取） */
   targets: string[]
   onTargetsChange(targets: string[]): void
+  /** 顯示或離開建立結果畫面（工作區據此收起上方的選日期說明） */
+  onResultShown?(shown: boolean): void
 }
 
 export interface SchedulePanelProps {
