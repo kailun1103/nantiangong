@@ -21,11 +21,12 @@ import { DayPanel } from './DayPanel'
 import { ListView } from './ListView'
 import { MonthView } from './MonthView'
 import { PanelFrame } from './PanelFrame'
+import { QuickAddMenu } from './QuickAddMenu'
 import { SchedulePanel } from './SchedulePanel'
 import { SlotEditorPanel } from './SlotEditorPanel'
 import { suggestTimes } from './time'
 import { TimeGridView } from './TimeGridView'
-import type { CalendarCommonProps, CalendarPreview, CalendarView, PanelHost, PanelState } from './types'
+import type { CalendarCommonProps, CalendarPreview, CalendarView, PanelHost, PanelState, QuickAddKind, QuickAddRequest } from './types'
 import { WorkspaceToasts } from './WorkspaceToasts'
 import { WorkspaceToolbar } from './WorkspaceToolbar'
 import { useWorkspaceToasts } from './useWorkspaceToasts'
@@ -122,6 +123,16 @@ export function Workspace() {
 
   /* ---------- 資料：目前畫面的時段與內部行程 ---------- */
   const range = visibleRange(view, cursor)
+
+  // 快速新增選單（日曆上點兩下、觸控長按）；換檢視、換月或換週時關閉
+  const [quickAdd, setQuickAdd] = useState<QuickAddRequest | null>(null)
+  const rangeKey = `${view} ${range.from} ${range.to}`
+  const [quickAddRange, setQuickAddRange] = useState(rangeKey)
+  if (quickAddRange !== rangeKey) {
+    setQuickAddRange(rangeKey)
+    setQuickAdd(null)
+  }
+
   const slotsQuery = useSlotList(range)
   const schedulesQuery = useInternalScheduleList(range)
   const allSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data])
@@ -244,7 +255,8 @@ export function Workspace() {
       const s = current()
       const { panel } = s
       if (panel.mode === 'copy') return toggleTarget(date)
-      if (panel.mode === 'schedule' && !panel.scheduleId) return go({ mode: 'schedule', date })
+      // 新增中的內部行程：表單改成點的日期與時間（結束時間由面板決定）
+      if (panel.mode === 'schedule' && !panel.scheduleId) return go({ mode: 'schedule', date, startTime })
       if (date < s.today) return s.notify(PAST_MESSAGE)
       if (panel.mode === 'batch') return go({ mode: 'batch', date })
       const next = newSlotAt(date, startTime, panel.mode === 'slot' ? panel.slotId : undefined)
@@ -293,13 +305,34 @@ export function Workspace() {
       backToDay()
     }
 
+    /** 切換面板；同一個面板只改日期／時間（例如表單裡改了日期）不用詢問，換成別的面板時有未儲存的修改先詢問 */
+    function open(next: PanelState) {
+      if (panelIdentity(next) === panelIdentity(current().panel)) go(next)
+      else guard(() => go(next))
+    }
+
+    /** 日曆上點兩下（觸控：長按）：顯示快速新增選單。複製模式、確認對話框開著時不顯示；過去的日期不能新增 */
+    function requestQuickAdd(request: QuickAddRequest) {
+      const s = current()
+      if (s.panel.mode === 'copy' || document.querySelector('dialog[open]')) return
+      if (request.date < s.today) return s.notify(PAST_MESSAGE)
+      setQuickAdd(request)
+    }
+
+    /** 快速新增選單選了一項：跟其他新增的入口一樣打開面板 */
+    function chooseQuickAdd(kind: QuickAddKind, request: QuickAddRequest) {
+      setQuickAdd(null)
+      const s = current()
+      const { date, startTime } = request
+      if (date < s.today) return s.notify(PAST_MESSAGE)
+      if (kind === 'slot') open(newSlotAt(date, startTime))
+      else if (kind === 'batch') open({ mode: 'batch', date })
+      // 內部行程只帶開始時間，結束時間由面板決定
+      else open({ mode: 'schedule', date, ...(startTime ? { startTime } : {}) })
+    }
+
     const host: PanelHost = {
-      open: (next) => {
-        const s = current()
-        // 同一個面板只改日期／時間（例如表單裡改了日期）：不用詢問
-        if (panelIdentity(next) === panelIdentity(s.panel)) go(next)
-        else guard(() => go(next))
-      },
+      open,
       close,
       notify: (message, options) => current().notify(message, options),
       setDirty: (value) => {
@@ -309,7 +342,25 @@ export function Workspace() {
       setPreview: (value) => setPreview(value),
     }
 
-    return { host, guard, go, backToDay, toggleTarget, addSlot, addSlotForPanel, pickDay, openSlot, openSchedule, timeClick, setView, navigate, goToday, escape }
+    return {
+      host,
+      guard,
+      go,
+      backToDay,
+      toggleTarget,
+      addSlot,
+      addSlotForPanel,
+      pickDay,
+      openSlot,
+      openSchedule,
+      timeClick,
+      setView,
+      navigate,
+      goToday,
+      escape,
+      requestQuickAdd,
+      chooseQuickAdd,
+    }
   }, [])
 
   /* ---------- 舊網址的時段：取得日期後顯示 ---------- */
@@ -344,7 +395,7 @@ export function Workspace() {
     calendarRef.current?.scrollIntoView({ block: 'start' })
   }, [identity, desktop, halfSheet])
 
-  /* ---------- 復原後原本的焦點位置已不在：移到編輯區標題（有打開時）或日曆 ---------- */
+  /* ---------- 原本的焦點位置已不在（復原後、選了快速新增的項目）：移到編輯區標題（有打開時）或日曆 ---------- */
   const focusAfterUndo = useCallback(() => {
     const heading = document.querySelector<HTMLElement>('aside[aria-label="時段編輯區"]:not([inert]) h2')
     if (heading && heading.getClientRects().length > 0) {
@@ -400,6 +451,20 @@ export function Workspace() {
     onPickDay: actions.pickDay,
     onOpenSlot: actions.openSlot,
     onOpenSchedule: actions.openSchedule,
+    onQuickAdd: actions.requestQuickAdd,
+  }
+
+  /** 快速新增選單：選了一項先把焦點移到編輯區（選單即將消失），再打開面板 */
+  function pickQuickAdd(kind: QuickAddKind) {
+    if (!quickAdd) return
+    focusAfterUndo()
+    actions.chooseQuickAdd(kind, quickAdd)
+  }
+
+  /** 沒選就關閉：焦點原本在選單裡（Esc、Tab）時回到日曆 */
+  function closeQuickAdd(restoreFocus: boolean) {
+    setQuickAdd(null)
+    if (restoreFocus) calendarRef.current?.focus({ preventScroll: true })
   }
 
   const calendarQuery = {
@@ -498,6 +563,14 @@ export function Workspace() {
         onCancel={keepEditing}
       />
       <WorkspaceToasts toasts={toasts.toasts} onDismiss={toasts.dismiss} notify={notify} onFocusLost={focusAfterUndo} />
+      {quickAdd && (
+        <QuickAddMenu
+          key={`${quickAdd.date} ${quickAdd.startTime ?? ''} ${quickAdd.x} ${quickAdd.y}`}
+          request={quickAdd}
+          onChoose={pickQuickAdd}
+          onClose={closeQuickAdd}
+        />
+      )}
     </>
   )
 }

@@ -8,8 +8,9 @@ import ConfirmDialog from '../../ui/ConfirmDialog'
 import LoadingState from '../../ui/LoadingState'
 import { focusFirstError, focusFirstErrorSoon } from '../../ui/focusFirstError'
 import { bookingErrorMessage, isStaleError } from '../bookingErrors'
+import { isValidTime } from '../slotUtils'
 import { formatMonthDay, formatShortDay } from './daySummary'
-import { overlaps, shiftEnd } from './time'
+import { CLOCK_STEP, fromMin, LAST_MINUTE, overlaps, shiftEnd, toMin, type ClockRange } from './time'
 import { FIELD_CLASS, TimeSelect } from './TimeSelect'
 import type { CalendarPreview, PanelHost, SchedulePanelProps } from './types'
 
@@ -43,8 +44,25 @@ type ScheduleErrors = Partial<Record<ScheduleField, string>>
 
 const FIELD_ORDER: ScheduleField[] = ['title', 'date', 'startTime', 'endTime', 'note']
 
-function newValues(date: string): ScheduleFormValues {
-  return { title: '', date, allDay: false, startTime: DEFAULT_START, endTime: DEFAULT_END, note: '' }
+/** 預填時間的預設長度（分鐘）：只帶開始時，結束為一小時後 */
+const PREFILL_LENGTH = 60
+
+/**
+ * 工作區帶來的預填起訖時間（例如在週／日檢視點兩下的時間）；沒有帶開始或格式不對時回傳 null。
+ * 只有開始時結束為一小時後，最晚到時間選單的最後一格 23:55（與拖拉開始時間 shiftEnd 相同；API 雖可到 23:59，但不在選單的格上）；
+ * 開始太晚放不下時，開始往前挪到 23:50（與新增時段的建議時間 suggestTimes 相同），起訖一定是有效的範圍。
+ */
+function prefillTimes({ startTime, endTime }: SchedulePanelProps['state']): ClockRange | null {
+  if (!startTime || !isValidTime(startTime)) return null
+  if (endTime && isValidTime(endTime) && endTime > startTime) return { startTime, endTime }
+  const start = Math.min(toMin(startTime), LAST_MINUTE - CLOCK_STEP)
+  return { startTime: fromMin(start), endTime: fromMin(Math.min(start + PREFILL_LENGTH, LAST_MINUTE)) }
+}
+
+/** 新增：有預填時間就用（不是整天），否則預設 13:00–17:00 */
+function newValues(state: SchedulePanelProps['state']): ScheduleFormValues {
+  const times = prefillTimes(state) ?? { startTime: DEFAULT_START, endTime: DEFAULT_END }
+  return { title: '', date: state.date, allDay: false, ...times, note: '' }
 }
 
 function scheduleValues(schedule: InternalSchedule): ScheduleFormValues {
@@ -229,7 +247,7 @@ function ScheduleForm({ host, hostRef, state, schedule, onDeleting, onStale, onR
   const isNew = !schedule
   // 表單開啟時的行程：儲存帶這個版本（背景重新取得到別人的修改時會得到版本衝突，不會直接蓋掉）
   const [opened] = useState(schedule)
-  const [initial, setInitial] = useState(() => (schedule ? scheduleValues(schedule) : newValues(state.date)))
+  const [initial, setInitial] = useState(() => (schedule ? scheduleValues(schedule) : newValues(state)))
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<ScheduleErrors>({})
   const [message, setMessage] = useState<string | null>(null)
@@ -244,12 +262,17 @@ function ScheduleForm({ host, hostRef, state, schedule, onDeleting, onStale, onR
   const remove = useDeleteInternalSchedule()
   const patchSlot = usePatchSlot()
 
-  // 新增時點日曆其他日期：日期跟著換，其他欄位保留
-  const [syncedDate, setSyncedDate] = useState(state.date)
-  if (isNew && state.date !== syncedDate) {
-    setSyncedDate(state.date)
-    setValues((v) => ({ ...v, date: state.date }))
-    setInitial((v) => ({ ...v, date: state.date }))
+  // 新增時點日曆其他日期或時間：日期跟著換；有帶時間（例如在週／日檢視點兩下）時起訖也跟著換並取消整天，
+  // 沒帶時間保留原本的起訖。標題、備註保留。帶來的值同時當成比對基準，不算「未儲存」
+  const stateKey = `${state.date}|${state.startTime ?? ''}|${state.endTime ?? ''}`
+  const [syncedKey, setSyncedKey] = useState(stateKey)
+  if (isNew && stateKey !== syncedKey) {
+    setSyncedKey(stateKey)
+    const times = prefillTimes(state)
+    const synced: Partial<ScheduleFormValues> = times ? { date: state.date, allDay: false, ...times } : { date: state.date }
+    setValues((v) => ({ ...v, ...synced }))
+    setInitial((v) => ({ ...v, ...synced }))
+    setErrors((e) => ({ ...e, date: undefined, ...(times ? { startTime: undefined, endTime: undefined } : {}) }))
   }
 
   const dirty = !sameValues(values, initial)

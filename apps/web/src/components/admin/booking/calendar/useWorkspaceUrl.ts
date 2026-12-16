@@ -10,7 +10,7 @@ import type { CalendarView, PanelState } from './types'
  *   date=YYYY-MM-DD            日曆目前所在的日期（今天時省略）
  *   serviceId=<id>             只看接受某服務的時段
  *   panel=day|slot|new|batch|copy|schedule、pday=YYYY-MM-DD   右側面板與所屬日期
- *   slot=<id>（copy 時可用逗號分隔多個）、schedule=<id>、start／end=HH:mm（新增時段）
+ *   slot=<id>（copy 時可用逗號分隔多個）、schedule=<id>、start／end=HH:mm（新增時段；新增內部行程可只帶 start）
  * 使用者可以任意改網址，無效的值（含不存在的日期，例如 2026-02-30）一律忽略、改用預設。
  * 舊版網址的 day=（選取的日期）、month=YYYY-MM、from=（列表起日）、view=calendar 仍可使用，
  * 第一次變更時改寫成新的參數。
@@ -96,7 +96,13 @@ function parsePanel(params: URLSearchParams, today: string): PanelState {
     }
     case 'schedule': {
       const scheduleId = params.get('schedule')?.trim()
-      return scheduleId ? { mode: 'schedule', date, scheduleId } : { mode: 'schedule', date }
+      if (scheduleId) return { mode: 'schedule', date, scheduleId }
+      // 新增行程可只帶開始（結束由面板補上一小時）；結束要有開始且晚於開始，否則只丟掉結束
+      const start = params.get('start') ?? ''
+      const end = params.get('end') ?? ''
+      if (!isValidTime(start)) return { mode: 'schedule', date }
+      const endTime = isValidTime(end) && end > start ? { endTime: end } : {}
+      return { mode: 'schedule', date, startTime: start, ...endTime }
     }
     default:
       return { mode: 'none' }
@@ -154,6 +160,11 @@ function writePanel(next: URLSearchParams, panel: PanelState) {
       break
     case 'schedule':
       if (panel.scheduleId) next.set('schedule', panel.scheduleId)
+      // 預填時間只給新增用；沒有開始時結束沒有意義（讀回時也會丟掉）
+      else if (panel.startTime) {
+        next.set('start', panel.startTime)
+        if (panel.endTime) next.set('end', panel.endTime)
+      }
       break
   }
 }

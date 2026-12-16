@@ -3,11 +3,13 @@ import type { AdminSlot, InternalSchedule } from '../../../../hooks/admin/bookin
 import { dateParts, formatDate } from '../../../../lib/date'
 import { fromMin, toMin } from './time'
 import type { CalendarPreview, CopyModeInfo, TimeGridViewProps } from './types'
+import { useLongPress, type LongPressPoint } from './useLongPress'
 
 /*
  * 週／日檢視的時間軸：左側時刻、上方日期列與「行程」列，下方每天一欄，時段依起訖時間排在欄內。
  * 點空白時間回報 30 分鐘為單位的開始時間；內部行程的底色範圍可以點開行程；複製模式下點欄一律選日期。
  * 滑鼠移到空白時間時畫出「＋ HH:MM」；鍵盤使用者改用日期按鈕、時段按鈕、行程按鈕與面板。
+ * 點兩下空白時間（觸控：長按）開啟快速新增選單，帶 30 分鐘為單位的開始時間。
  */
 
 const DAY_START = 7 * 60
@@ -212,12 +214,14 @@ export function TimeGridView({
   onOpenSlot,
   onOpenSchedule,
   onTimeClick,
+  onQuickAdd,
 }: TimeGridViewProps) {
   const wide = days.length === 1
   const hourPx = wide ? 64 : 48
   const copying = copy !== null
   const hoverOff = copying || panelMode === 'copy' || panelMode === 'batch'
   const [hover, setHover] = useState<{ date: string; minute: number } | null>(null)
+  const longPress = useLongPress()
 
   const models = useMemo<DayModel[]>(() => {
     const slotPreview = slotPreviewOf(preview, slots)
@@ -292,6 +296,28 @@ export function TimeGridView({
     }
     if (day.past) return
     onTimeClick(day.date, fromMin(cellStart(minute)))
+  }
+
+  /**
+   * 點兩下（觸控：長按）的位置可以快速新增時回傳開始時間（30 分鐘為單位），否則 null：
+   * 要在空白時間上（不是時段、行程底色），不在行程範圍內，不是過去的日期，也不在複製模式。
+   */
+  function quickAddStart(day: DayModel, event: { target: EventTarget; currentTarget: HTMLElement; clientY: number }): string | null {
+    if (!onQuickAdd || copying || day.past || event.target !== event.currentTarget) return null
+    const minute = minuteAt(event.currentTarget, event.clientY)
+    if (scheduleAt(day, minute)) return null
+    return fromMin(cellStart(minute))
+  }
+
+  function handleColumnDoubleClick(day: DayModel, event: MouseEvent<HTMLDivElement>) {
+    const startTime = quickAddStart(day, event)
+    if (startTime) onQuickAdd?.({ date: day.date, startTime, x: event.clientX, y: event.clientY })
+  }
+
+  function quickAddOnLongPress(day: DayModel, event: PointerEvent<HTMLElement>) {
+    const startTime = quickAddStart(day, event)
+    if (!startTime || !onQuickAdd) return null
+    return (point: LongPressPoint) => onQuickAdd({ date: day.date, startTime, ...point })
   }
 
   function handlePointerMove(day: DayModel, event: PointerEvent<HTMLDivElement>) {
@@ -420,6 +446,7 @@ export function TimeGridView({
               const columnBg = isTarget ? 'bg-[#fff6f4]' : day.past ? 'bg-[#fbf9f6]' : selected ? 'bg-[#fffaf8]' : ''
               const cursor = copying ? 'cursor-copy' : day.past ? 'cursor-default' : 'cursor-cell'
               const showHover = hover && hover.date === day.date && !hoverOff && !day.past
+              // select-none 與 -webkit-touch-callout：點兩下、長按時不選取文字，也不跳出系統的長按選單
               return (
                 <div
                   key={day.date}
@@ -427,13 +454,15 @@ export function TimeGridView({
                   aria-label={formatDate(day.date)}
                   data-day={day.date}
                   data-past={day.past || undefined}
-                  className={`@container relative min-w-0 border-l border-line ${columnBg} ${cursor}`}
+                  className={`@container relative min-w-0 border-l border-line select-none [-webkit-touch-callout:none] ${columnBg} ${cursor}`}
                   style={{
                     height,
                     backgroundImage: 'linear-gradient(var(--color-line) 1px, transparent 1px), linear-gradient(#f3eee7 1px, transparent 1px)',
                     backgroundSize: `100% ${hourPx}px, 100% ${hourPx / 2}px`,
                   }}
                   onClick={(event) => handleColumnClick(day, event)}
+                  onDoubleClick={(event) => handleColumnDoubleClick(day, event)}
+                  {...longPress((event) => quickAddOnLongPress(day, event))}
                   onPointerMove={(event) => handlePointerMove(day, event)}
                   onPointerLeave={() => setHover(null)}
                 >

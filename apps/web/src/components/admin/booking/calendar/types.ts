@@ -15,9 +15,25 @@ export type PanelState =
   | { mode: 'new'; date: string; startTime?: string; endTime?: string }
   | { mode: 'batch'; date: string }
   | { mode: 'copy'; date: string; slotIds?: string[] }
-  | { mode: 'schedule'; date: string; scheduleId?: string }
+  /** 新增內部行程時可帶預填的開始／結束時間（HH:MM，例如從快速新增選單帶入）；編輯既有行程時不用 */
+  | { mode: 'schedule'; date: string; scheduleId?: string; startTime?: string; endTime?: string }
 
 export type PanelMode = PanelState['mode']
+
+/** 快速新增選單的選項：新增時段／快速排一天／內部行程 */
+export type QuickAddKind = 'slot' | 'batch' | 'schedule'
+
+/**
+ * 在日曆上點兩下（觸控：長按）要求開啟快速新增選單。
+ * startTime 只有在週／日檢視點在空白時間上時才有（以 30 分鐘為單位）；月檢視沒有。
+ * x／y 為游標（或手指）的視窗座標，選單貼著這個位置出現。
+ */
+export interface QuickAddRequest {
+  date: string
+  startTime?: string
+  x: number
+  y: number
+}
 
 /** 日曆上的即時預覽（虛線框、複製目標標記） */
 export type CalendarPreview =
@@ -87,6 +103,11 @@ export interface CalendarCommonProps {
   onPickDay(date: string): void
   onOpenSlot(slotId: string, date: string): void
   onOpenSchedule(scheduleId: string, date: string): void
+  /**
+   * 點兩下空白處（月：日期格子；週／日：空白時間）或觸控長按時呼叫；工作區顯示快速新增選單。
+   * 過去的日期、複製模式、點在時段或內部行程上時不要呼叫。未提供時不處理。
+   */
+  onQuickAdd?(request: QuickAddRequest): void
 }
 
 export interface MonthViewProps extends CalendarCommonProps {

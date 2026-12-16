@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AdminSlot, InternalSchedule } from '../../../../hooks/admin/booking/types'
 import { TimeGridView } from './TimeGridView'
@@ -277,6 +277,115 @@ describe('TimeGridView 點空白時間', () => {
     expect(onTimeClick).not.toHaveBeenCalled()
     expect(onOpenSlot).not.toHaveBeenCalled()
     expect(onOpenSchedule).not.toHaveBeenCalled()
+  })
+})
+
+describe('TimeGridView 快速新增：點兩下（觸控長按）空白時間', () => {
+  const touch = (x: number, y: number) => ({ pointerType: 'touch', pointerId: 3, clientX: x, clientY: y })
+
+  it('帶日期、30 分鐘為單位的開始時間與游標位置；今天也可以', () => {
+    const onQuickAdd = vi.fn()
+    renderGrid({ onQuickAdd })
+    // 07:00 起，每小時 48px：130px → 09:42 → 09:30
+    fireEvent.doubleClick(column('2026-12-17'), { clientX: 400, clientY: 130 })
+    fireEvent.doubleClick(column(TODAY), { clientX: 300, clientY: 600 })
+    expect(onQuickAdd.mock.calls).toEqual([
+      [{ date: '2026-12-17', startTime: '09:30', x: 400, y: 130 }],
+      [{ date: TODAY, startTime: '19:30', x: 300, y: 600 }],
+    ])
+  })
+
+  it('點在時段、行程範圍內、過去的日期或複製模式：不開選單', () => {
+    const onQuickAdd = vi.fn()
+    const props = {
+      onQuickAdd,
+      slots: [slot('s1', '2026-12-18', '09:00', '10:00')],
+      schedules: [schedule('n1', '2026-12-17', '開會', ['09:00', '11:00'])],
+    }
+    const { rerender, onPickDay, onOpenSlot, onOpenSchedule, onTimeClick } = renderGrid(props)
+    fireEvent.doubleClick(screen.getByRole('button', { name: '09:00–10:00，剩 2 位' }), { clientY: 110 })
+    fireEvent.doubleClick(column('2026-12-17').querySelector<HTMLElement>('[data-schedule-id="n1"]')!, { clientY: 110 })
+    fireEvent.doubleClick(column('2026-12-17'), { clientY: 150 })
+    fireEvent.doubleClick(column('2026-12-15'), { clientY: 100 })
+    rerender(
+      <TimeGridView
+        days={WEEK}
+        today={TODAY}
+        nowMinutes={600}
+        selectedDate={null}
+        selectedSlotId={null}
+        selectedScheduleId={null}
+        panelMode="copy"
+        preview={null}
+        copy={{ sourceDate: TODAY, targets: [] }}
+        onPickDay={onPickDay}
+        onOpenSlot={onOpenSlot}
+        onOpenSchedule={onOpenSchedule}
+        onTimeClick={onTimeClick}
+        {...props}
+      />,
+    )
+    fireEvent.doubleClick(column('2026-12-19'), { clientY: 100 })
+    expect(onQuickAdd).not.toHaveBeenCalled()
+  })
+
+  it('點一下照舊：新增時段的時間', () => {
+    const onQuickAdd = vi.fn()
+    const { onTimeClick } = renderGrid({ onQuickAdd })
+    fireEvent.click(column('2026-12-17'), { clientY: 100 })
+    expect(onTimeClick.mock.calls).toEqual([['2026-12-17', '09:00']])
+    expect(onQuickAdd).not.toHaveBeenCalled()
+  })
+
+  it('觸控長按 500ms 開選單；放開後的點一下與系統的長按選單都被攔下', () => {
+    vi.useFakeTimers()
+    try {
+      const onQuickAdd = vi.fn()
+      const { onTimeClick } = renderGrid({ onQuickAdd })
+      const col = column('2026-12-17')
+      fireEvent.pointerDown(col, touch(50, 130))
+      act(() => vi.advanceTimersByTime(500))
+      expect(onQuickAdd).toHaveBeenCalledWith({ date: '2026-12-17', startTime: '09:30', x: 50, y: 130 })
+      const menu = createEvent.contextMenu(col)
+      fireEvent(col, menu)
+      expect(menu.defaultPrevented).toBe(true)
+      fireEvent.pointerUp(col, touch(50, 130))
+      fireEvent.click(col, { clientY: 130 })
+      expect(onTimeClick).not.toHaveBeenCalled()
+      // 沒有 click 跟著來時，過一會兒就不再攔
+      fireEvent.pointerDown(col, touch(50, 130))
+      act(() => vi.advanceTimersByTime(500))
+      fireEvent.pointerUp(col, touch(50, 130))
+      act(() => vi.advanceTimersByTime(1000))
+      fireEvent.click(col, { clientY: 130 })
+      expect(onTimeClick).toHaveBeenCalledWith('2026-12-17', '09:30')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('長按時段、行程或手指移動：不開選單', () => {
+    vi.useFakeTimers()
+    try {
+      const onQuickAdd = vi.fn()
+      renderGrid({
+        onQuickAdd,
+        slots: [slot('s1', '2026-12-18', '09:00', '10:00')],
+        schedules: [schedule('n1', '2026-12-17', '開會', ['09:00', '11:00'])],
+      })
+      fireEvent.pointerDown(screen.getByRole('button', { name: '09:00–10:00，剩 2 位' }), touch(50, 110))
+      act(() => vi.advanceTimersByTime(600))
+      fireEvent.pointerUp(document.body, touch(50, 110))
+      fireEvent.pointerDown(column('2026-12-17'), touch(50, 150))
+      act(() => vi.advanceTimersByTime(600))
+      fireEvent.pointerUp(document.body, touch(50, 150))
+      fireEvent.pointerDown(column('2026-12-19'), touch(50, 150))
+      fireEvent.pointerMove(column('2026-12-19'), touch(50, 175))
+      act(() => vi.advanceTimersByTime(600))
+      expect(onQuickAdd).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

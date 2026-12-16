@@ -63,6 +63,33 @@ describe('parseWorkspaceSearch（網址 → 畫面）', () => {
     expect(parse('panel=schedule&pday=2026-12-10&schedule=n-1').panel).toEqual({ mode: 'schedule', date: '2026-12-10', scheduleId: 'n-1' })
   })
 
+  it('新增內部行程的預填時間：可只帶開始；無效的時間不帶入；修改既有行程時不讀', () => {
+    expect(parse('panel=schedule&pday=2026-12-20&start=09:30').panel).toEqual({ mode: 'schedule', date: '2026-12-20', startTime: '09:30' })
+    expect(parse('panel=schedule&pday=2026-12-20&start=09:30&end=11:00').panel).toEqual({
+      mode: 'schedule',
+      date: '2026-12-20',
+      startTime: '09:30',
+      endTime: '11:00',
+    })
+    // 行程可以在過去的日期（不像新增時段改成今天）
+    expect(parse('panel=schedule&pday=2026-12-01&start=09:30').panel).toEqual({ mode: 'schedule', date: '2026-12-01', startTime: '09:30' })
+    // 開始格式錯誤：起訖都不帶入
+    expect(parse('panel=schedule&pday=2026-12-20&start=9:30&end=11:00').panel).toEqual({ mode: 'schedule', date: '2026-12-20' })
+    expect(parse('panel=schedule&pday=2026-12-20&start=24:00').panel).toEqual({ mode: 'schedule', date: '2026-12-20' })
+    // 只有結束沒有開始：不帶入
+    expect(parse('panel=schedule&pday=2026-12-20&end=11:00').panel).toEqual({ mode: 'schedule', date: '2026-12-20' })
+    // 結束格式錯誤或不晚於開始：只丟掉結束
+    expect(parse('panel=schedule&pday=2026-12-20&start=09:30&end=25:00').panel).toEqual({ mode: 'schedule', date: '2026-12-20', startTime: '09:30' })
+    expect(parse('panel=schedule&pday=2026-12-20&start=09:30&end=09:30').panel).toEqual({ mode: 'schedule', date: '2026-12-20', startTime: '09:30' })
+    expect(parse('panel=schedule&pday=2026-12-20&start=09:30&end=08:00').panel).toEqual({ mode: 'schedule', date: '2026-12-20', startTime: '09:30' })
+    // 既有行程的時間以行程本身為準
+    expect(parse('panel=schedule&pday=2026-12-20&schedule=n-1&start=09:30&end=11:00').panel).toEqual({
+      mode: 'schedule',
+      date: '2026-12-20',
+      scheduleId: 'n-1',
+    })
+  })
+
   it('無效的值改用預設：不存在的日期、未知的面板與檢視、缺少時段 id', () => {
     expect(parse('view=calendar&date=2026-02-30')).toMatchObject({ view: 'month', cursor: TODAY })
     expect(parse('panel=day&pday=2026-02-30').panel).toEqual({ mode: 'day', date: TODAY })
@@ -109,6 +136,26 @@ describe('applyWorkspacePatch（畫面 → 網址）', () => {
     expect(apply('', { panel: { mode: 'schedule', date: '2026-12-10', scheduleId: 'n-1' } })).toBe('panel=schedule&pday=2026-12-10&schedule=n-1')
   })
 
+  it('新增內部行程寫入預填時間；修改既有行程不寫；換面板時清掉舊的起訖', () => {
+    expect(apply('', { panel: { mode: 'schedule', date: '2026-12-10', startTime: '09:30' } })).toBe('panel=schedule&pday=2026-12-10&start=09%3A30')
+    expect(apply('', { panel: { mode: 'schedule', date: '2026-12-10', startTime: '09:30', endTime: '11:00' } })).toBe(
+      'panel=schedule&pday=2026-12-10&start=09%3A30&end=11%3A00',
+    )
+    expect(apply('', { panel: { mode: 'schedule', date: '2026-12-10', scheduleId: 'n-1', startTime: '09:30', endTime: '11:00' } })).toBe(
+      'panel=schedule&pday=2026-12-10&schedule=n-1',
+    )
+    // 沒有開始只有結束：不寫
+    expect(apply('', { panel: { mode: 'schedule', date: '2026-12-10', endTime: '11:00' } })).toBe('panel=schedule&pday=2026-12-10')
+    // 從帶時間的新增時段換到不帶時間的內部行程（月檢視）
+    expect(apply('panel=new&pday=2026-12-10&start=09%3A00&end=10%3A00', { panel: { mode: 'schedule', date: '2026-12-10' } })).toBe(
+      'panel=schedule&pday=2026-12-10',
+    )
+    // 從帶時間的新增行程換到既有行程
+    expect(apply('panel=schedule&pday=2026-12-10&start=09%3A30', { panel: { mode: 'schedule', date: '2026-12-10', scheduleId: 'n-1' } })).toBe(
+      'panel=schedule&pday=2026-12-10&schedule=n-1',
+    )
+  })
+
   it('寫入後再讀回來得到同樣的面板', () => {
     const panels: PanelState[] = [
       { mode: 'day', date: '2026-12-20' },
@@ -117,6 +164,9 @@ describe('applyWorkspacePatch（畫面 → 網址）', () => {
       { mode: 'batch', date: '2026-12-20' },
       { mode: 'copy', date: '2026-12-20', slotIds: ['x'] },
       { mode: 'schedule', date: '2026-12-20', scheduleId: 'n-1' },
+      { mode: 'schedule', date: '2026-12-20' },
+      { mode: 'schedule', date: '2026-12-20', startTime: '09:30' },
+      { mode: 'schedule', date: '2026-12-20', startTime: '09:30', endTime: '11:00' },
     ]
     for (const panel of panels) expect(parse(apply('', { panel })).panel).toEqual(panel)
   })
@@ -185,6 +235,11 @@ describe('panelIdentity（換面板時才詢問未儲存、清預覽、移焦點
     expect(panelIdentity({ mode: 'new', date: '2026-12-17' })).toBe(panelIdentity({ mode: 'new', date: '2026-12-18', startTime: '09:00', endTime: '10:00' }))
     expect(panelIdentity({ mode: 'batch', date: '2026-12-17' })).toBe(panelIdentity({ mode: 'batch', date: '2026-12-18' }))
     expect(panelIdentity({ mode: 'schedule', date: '2026-12-17' })).toBe(panelIdentity({ mode: 'schedule', date: '2026-12-18' }))
+    // 新增內部行程只改預填時間（例如在週檢視點兩下別的時間）：同一個表單，面板自己同步時間
+    expect(panelIdentity({ mode: 'schedule', date: '2026-12-17' })).toBe(panelIdentity({ mode: 'schedule', date: '2026-12-17', startTime: '09:00' }))
+    expect(panelIdentity({ mode: 'schedule', date: '2026-12-17', startTime: '09:00' })).toBe(
+      panelIdentity({ mode: 'schedule', date: '2026-12-18', startTime: '14:00', endTime: '15:00' }),
+    )
   })
 
   it('不同的日期清單、時段、行程、複製來源是不同的面板', () => {

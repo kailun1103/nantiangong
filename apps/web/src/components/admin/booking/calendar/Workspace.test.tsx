@@ -51,6 +51,11 @@ function MonthStub(props: MonthViewProps) {
       <button type="button" onClick={() => props.onOpenSlot('s-1', '2026-12-20')}>
         時段 s-1
       </button>
+      {['2026-12-20', '2026-12-10'].map((d) => (
+        <button key={d} type="button" onClick={() => props.onQuickAdd?.({ date: d, x: 300, y: 200 })}>
+          點兩下 {d}
+        </button>
+      ))}
     </div>
   )
 }
@@ -77,6 +82,9 @@ function TimeGridStub(props: TimeGridViewProps) {
     <div data-testid="time-grid" data-days={props.days.join(',')}>
       <button type="button" onClick={() => props.onTimeClick('2026-12-20', '10:30')}>
         空白 2026-12-20 10:30
+      </button>
+      <button type="button" onClick={() => props.onQuickAdd?.({ date: '2026-12-20', startTime: '10:30', x: 300, y: 200 })}>
+        點兩下 2026-12-20 10:30
       </button>
     </div>
   )
@@ -275,6 +283,14 @@ describe('Workspace 版面與網址', () => {
     expect(panelTitle().textContent).toBe('面板 new 2026-12-20 10:30–11:00')
   })
 
+  it('新增內部行程時點週檢視的空白時間：表單改成那天、那個時間', async () => {
+    const { user } = renderWorkspace('?view=week&date=2026-12-20&panel=schedule&pday=2026-12-22')
+    await screen.findByText('面板 schedule 2026-12-22')
+    await user.click(await screen.findByRole('button', { name: '空白 2026-12-20 10:30' }))
+    expect(panelTitle().textContent).toBe('面板 schedule 2026-12-20')
+    expect(params()).toMatchObject({ panel: 'schedule', pday: '2026-12-20', start: '10:30' })
+  })
+
   it('舊網址只有時段 id：先取得時段，再打開那天的時段', async () => {
     vi.mocked(fetchSlot).mockResolvedValue({ ...SLOTS[0], date: '2027-01-05' } as AdminSlotDetail)
     renderWorkspace('?panel=slot&slot=s-1')
@@ -358,6 +374,94 @@ describe('Workspace 未儲存的修改', () => {
     await screen.findByText('面板 slot 2026-12-20 s-1')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(panelTitle().textContent).toBe('面板 day 2026-12-20')
+  })
+})
+
+describe('Workspace 快速新增選單（日曆上點兩下、長按）', () => {
+  const quickMenu = (name: string) => screen.findByRole('menu', { name })
+
+  it('月曆：選單出現並聚焦第一項；選「內部行程」打開那天的新增行程（月曆沒有時間）', async () => {
+    const { user } = renderWorkspace()
+    await screen.findByTestId('month-view')
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-20' }))
+    const menu = await quickMenu('在 12 月 20 日（日） 新增')
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['一個時段', '快速排一天', '內部行程'])
+    expect(document.activeElement?.textContent).toBe('一個時段')
+    await user.click(within(menu).getByRole('menuitem', { name: '內部行程' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(panelTitle().textContent).toBe('面板 schedule 2026-12-20')
+    expect(params()).toEqual({ panel: 'schedule', pday: '2026-12-20' })
+  })
+
+  it('週檢視：選「內部行程」帶入點的時間；「一個時段」接在點的時間；「快速排一天」打開那天', async () => {
+    const { user } = renderWorkspace('?view=week&date=2026-12-20')
+    await screen.findByTestId('time-grid')
+    await screen.findByText('篩選 全部')
+
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-20 10:30' }))
+    await user.click(within(await quickMenu('在 12 月 20 日（日） 10:30 新增')).getByRole('menuitem', { name: '內部行程' }))
+    expect(panelTitle().textContent).toBe('面板 schedule 2026-12-20')
+    expect(params()).toMatchObject({ panel: 'schedule', pday: '2026-12-20', start: '10:30' })
+
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-20 10:30' }))
+    await user.click(within(await quickMenu('在 12 月 20 日（日） 10:30 新增')).getByRole('menuitem', { name: '一個時段' }))
+    // 與點空白時間相同：從那個時間開始，不超過下一段（11:00）的開始
+    expect(panelTitle().textContent).toBe('面板 new 2026-12-20 10:30–11:00')
+
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-20 10:30' }))
+    await user.click(within(await quickMenu('在 12 月 20 日（日） 10:30 新增')).getByRole('menuitem', { name: '快速排一天' }))
+    expect(panelTitle().textContent).toBe('面板 batch 2026-12-20')
+  })
+
+  it('有未儲存的修改：選了之後先詢問', async () => {
+    const { user } = renderWorkspace('?panel=slot&pday=2026-12-20&slot=s-1')
+    await user.click(await screen.findByRole('button', { name: '改了' }))
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-20' }))
+    await user.click(within(await quickMenu('在 12 月 20 日（日） 新增')).getByRole('menuitem', { name: '快速排一天' }))
+    const dialog = await screen.findByRole('dialog', { name: '放棄修改？' })
+    await user.click(within(dialog).getByRole('button', { name: '繼續編輯' }))
+    expect(panelTitle().textContent).toBe('面板 slot 2026-12-20 s-1')
+
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-20' }))
+    await user.click(within(await quickMenu('在 12 月 20 日（日） 新增')).getByRole('menuitem', { name: '快速排一天' }))
+    await user.click(within(await screen.findByRole('dialog', { name: '放棄修改？' })).getByRole('button', { name: '放棄' }))
+    expect(panelTitle().textContent).toBe('面板 batch 2026-12-20')
+  })
+
+  it('Esc 只關選單、焦點回到日曆，面板不動', async () => {
+    const { user } = renderWorkspace('?panel=slot&pday=2026-12-20&slot=s-1')
+    await screen.findByText('面板 slot 2026-12-20 s-1')
+    await user.click(await screen.findByRole('button', { name: '點兩下 2026-12-20' }))
+    await quickMenu('在 12 月 20 日（日） 新增')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(panelTitle().textContent).toBe('面板 slot 2026-12-20 s-1')
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: '時段日曆' }))
+  })
+
+  it('過去的日期提示不能新增；複製模式不開選單', async () => {
+    const { user } = renderWorkspace()
+    await screen.findByTestId('month-view')
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-10' }))
+    expect(await screen.findByText('過去的日期不能新增時段')).toBeTruthy()
+    expect(screen.queryByRole('menu')).toBeNull()
+    cleanup()
+
+    const copying = renderWorkspace('?panel=copy&pday=2026-12-18')
+    await copying.user.click(await screen.findByRole('button', { name: '點兩下 2026-12-20' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(panelTitle().textContent).toBe('面板 copy 2026-12-18')
+  })
+
+  it('換月時關閉選單', async () => {
+    const { user } = renderWorkspace()
+    await screen.findByTestId('month-view')
+    await user.click(screen.getByRole('button', { name: '點兩下 2026-12-20' }))
+    await quickMenu('在 12 月 20 日（日） 新增')
+    // 不經過按下（pointerdown）直接換月，例如上一頁
+    fireEvent.click(screen.getByRole('button', { name: '下個月' }))
+    await waitFor(() => expect(screen.getByTestId('month-view').dataset.month).toBe('2027-01'))
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })
 

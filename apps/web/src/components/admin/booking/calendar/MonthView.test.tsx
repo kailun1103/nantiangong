@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AdminSlot, InternalSchedule } from '../../../../hooks/admin/booking/types'
 import { MonthView } from './MonthView'
@@ -267,6 +267,20 @@ describe('MonthView 月檢視', () => {
       expect(screen.getByRole('button', { name: /^12 月 19 日/ }).getAttribute('aria-pressed')).toBe('false')
     })
 
+    it('點兩下、長按都不開快速新增選單', () => {
+      vi.useFakeTimers()
+      try {
+        const onQuickAdd = vi.fn()
+        const { cell } = renderMonth({ copy, preview, panelMode: 'copy', onQuickAdd })
+        fireEvent.doubleClick(cell('2026-12-19'), { clientX: 10, clientY: 20 })
+        fireEvent.pointerDown(cell('2026-12-19'), { pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 20 })
+        act(() => vi.advanceTimersByTime(800))
+        expect(onQuickAdd).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('不顯示「＋」；過去的日期游標為不可選；點格子任何地方（含行程）都是選取這天', async () => {
       const { user, cell, onPickDay, onOpenSchedule } = renderMonth({ copy, preview, panelMode: 'copy' })
       expect(screen.queryAllByRole('button', { name: /新增時段/ })).toHaveLength(0)
@@ -280,6 +294,136 @@ describe('MonthView 月檢視', () => {
       await user.click(screen.getByRole('button', { name: /^12 月 10 日/ }))
       expect(onPickDay.mock.calls).toEqual([['2026-12-23'], ['2026-12-21'], ['2026-12-10']])
       expect(onOpenSchedule).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('快速新增：點兩下（觸控長按）格子空白處', () => {
+    const touch = (x: number, y: number) => ({ pointerType: 'touch', pointerId: 7, clientX: x, clientY: y })
+
+    it('點兩下格子空白處（含摘要文字）：帶日期與游標位置；今天也可以', () => {
+      const onQuickAdd = vi.fn()
+      const { cell } = renderMonth({ onQuickAdd })
+      fireEvent.doubleClick(cell('2026-12-19'), { clientX: 300, clientY: 240 })
+      fireEvent.doubleClick(within(cell('2026-12-18')).getByText('剩 1 位'), { clientX: 250, clientY: 260 })
+      fireEvent.doubleClick(cell('2026-12-16'), { clientX: 5, clientY: 6 })
+      expect(onQuickAdd.mock.calls).toEqual([
+        [{ date: '2026-12-19', x: 300, y: 240 }],
+        [{ date: '2026-12-18', x: 250, y: 260 }],
+        [{ date: '2026-12-16', x: 5, y: 6 }],
+      ])
+    })
+
+    it('點在日期、「＋」、行程上，或過去的日期：不開選單', () => {
+      const onQuickAdd = vi.fn()
+      const { cell } = renderMonth({ onQuickAdd })
+      fireEvent.doubleClick(screen.getByRole('button', { name: /^12 月 19 日/ }))
+      fireEvent.doubleClick(screen.getByRole('button', { name: '在 12 月 19 日（六） 新增時段' }))
+      fireEvent.doubleClick(within(cell('2026-12-23')).getByTitle('內部行程：法會籌備（整天）'))
+      fireEvent.doubleClick(within(cell('2026-12-23')).getByText('13:00 道長外出'))
+      fireEvent.doubleClick(cell('2026-12-10'))
+      fireEvent.doubleClick(cell('2026-12-15'))
+      expect(onQuickAdd).not.toHaveBeenCalled()
+    })
+
+    it('點一下照舊只選取這天', async () => {
+      const onQuickAdd = vi.fn()
+      const { user, cell, onPickDay } = renderMonth({ onQuickAdd })
+      await user.click(cell('2026-12-19'))
+      expect(onPickDay.mock.calls).toEqual([['2026-12-19']])
+      expect(onQuickAdd).not.toHaveBeenCalled()
+    })
+
+    describe('觸控長按', () => {
+      it('按住 500ms 開選單；系統的長按選單與放開後的點一下都被攔下，之後點一下照常', () => {
+        vi.useFakeTimers()
+        try {
+          const onQuickAdd = vi.fn()
+          const { cell, onPickDay } = renderMonth({ onQuickAdd })
+          const target = within(cell('2026-12-18')).getByText('剩 1 位')
+          fireEvent.pointerDown(target, touch(120, 200))
+          act(() => vi.advanceTimersByTime(499))
+          expect(onQuickAdd).not.toHaveBeenCalled()
+          act(() => vi.advanceTimersByTime(1))
+          expect(onQuickAdd).toHaveBeenCalledWith({ date: '2026-12-18', x: 120, y: 200 })
+
+          const menu = createEvent.contextMenu(target)
+          fireEvent(target, menu)
+          expect(menu.defaultPrevented).toBe(true)
+          fireEvent.pointerUp(target, touch(120, 200))
+          fireEvent.click(target)
+          expect(onPickDay).not.toHaveBeenCalled()
+
+          fireEvent.click(target)
+          expect(onPickDay).toHaveBeenCalledWith('2026-12-18')
+          expect(onQuickAdd).toHaveBeenCalledTimes(1)
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+
+      it('手指小幅晃動（10px 以內）仍算長按', () => {
+        vi.useFakeTimers()
+        try {
+          const onQuickAdd = vi.fn()
+          const { cell } = renderMonth({ onQuickAdd })
+          fireEvent.pointerDown(cell('2026-12-19'), touch(100, 100))
+          fireEvent.pointerMove(cell('2026-12-19'), touch(104, 106))
+          act(() => vi.advanceTimersByTime(500))
+          expect(onQuickAdd).toHaveBeenCalledWith({ date: '2026-12-19', x: 100, y: 100 })
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+
+      it('系統先送出長按選單（Android）時立即開選單，不出現系統選單', () => {
+        vi.useFakeTimers()
+        try {
+          const onQuickAdd = vi.fn()
+          const { cell } = renderMonth({ onQuickAdd })
+          fireEvent.pointerDown(cell('2026-12-19'), touch(40, 50))
+          act(() => vi.advanceTimersByTime(350))
+          const menu = createEvent.contextMenu(cell('2026-12-19'))
+          fireEvent(cell('2026-12-19'), menu)
+          expect(menu.defaultPrevented).toBe(true)
+          expect(onQuickAdd).toHaveBeenCalledWith({ date: '2026-12-19', x: 40, y: 50 })
+          act(() => vi.advanceTimersByTime(500))
+          expect(onQuickAdd).toHaveBeenCalledTimes(1)
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+
+      it('手指移動（捲動）、提早放開、滑鼠按住、按在按鈕上或過去的日期：不算長按，點一下照常', () => {
+        vi.useFakeTimers()
+        try {
+          const onQuickAdd = vi.fn()
+          const { cell, onPickDay } = renderMonth({ onQuickAdd })
+          // 移動超過 10px
+          fireEvent.pointerDown(cell('2026-12-19'), touch(100, 100))
+          fireEvent.pointerMove(cell('2026-12-19'), touch(100, 115))
+          act(() => vi.advanceTimersByTime(600))
+          fireEvent.pointerUp(cell('2026-12-19'), touch(100, 115))
+          fireEvent.click(cell('2026-12-19'))
+          expect(onPickDay).toHaveBeenCalledTimes(1)
+          // 提早放開
+          fireEvent.pointerDown(cell('2026-12-19'), touch(100, 100))
+          act(() => vi.advanceTimersByTime(300))
+          fireEvent.pointerCancel(cell('2026-12-19'), touch(100, 100))
+          act(() => vi.advanceTimersByTime(600))
+          // 滑鼠
+          fireEvent.pointerDown(cell('2026-12-19'), { pointerType: 'mouse', pointerId: 1, clientX: 100, clientY: 100 })
+          act(() => vi.advanceTimersByTime(600))
+          // 日期按鈕、過去的日期
+          fireEvent.pointerDown(screen.getByRole('button', { name: /^12 月 19 日/ }), touch(100, 100))
+          act(() => vi.advanceTimersByTime(600))
+          fireEvent.pointerUp(document.body, touch(100, 100))
+          fireEvent.pointerDown(cell('2026-12-10'), touch(100, 100))
+          act(() => vi.advanceTimersByTime(600))
+          expect(onQuickAdd).not.toHaveBeenCalled()
+        } finally {
+          vi.useRealTimers()
+        }
+      })
     })
   })
 })

@@ -4,6 +4,7 @@ import type { InternalSchedule } from '../../../../hooks/admin/booking/types'
 import { formatMonth, groupSlotsByDate, monthGrid, monthOf } from '../slotUtils'
 import { daySummary, formatMonthDay, remainLabel, TONE_TEXT, type DaySummary } from './daySummary'
 import type { CopyTargetPreview, MonthViewProps } from './types'
+import { useLongPress } from './useLongPress'
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -66,10 +67,14 @@ function only(handler: () => void) {
   }
 }
 
+/** 點兩下／長按是否落在格子的空白處（不是日期、「＋」或行程按鈕） */
+const onButton = (event: { target: EventTarget }) => event.target instanceof Element && event.target.closest('button') !== null
+
 /**
  * 月檢視：每格只放這天的總覽（內部行程、時段數、剩餘名額），細節在右側面板。
  * 整格都可以用滑鼠點；鍵盤與讀屏軟體使用格內的日期按鈕（名稱是完整日期加當天摘要）、「＋」與行程按鈕。
  * 複製模式下點格內任何地方都是選取／取消這天，由工作區決定能不能選。
+ * 點兩下格子的空白處（觸控：長按）開啟快速新增選單；過去的日期與複製模式下沒有。
  */
 export function MonthView({
   month,
@@ -83,12 +88,17 @@ export function MonthView({
   onPickDay,
   onOpenSchedule,
   onAddSlot,
+  onQuickAdd,
 }: MonthViewProps) {
   const weeks = monthGrid(month)
   const slotsByDate = groupSlotsByDate(slots)
   const schedulesByDate = groupSchedulesByDate(schedules)
   const copyPreview = preview?.kind === 'copy' ? new Map(preview.targets.map((target) => [target.date, target])) : null
   const copying = copy !== null
+  const longPress = useLongPress()
+
+  /** 點兩下（觸控：長按）格子空白處：快速新增選單。過去的日期與複製模式不處理 */
+  const quickAddOn = (day: string) => (onQuickAdd && !copying && day >= today ? onQuickAdd : null)
 
   return (
     <div>
@@ -136,13 +146,19 @@ export function MonthView({
               else if (selected) state = 'bg-[#fbf3f1] outline-2 -outline-offset-2 outline-vermilion'
               else state = inMonth ? 'bg-white hover:bg-[#fdfbf8]' : 'bg-[#f7f3ed] hover:bg-[#f4efe7]'
               const cursor = !copying ? 'cursor-pointer' : !isSource && !isTarget && past ? 'cursor-not-allowed' : 'cursor-copy'
+              const quickAdd = quickAddOn(day)
 
+              // select-none 與 -webkit-touch-callout：點兩下、長按時不選取文字，也不跳出系統的長按選單
               return (
                 <div
                   key={day}
                   data-date={day}
                   onClick={() => onPickDay(day)}
-                  className={`group relative flex min-h-[108px] min-w-0 flex-col gap-[3px] border-r border-b border-line px-1.5 pt-1 pb-[7px] max-[700px]:min-h-[68px] max-[700px]:p-[3px] ${state} ${cursor} ${inMonth ? '' : 'text-ink-muted'}`}
+                  onDoubleClick={(event) => {
+                    if (quickAdd && !onButton(event)) quickAdd({ date: day, x: event.clientX, y: event.clientY })
+                  }}
+                  {...longPress((event) => (quickAdd && !onButton(event) ? (point) => quickAdd({ date: day, ...point }) : null))}
+                  className={`group relative flex min-h-[108px] min-w-0 flex-col gap-[3px] border-r border-b border-line px-1.5 pt-1 pb-[7px] select-none [-webkit-touch-callout:none] max-[700px]:min-h-[68px] max-[700px]:p-[3px] ${state} ${cursor} ${inMonth ? '' : 'text-ink-muted'}`}
                 >
                   <div className="flex min-h-[26px] items-center justify-between gap-1">
                     {/*

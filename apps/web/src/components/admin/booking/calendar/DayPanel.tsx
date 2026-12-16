@@ -8,6 +8,7 @@ import { usePatchSlot, useSlot, useSlotList } from '../../../../hooks/admin/book
 import type { AdminSlot, AdminSlotDetail, InternalSchedule } from '../../../../hooks/admin/booking/types'
 import LoadingState from '../../ui/LoadingState'
 import { bookingErrorMessage } from '../bookingErrors'
+import { ADD_MENU_ITEMS, MENU_CLASS, MENU_ITEM_CLASS } from './addMenu'
 import { CapacityStepper } from './CapacityStepper'
 import { TONE_TEXT, daySummary, formatMonthDay, formatShortDay, remainLabel, slotTone } from './daySummary'
 import type { DayPanelProps, PanelHost } from './types'
@@ -327,8 +328,6 @@ function DayPanelContent({ host, state, today, serviceId }: DayPanelProps) {
     actions = copyButton
   }
 
-  const menuItem = 'px-3.5 py-2 text-left text-[0.9375rem] hover:bg-paper-2 focus-visible:bg-paper-2 focus-visible:outline-none'
-
   return (
     <div className="flex flex-col">
       <div className="flex min-h-9 items-center justify-between gap-2">
@@ -413,33 +412,23 @@ function DayPanelContent({ host, state, today, serviceId }: DayPanelProps) {
             <div ref={actionsRef} onKeyDown={onActionsKeyDown} onBlur={onActionsBlur} className="mt-4">
               <div className="flex flex-wrap gap-2">{actions}</div>
               {menu === 'add' && (
-                <div
-                  ref={menuRef}
-                  id={menuId}
-                  role="menu"
-                  aria-label="新增"
-                  className="mt-2 flex flex-col border border-line-strong bg-white py-1 shadow-[0_6px_18px_rgb(0_0_0/0.1)]"
-                >
-                  <button type="button" role="menuitem" onClick={() => go({ mode: 'new', date })} className={menuItem}>
-                    一個時段
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => go({ mode: 'batch', date })} className={menuItem}>
-                    快速排一天
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => go({ mode: 'schedule', date })} className={menuItem}>
-                    內部行程
-                  </button>
+                <div ref={menuRef} id={menuId} role="menu" aria-label="新增" className={`mt-2 ${MENU_CLASS}`}>
+                  {ADD_MENU_ITEMS.map(({ kind, label }) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => go(kind === 'slot' ? { mode: 'new', date } : { mode: kind, date })}
+                      className={MENU_ITEM_CLASS}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               )}
               {menu === 'more' && (
-                <div
-                  ref={menuRef}
-                  id={menuId}
-                  role="menu"
-                  aria-label="更多操作"
-                  className="mt-2 flex flex-col border border-line-strong bg-white py-1 shadow-[0_6px_18px_rgb(0_0_0/0.1)]"
-                >
-                  <button type="button" role="menuitem" onClick={() => void setAllOpen(!anyOpen)} className={menuItem}>
+                <div ref={menuRef} id={menuId} role="menu" aria-label="更多操作" className={`mt-2 ${MENU_CLASS}`}>
+                  <button type="button" role="menuitem" onClick={() => void setAllOpen(!anyOpen)} className={MENU_ITEM_CLASS}>
                     {anyOpen ? '關閉這天全部時段' : '開放這天全部時段'}
                   </button>
                 </div>
