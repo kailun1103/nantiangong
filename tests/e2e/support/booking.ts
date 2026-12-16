@@ -112,6 +112,10 @@ export interface CreateSlotOptions {
   isOpen?: boolean
   /** 預設 15 分鐘 */
   durationMinutes?: number
+  /** 指定台北開始時間 HH:mm（需同時給 date）；撞到既有時段時直接失敗，不換時間 */
+  startTime?: string
+  /** 內部說明 */
+  internalNote?: string
 }
 
 /** 台北今天＋offsetDays 的曆日 */
@@ -131,6 +135,12 @@ function taipeiClock(instant: Date): { date: string; time: string } {
   return { date: iso.slice(0, 10), time: iso.slice(11, 16) }
 }
 
+function clockMinutes(clock: string): number {
+  const match = /^(\d{2}):(\d{2})$/.exec(clock)
+  if (!match) throw new Error(`時間格式必須是 HH:mm：${clock}`)
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
 function isExclusionViolation(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === '23P01'
 }
@@ -139,24 +149,26 @@ function isExclusionViolation(error: unknown): boolean {
 export async function createSlot(db: E2EDatabase, options: CreateSlotOptions): Promise<TestSlot> {
   const capacity = options.capacity ?? 1
   const duration = options.durationMinutes ?? 15
+  const fixed = options.startTime
+  if (fixed !== undefined && options.date === undefined) throw new Error('指定 startTime 時也要指定 date')
   for (let attempt = 0; attempt < 60; attempt++) {
     const date = options.date ?? taipeiDate(randomInt(3, 25))
     // 07:00～20:55，以 5 分鐘為單位
-    const startMinute = 7 * 60 + randomInt(0, 168) * 5
+    const startMinute = fixed === undefined ? 7 * 60 + randomInt(0, 168) * 5 : clockMinutes(fixed)
     const startsAt = taipeiInstant(date, startMinute)
     const endsAt = new Date(startsAt.getTime() + duration * MINUTE_MS)
     try {
       // data-modifying CTE 一定會執行完畢，時段與服務對應在同一個陳述式內建立
       const row = await db.one<{ id: string }>(
         `with slot as (
-           insert into appointment_slots (starts_at, ends_at, capacity, is_open)
-           values ($1, $2, $3, $4) returning id
+           insert into appointment_slots (starts_at, ends_at, capacity, is_open, internal_note)
+           values ($1, $2, $3, $4, $6) returning id
          ), links as (
            insert into slot_services (slot_id, service_id)
            select slot.id, service_id from slot cross join unnest($5::uuid[]) as service_id
          )
          select id from slot`,
-        [startsAt, endsAt, capacity, options.isOpen ?? true, [...options.serviceIds]],
+        [startsAt, endsAt, capacity, options.isOpen ?? true, [...options.serviceIds], options.internalNote ?? null],
       )
       return {
         id: row.id,
@@ -168,7 +180,7 @@ export async function createSlot(db: E2EDatabase, options: CreateSlotOptions): P
         end: taipeiClock(endsAt).time,
       }
     } catch (error) {
-      if (isExclusionViolation(error)) continue
+      if (isExclusionViolation(error) && fixed === undefined) continue
       throw error
     }
   }
@@ -232,11 +244,89 @@ export async function createConsecutiveSlots(db: E2EDatabase, options: CreateCon
   throw new Error('連續 60 次都和既有時段重疊，找不到空檔')
 }
 
+/** 台北曆日加減天數（跨月、跨年以曆日計算） */
+export function addCalendarDays(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number)
+  if (year === undefined || month === undefined || day === undefined) throw new Error(`日期格式錯誤：${date}`)
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
+/** 某個台北曆日的時段（依開始時間排序），給時段行事曆的 DB 斷言使用 */
+export interface DaySlotRow {
+  id: string
+  start: string
+  end: string
+  capacity: number
+  isOpen: boolean
+  internalNote: string | null
+  version: number
+  /** booking_services.id，依 id 排序 */
+  serviceIds: string[]
+}
+
+export async function slotsOnDate(db: E2EDatabase, date: string): Promise<DaySlotRow[]> {
+  const rows = await db.query<{
+    id: string
+    start: string
+    end: string
+    capacity: number
+    is_open: boolean
+    internal_note: string | null
+    version: number
+    service_ids: string[] | null
+  }>(
+    `select s.id,
+            to_char(s.starts_at at time zone 'Asia/Taipei', 'HH24:MI') as start,
+            to_char(s.ends_at at time zone 'Asia/Taipei', 'HH24:MI') as "end",
+            s.capacity, s.is_open, s.internal_note, s.version,
+            array(select ss.service_id::text from slot_services ss where ss.slot_id = s.id order by ss.service_id) as service_ids
+     from appointment_slots s
+     where (s.starts_at at time zone 'Asia/Taipei')::date = $1::date
+     order by s.starts_at`,
+    [date],
+  )
+  return rows.map((row) => ({
+    id: row.id,
+    start: row.start,
+    end: row.end,
+    capacity: row.capacity,
+    isOpen: row.is_open,
+    internalNote: row.internal_note,
+    version: row.version,
+    serviceIds: row.service_ids ?? [],
+  }))
+}
+
+/** 與某個台北曆日相交的內部行程（internal_schedules），依開始時間排序 */
+export interface InternalScheduleRow {
+  id: string
+  title: string
+  note: string | null
+  allDay: boolean
+  /** 台北時間 HH:mm（整天的行程為 00:00） */
+  start: string
+  end: string
+}
+
+export async function internalSchedulesOnDate(db: E2EDatabase, date: string): Promise<InternalScheduleRow[]> {
+  const rows = await db.query<{ id: string; title: string; note: string | null; all_day: boolean; start: string; end: string }>(
+    `select id, title, note, all_day,
+            to_char(starts_at at time zone 'Asia/Taipei', 'HH24:MI') as start,
+            to_char(ends_at at time zone 'Asia/Taipei', 'HH24:MI') as "end"
+     from internal_schedules
+     where starts_at < (($1::date + 1)::timestamp at time zone 'Asia/Taipei')
+       and ends_at > ($1::date::timestamp at time zone 'Asia/Taipei')
+     order by starts_at, id`,
+    [date],
+  )
+  return rows.map((row) => ({ id: row.id, title: row.title, note: row.note, allDay: row.all_day, start: row.start, end: row.end }))
+}
+
 // ── 預約時間的顯示文字（與 apps/web 的格式一致） ─────────────────
 
 const WEEKDAYS = '日一二三四五六'
 
-function weekdayOf(date: string): string {
+export function weekdayOf(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
   if (year === undefined || month === undefined || day === undefined) throw new Error(`日期格式錯誤：${date}`)
   return WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] ?? ''

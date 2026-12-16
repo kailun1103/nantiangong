@@ -176,3 +176,23 @@ model AppointmentLog {
   @@index([appointmentId, createdAt])
   @@map("appointment_logs")
 }
+
+// 內部行程（後台行事曆用，不公開）：與內部行程重疊的時間不能建立或移入時段；既有時段不受影響。
+// 整天的行程存台北當日 00:00 到次日 00:00。SQL migration 另外建立 ends_at > starts_at CHECK
+model InternalSchedule {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title       String
+  note        String?
+  allDay      Boolean  @default(false) @map("all_day")
+  startsAt    DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime @map("ends_at") @db.Timestamptz(3)
+  version     Int      @default(1)
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy AdminUser? @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([startsAt])
+  @@map("internal_schedules")
+}

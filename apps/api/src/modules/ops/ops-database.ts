@@ -14,6 +14,7 @@ export const COUNTED_TABLES = [
   'appointments',
   'appointment_slot_holds',
   'appointment_logs',
+  'internal_schedules',
   'content_entries',
   'content_revisions',
   'content_media_refs',

@@ -1,6 +1,6 @@
 import type { operations } from '@nantiangong/contracts'
 import { apiClient } from '../../../lib/api/client'
-import { unwrap } from '../../../lib/api/result'
+import { unwrap, unwrapEmpty } from '../../../lib/api/result'
 import { fetchFile, type DownloadedFile } from '../../../components/admin/booking/downloadFile'
 import type {
   AdminBookingService,
@@ -11,10 +11,16 @@ import type {
   AppointmentLog,
   AppointmentStatus,
   AppointmentTargetStatus,
+  BatchCreateSlotsInput,
+  CreateInternalScheduleInput,
   CreateSlotInput,
   Dashboard,
+  InternalSchedule,
   ListPage,
+  SlotBatchResult,
+  SlotBulkDeleteResult,
   SlotCopyResult,
+  UpdateInternalScheduleInput,
   UpdateSlotInput,
 } from './types'
 
@@ -183,6 +189,53 @@ export interface SlotCopyPayload {
 export async function copySlot(payload: SlotCopyPayload): Promise<SlotCopyResult> {
   const body = await unwrap(apiClient.POST('/api/v1/admin/slots/copy', { body: payload }))
   return body.data
+}
+
+/** 刪除時段（只有從沒有預約紀錄的時段可以刪；否則 409 SLOT_IN_USE） */
+export async function deleteSlot(id: string, expectedVersion: number): Promise<void> {
+  await unwrapEmpty(apiClient.DELETE('/api/v1/admin/slots/{id}', { params: { path: { id }, query: { expectedVersion } } }))
+}
+
+/** 一次刪除多個時段（復原「新增」用）；有預約紀錄或已不存在的會略過 */
+export async function bulkDeleteSlots(slotIds: string[]): Promise<SlotBulkDeleteResult> {
+  const body = await unwrap(apiClient.POST('/api/v1/admin/slots/bulk-delete', { body: { slotIds } }))
+  return body.data
+}
+
+/** 快速排一天：同一天建立多個時段；dryRun 只檢查不寫入 */
+export async function batchCreateSlots(input: BatchCreateSlotsInput): Promise<SlotBatchResult> {
+  const body = await unwrap(apiClient.POST('/api/v1/admin/slots/batch', { body: input }))
+  return body.data
+}
+
+export interface InternalScheduleListQuery {
+  /** 台北曆日（含）；區間最長 93 天 */
+  from: string
+  to: string
+}
+
+export async function fetchInternalSchedules(query: InternalScheduleListQuery, signal?: AbortSignal): Promise<InternalSchedule[]> {
+  const body = await unwrap(apiClient.GET('/api/v1/admin/internal-schedules', { params: { query: { from: query.from, to: query.to } }, signal }))
+  return body.data
+}
+
+export async function fetchInternalSchedule(id: string, signal?: AbortSignal): Promise<InternalSchedule> {
+  const body = await unwrap(apiClient.GET('/api/v1/admin/internal-schedules/{id}', { params: { path: { id } }, signal }))
+  return body.data
+}
+
+export async function createInternalSchedule(input: CreateInternalScheduleInput): Promise<InternalSchedule> {
+  const body = await unwrap(apiClient.POST('/api/v1/admin/internal-schedules', { body: input }))
+  return body.data
+}
+
+export async function updateInternalSchedule(id: string, payload: UpdateInternalScheduleInput): Promise<InternalSchedule> {
+  const body = await unwrap(apiClient.PATCH('/api/v1/admin/internal-schedules/{id}', { params: { path: { id } }, body: payload }))
+  return body.data
+}
+
+export async function deleteInternalSchedule(id: string, expectedVersion: number): Promise<void> {
+  await unwrapEmpty(apiClient.DELETE('/api/v1/admin/internal-schedules/{id}', { params: { path: { id }, query: { expectedVersion } } }))
 }
 
 export async function fetchBookingServices(signal?: AbortSignal): Promise<AdminBookingService[]> {

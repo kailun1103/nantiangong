@@ -3323,6 +3323,439 @@
         ]
       }
     },
+    "/api/v1/admin/internal-schedules": {
+      "get": {
+        "operationId": "internalSchedulesList",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "台北日期起（含）",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "台北日期迄（含）；區間最長 93 天",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InternalScheduleDto"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "內部行程列表（與日期區間有交集的行程，依開始時間排序，不分頁）",
+        "tags": [
+          "internal-schedules"
+        ]
+      },
+      "post": {
+        "description": "整天或指定起訖時間；指定時間時起訖必填且結束晚於開始（400 fieldErrors.startTime／endTime）。可以建立在既有時段上。",
+        "operationId": "internalSchedulesCreate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInternalScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InternalScheduleDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "新增內部行程",
+        "tags": [
+          "internal-schedules"
+        ]
+      }
+    },
+    "/api/v1/admin/internal-schedules/{id}": {
+      "get": {
+        "operationId": "internalSchedulesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InternalScheduleDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到資料（NOT_FOUND）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "內部行程詳細",
+        "tags": [
+          "internal-schedules"
+        ]
+      },
+      "patch": {
+        "description": "需 expectedVersion（不符回 409 EDIT_CONFLICT）。改為指定時間時需要起訖時間（本次送出，或原本就是指定時間）。",
+        "operationId": "internalSchedulesUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInternalScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InternalScheduleDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到資料（NOT_FOUND）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "與目前狀態衝突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "修改內部行程",
+        "tags": [
+          "internal-schedules"
+        ]
+      },
+      "delete": {
+        "description": "需 expectedVersion（不符回 409 EDIT_CONFLICT）。",
+        "operationId": "internalSchedulesRemove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "in": "query",
+            "description": "畫面載入時的版本；不一致回 409 EDIT_CONFLICT",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已刪除"
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到資料（NOT_FOUND）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "與目前狀態衝突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "刪除內部行程",
+        "tags": [
+          "internal-schedules"
+        ]
+      }
+    },
     "/api/v1/admin/maintenance/runs": {
       "get": {
         "operationId": "maintenanceRunsList",
@@ -4550,7 +4983,7 @@
         ]
       },
       "post": {
-        "description": "與既有時段重疊回 409 SLOT_OVERLAP（前後相接允許）；服務不存在回 400 VALIDATION_ERROR。",
+        "description": "與既有時段重疊回 409 SLOT_OVERLAP（前後相接允許）；與內部行程重疊回 409 SLOT_BLOCKED（先檢查時段重疊）；服務不存在回 400 VALIDATION_ERROR。",
         "operationId": "adminSlotsCreate",
         "parameters": [],
         "requestBody": {
@@ -4639,9 +5072,171 @@
         ]
       }
     },
+    "/api/v1/admin/slots/batch": {
+      "post": {
+        "description": "dryRun=true 只預覽；false 時每一項各自建立（各自的交易），失敗的項目跳過並逐項回報。項目依開始時間排序：時間不正確或已過為 INVALID；與既有時段、內部行程或本次較早的項目重疊為 CONFLICT。服務不存在回 400 VALIDATION_ERROR（fieldErrors.serviceIds）。",
+        "operationId": "adminSlotsBatch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchCreateSlotsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SlotBatchResultDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "同一天建立多個時段（快速排一天）",
+        "tags": [
+          "slots"
+        ]
+      }
+    },
+    "/api/v1/admin/slots/bulk-delete": {
+      "post": {
+        "description": "每個時段各自判斷，不檢查版本；不存在（NOT_FOUND）或有預約紀錄（IN_USE）的時段略過並回報原因。",
+        "operationId": "adminSlotsBulkDelete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDeleteSlotsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SlotBulkDeleteResultDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "一次刪除多個時段",
+        "tags": [
+          "slots"
+        ]
+      }
+    },
     "/api/v1/admin/slots/copy": {
       "post": {
-        "description": "dryRun=true 只預覽；false 時逐項建立，衝突的項目跳過並逐項回報。不複製預約。",
+        "description": "dryRun=true 只預覽；false 時逐項建立，與既有時段或內部行程重疊的項目跳過並逐項回報。不複製預約。",
         "operationId": "adminSlotsCopy",
         "parameters": [],
         "requestBody": {
@@ -4789,7 +5384,7 @@
         ]
       },
       "patch": {
-        "description": "需 expectedVersion（不符回 409 EDIT_CONFLICT）。已有預約紀錄時不可改時間（400 VALIDATION_ERROR，fieldErrors.startTime）；名額低於有效預約數（400，fieldErrors.capacity）；移除仍有有效預約的服務（400，fieldErrors.serviceIds，訊息列出預約編號）；時間重疊回 409 SLOT_OVERLAP。關閉時段不影響既有預約。",
+        "description": "需 expectedVersion（不符回 409 EDIT_CONFLICT）。已有預約紀錄時不可改時間（400 VALIDATION_ERROR，fieldErrors.startTime）；名額低於有效預約數（400，fieldErrors.capacity）；移除仍有有效預約的服務（400，fieldErrors.serviceIds，訊息列出預約編號）；時間重疊回 409 SLOT_OVERLAP；移到與內部行程重疊的時間回 409 SLOT_BLOCKED（只在時間有變動時檢查）。關閉時段不影響既有預約。",
         "operationId": "adminSlotsUpdate",
         "parameters": [
           {
@@ -4892,6 +5487,99 @@
           }
         },
         "summary": "修改時段（名額、開關、接受服務、內部說明、時間）",
+        "tags": [
+          "slots"
+        ]
+      },
+      "delete": {
+        "description": "只有從未有預約紀錄的時段可以刪除，否則回 409 SLOT_IN_USE（可以改為關閉）；需 expectedVersion（不符回 409 EDIT_CONFLICT）。",
+        "operationId": "adminSlotsRemove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "required": true,
+            "in": "query",
+            "description": "畫面載入時的版本；不一致回 409 EDIT_CONFLICT",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "已刪除"
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到資料（NOT_FOUND）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "與目前狀態衝突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "刪除時段",
         "tags": [
           "slots"
         ]
@@ -6898,6 +7586,10 @@
             "type": "boolean",
             "description": "已有預約紀錄，起訖時間固定（請改用預約改期）"
           },
+          "deletable": {
+            "type": "boolean",
+            "description": "可以刪除：從未有預約紀錄（沒有占用、也不曾是改期前後的時段）；否則只能關閉"
+          },
           "version": {
             "type": "integer",
             "minimum": 1
@@ -6943,6 +7635,7 @@
           "remaining",
           "appointmentCount",
           "timeLocked",
+          "deletable",
           "version",
           "createdAt",
           "updatedAt",
@@ -7018,6 +7711,10 @@
             "type": "boolean",
             "description": "已有預約紀錄，起訖時間固定（請改用預約改期）"
           },
+          "deletable": {
+            "type": "boolean",
+            "description": "可以刪除：從未有預約紀錄（沒有占用、也不曾是改期前後的時段）；否則只能關閉"
+          },
           "version": {
             "type": "integer",
             "minimum": 1
@@ -7046,6 +7743,7 @@
           "remaining",
           "appointmentCount",
           "timeLocked",
+          "deletable",
           "version",
           "createdAt",
           "updatedAt"
@@ -7861,6 +8559,59 @@
           "role"
         ]
       },
+      "BatchCreateSlotsDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "台北日期"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 96,
+            "description": "要建立的起訖時間；每一項各自檢查",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotBatchTimeDto"
+            }
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "default": 1
+          },
+          "isOpen": {
+            "type": "boolean",
+            "default": true
+          },
+          "serviceIds": {
+            "minItems": 1,
+            "description": "接受的服務（booking_services.id）",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "internalNote": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "true 只預覽（不寫入），false 實際建立沒有衝突的項目"
+          }
+        },
+        "required": [
+          "date",
+          "items",
+          "serviceIds",
+          "dryRun"
+        ]
+      },
       "BookingServiceActorDto": {
         "type": "object",
         "properties": {
@@ -8006,6 +8757,24 @@
         "required": [
           "from",
           "to"
+        ]
+      },
+      "BulkDeleteSlotsDto": {
+        "type": "object",
+        "properties": {
+          "slotIds": {
+            "minItems": 1,
+            "maxItems": 500,
+            "description": "要刪除的時段；各自獨立判斷，不檢查版本",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "slotIds"
         ]
       },
       "ChangePasswordDto": {
@@ -9037,6 +9806,47 @@
           }
         }
       },
+      "CreateInternalScheduleDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "名稱（去除前後空白）"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "備註；空白視為 null"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "台北日期；可以是過去的日期"
+          },
+          "allDay": {
+            "type": "boolean",
+            "description": "true 整天（忽略起訖時間）；false 需要起訖時間"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "09:00",
+            "description": "台北時間 HH:mm；allDay=false 時必填"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "12:00",
+            "description": "台北時間 HH:mm，必須晚於開始；allDay=false 時必填"
+          }
+        },
+        "required": [
+          "title",
+          "date",
+          "allDay"
+        ]
+      },
       "CreateSlotDto": {
         "type": "object",
         "properties": {
@@ -9445,7 +10255,9 @@
           "UNSUPPORTED_MEDIA_TYPE",
           "RATE_LIMITED",
           "INTERNAL_ERROR",
-          "DEPENDENCY_UNAVAILABLE"
+          "DEPENDENCY_UNAVAILABLE",
+          "SLOT_BLOCKED",
+          "SLOT_IN_USE"
         ],
         "description": "錯誤碼，前端依此判斷行為"
       },
@@ -9779,6 +10591,79 @@
           "alt",
           "focalX",
           "focalY"
+        ]
+      },
+      "InternalScheduleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "allDay": {
+            "type": "boolean",
+            "description": "整天（台北當日 00:00 到次日 00:00）"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "台北日期"
+          },
+          "startTime": {
+            "type": "string",
+            "nullable": true,
+            "example": "09:00",
+            "description": "台北時間 HH:mm；整天時為 null"
+          },
+          "endTime": {
+            "type": "string",
+            "nullable": true,
+            "example": "12:00",
+            "description": "台北時間 HH:mm；整天時為 null"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "note",
+          "allDay",
+          "date",
+          "startTime",
+          "endTime",
+          "startsAt",
+          "endsAt",
+          "version",
+          "createdAt",
+          "updatedAt"
         ]
       },
       "InviteAdminUserDto": {
@@ -12448,6 +13333,181 @@
           "displayName"
         ]
       },
+      "SlotBatchItemDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "example": "09:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "10:00"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "description": "READY 預覽可建立；CREATED 已建立；CONFLICT 與既有時段、內部行程或本次其他時段重疊；INVALID 時間不正確或已過",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SlotCopyItemStatus"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "description": "衝突或無法建立的原因"
+          },
+          "conflictSlotIds": {
+            "description": "重疊的既有時段（含本次已建立的時段）",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "conflictScheduleIds": {
+            "description": "重疊的內部行程",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "createdSlotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "建立的新時段（status = CREATED）"
+          }
+        },
+        "required": [
+          "startTime",
+          "endTime",
+          "startsAt",
+          "endsAt",
+          "status",
+          "message",
+          "conflictSlotIds",
+          "conflictScheduleIds",
+          "createdSlotId"
+        ]
+      },
+      "SlotBatchResultDto": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "items": {
+            "description": "依開始時間排序",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotBatchItemDto"
+            }
+          },
+          "okCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "READY（預覽）或 CREATED 的筆數"
+          },
+          "failedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "CONFLICT 與 INVALID 的筆數"
+          }
+        },
+        "required": [
+          "dryRun",
+          "items",
+          "okCount",
+          "failedCount"
+        ]
+      },
+      "SlotBatchTimeDto": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "example": "09:00",
+            "description": "台北時間 HH:mm"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "10:00",
+            "description": "台北時間 HH:mm，必須晚於開始"
+          }
+        },
+        "required": [
+          "startTime",
+          "endTime"
+        ]
+      },
+      "SlotBulkDeleteResultDto": {
+        "type": "object",
+        "properties": {
+          "deletedIds": {
+            "description": "已刪除的時段",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skipped": {
+            "description": "略過的時段與原因",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotBulkDeleteSkipDto"
+            }
+          }
+        },
+        "required": [
+          "deletedIds",
+          "skipped"
+        ]
+      },
+      "SlotBulkDeleteSkipDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "description": "NOT_FOUND 時段不存在；IN_USE 有預約紀錄，不能刪除",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SlotBulkDeleteSkipReason"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "略過原因"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "message"
+        ]
+      },
+      "SlotBulkDeleteSkipReason": {
+        "type": "string",
+        "enum": [
+          "NOT_FOUND",
+          "IN_USE"
+        ],
+        "description": "NOT_FOUND 時段不存在；IN_USE 有預約紀錄，不能刪除"
+      },
       "SlotCopyItemDto": {
         "type": "object",
         "properties": {
@@ -12496,6 +13556,14 @@
               "format": "uuid"
             }
           },
+          "conflictScheduleIds": {
+            "description": "重疊的內部行程（沒有時為空陣列）",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "createdSlotId": {
             "type": "string",
             "format": "uuid",
@@ -12513,6 +13581,7 @@
           "status",
           "message",
           "conflictSlotIds",
+          "conflictScheduleIds",
           "createdSlotId"
         ]
       },
@@ -12771,6 +13840,49 @@
           "allowMultiSlot": {
             "type": "boolean",
             "description": "可連續預約多個時段；關閉只影響新申請，既有的多時段預約保留"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "UpdateInternalScheduleDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "畫面載入時的版本；不一致回 409 EDIT_CONFLICT"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "備註；空白或 null 清除"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "台北日期"
+          },
+          "allDay": {
+            "type": "boolean",
+            "description": "改為整天或指定時間；改為指定時間時需要起訖時間（本次送出或原本就有）"
+          },
+          "startTime": {
+            "type": "string",
+            "example": "09:00",
+            "description": "台北時間 HH:mm；整天時忽略"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "12:00",
+            "description": "台北時間 HH:mm；整天時忽略"
           }
         },
         "required": [

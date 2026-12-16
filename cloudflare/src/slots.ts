@@ -1,8 +1,8 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { z } from 'zod'
 import { addDays, diffDays, taipeiStartOfDay } from '../../apps/api/src/common/time/taipei-time'
-import { buildSlotRange, formatSlotLabel, shiftToDate, toSlotClock } from '../../apps/api/src/modules/slots/slot-time'
-import { type Actor, notFound, ok } from './common'
+import { buildSlotRange, formatSlotLabel, shiftToDate, taipeiInstant, toSlotClock } from '../../apps/api/src/modules/slots/slot-time'
+import { type Actor, audit, notFound, ok } from './common'
 import {
   ACTIVE,
   bookingWindow,
@@ -23,12 +23,16 @@ import {
   version,
   type Service,
 } from './booking'
+import { overlappingSchedules, scheduleLabel, type ScheduleRow } from './schedules'
 
 // 時段。對應原站 apps/api/src/modules/slots/slots.service.ts。
 
 const SLOT_NOT_FOUND = '找不到此時段'
+const SLOT_IN_USE = '此時段有預約紀錄，不能刪除；可以改為關閉'
 const ADMIN_LIST_MAX_DAYS = 93
 const COPY_MAX_ITEMS = 500
+const BATCH_MAX_ITEMS = 96
+const BULK_DELETE_MAX = 500
 const iso = (d: Date) => d.toISOString()
 
 export interface SlotRow {
@@ -46,13 +50,19 @@ export interface SlotRow {
   active: number
   total: number
   moved: number
+  deletable: number
 }
+// 有預約紀錄（占用、改期時間軸的起訖時段，或預約本身引用）的時段不能刪除，只能關閉
+const inUse = (slot: string) => `(EXISTS(SELECT 1 FROM holds WHERE slot_id=${slot})
+  OR EXISTS(SELECT 1 FROM appointment_logs WHERE from_slot=${slot} OR to_slot=${slot} OR from_end_slot=${slot} OR to_end_slot=${slot})
+  OR EXISTS(SELECT 1 FROM appointments WHERE slot_id=${slot} OR end_slot_id=${slot}))`
 // 名額依占用（holds）計算；改期離開的時段由紀錄的第一／最後時段判斷是否固定時間
 const slotSql = `SELECT s.*,
   (SELECT json_group_array(service_id) FROM slot_services WHERE slot_id=s.id) AS services,
   (SELECT COUNT(*) FROM holds h JOIN appointments a ON a.id=h.appointment_id WHERE h.slot_id=s.id AND a.status IN ${ACTIVE}) AS active,
   (SELECT COUNT(*) FROM holds WHERE slot_id=s.id) AS total,
-  EXISTS(SELECT 1 FROM appointment_logs WHERE from_slot=s.id OR from_end_slot=s.id) AS moved
+  EXISTS(SELECT 1 FROM appointment_logs WHERE from_slot=s.id OR from_end_slot=s.id) AS moved,
+  NOT ${inUse('s.id')} AS deletable
   FROM slots s`
 
 function toAdminSlot(row: SlotRow, services: Map<string, Service>) {
@@ -74,6 +84,7 @@ function toAdminSlot(row: SlotRow, services: Map<string, Service>) {
     remaining: Math.max(0, row.capacity - row.active),
     appointmentCount: row.total,
     timeLocked: row.total > 0 || !!row.moved,
+    deletable: !!row.deletable,
     version: row.version,
     createdAt: row.created,
     updatedAt: row.updated,
@@ -147,6 +158,51 @@ function overlapError(conflicts: Array<{ starts_at: string; ends_at: string }>) 
   return fail(409, 'SLOT_OVERLAP', message, { startTime: [message] })
 }
 const isOverlap = (e: unknown) => String(e).includes('SLOT_OVERLAP')
+// 與內部行程重疊的時間不能建立或移入時段（先檢查時段重疊，再檢查內部行程）
+function blockedError(schedules: ScheduleRow[]) {
+  const message = `這段時間有內部行程：${schedules.map(scheduleLabel).join('、')}`
+  return fail(409, 'SLOT_BLOCKED', message, { startTime: [message] })
+}
+const overlaps = (a: Range, b: Range) => a.startsAt < b.endsAt && b.startsAt < a.endsAt
+const span = (row: { starts_at: string; ends_at: string }) => ({ startsAt: row.starts_at, endsAt: row.ends_at })
+// 複製與快速排一天共用：逐項判斷是否已過、與既有時段／內部行程／本次較早的項目重疊
+function checkItem(
+  p: Range,
+  now: string,
+  existing: Array<{ id: string; starts_at: string; ends_at: string }>,
+  schedules: ScheduleRow[],
+  accepted: Array<Range & { id: string | null }>,
+  siblingMessage: string,
+) {
+  if (p.startsAt <= now)
+    return { status: 'INVALID', message: '時間已過，不能建立', conflictSlotIds: [] as string[], conflictScheduleIds: [] as string[] }
+  const slots = existing.filter((s) => overlaps(span(s), p))
+  const blocks = schedules.filter((s) => overlaps(span(s), p))
+  const conflictScheduleIds = blocks.map((s) => s.id)
+  if (slots.length)
+    return {
+      status: 'CONFLICT',
+      message: `與既有時段重疊：${slots.map(label).join('、')}`,
+      conflictSlotIds: slots.map((s) => s.id),
+      conflictScheduleIds,
+    }
+  if (blocks.length)
+    return {
+      status: 'CONFLICT',
+      message: `與內部行程重疊：${blocks.map(scheduleLabel).join('、')}`,
+      conflictSlotIds: [] as string[],
+      conflictScheduleIds,
+    }
+  const siblings = accepted.filter((r) => overlaps(r, p))
+  if (siblings.length)
+    return {
+      status: 'CONFLICT',
+      message: siblingMessage,
+      conflictSlotIds: siblings.flatMap((s) => (s.id ? [s.id] : [])),
+      conflictScheduleIds: [] as string[],
+    }
+  return null
+}
 
 // ---- 公開 /slots ----
 
@@ -238,6 +294,25 @@ const copySchema = z.object({
   dryRun: z.boolean({ error: 'dryRun 必須是 true 或 false' }),
 })
 const listSchema = z.object({ from: calendarDate, to: calendarDate, serviceId: uuid('服務識別碼格式不正確').optional() })
+const bulkDeleteSchema = z.object({
+  slotIds: z
+    .array(uuid('時段識別碼格式不正確'), { error: '請選擇要刪除的時段' })
+    .min(1, '請至少選擇一個時段')
+    .max(BULK_DELETE_MAX, `一次最多刪除 ${BULK_DELETE_MAX} 個時段`)
+    .refine((ids) => new Set(ids).size === ids.length, '時段不可重複'),
+})
+const batchSchema = z.object({
+  date: calendarDate,
+  items: z
+    .array(z.object({ startTime: clockTime, endTime: clockTime }), { error: '請加入要建立的時段' })
+    .min(1, '請至少加入一個時段')
+    .max(BATCH_MAX_ITEMS, `一次最多建立 ${BATCH_MAX_ITEMS} 個時段`),
+  capacity: capacity.optional(),
+  isOpen: z.boolean({ error: '開放狀態必須是 true 或 false' }).optional(),
+  serviceIds,
+  internalNote: note.optional(),
+  dryRun: z.boolean({ error: 'dryRun 必須是 true 或 false' }),
+})
 
 async function list(db: D1Database, q: URLSearchParams) {
   const input = parse(listSchema, Object.fromEntries(q))
@@ -272,6 +347,8 @@ async function create(request: Request, db: D1Database, actor: Actor) {
   const target = { startsAt: iso(range.startsAt), endsAt: iso(range.endsAt) }
   const conflicts = await overlapping(db, target, null)
   if (conflicts.length) return overlapError(conflicts)
+  const blocked = await overlappingSchedules(db, target)
+  if (blocked.length) return blockedError(blocked)
   const id = crypto.randomUUID()
   const now = new Date().toISOString()
   const slot = { capacity: dto.capacity ?? 1, isOpen: dto.isOpen ?? true }
@@ -326,6 +403,8 @@ async function update(request: Request, db: D1Database, actor: Actor, id: string
       if (range.startsAt.getTime() <= Date.now()) return fieldError('startTime', '不能改到已開始的時間')
       const conflicts = await overlapping(db, target, id)
       if (conflicts.length) return overlapError(conflicts)
+      const blocked = await overlappingSchedules(db, target)
+      if (blocked.length) return blockedError(blocked)
       Object.assign(next, target)
       changes.startsAt = { from: slot.starts_at, to: target.startsAt }
       changes.endsAt = { from: slot.ends_at, to: target.endsAt }
@@ -435,8 +514,10 @@ async function copy(request: Request, db: D1Database, actor: Actor, attempt = 0,
     )
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.source.id.localeCompare(b.source.id))
   const last = planned.reduce((max, p) => (p.endsAt > max ? p.endsAt : max), '')
-  const existing = planned.length ? await overlapping(db, { startsAt: planned[0].startsAt, endsAt: last }, null) : []
-  const overlaps = (a: Range, b: Range) => a.startsAt < b.endsAt && b.startsAt < a.endsAt
+  const whole = { startsAt: planned[0]?.startsAt ?? '', endsAt: last }
+  const [existing, schedules] = planned.length
+    ? await Promise.all([overlapping(db, whole, null), overlappingSchedules(db, whole)])
+    : [[], []]
   const now = new Date().toISOString()
   const accepted: Array<Range & { id: string | null }> = []
   const create: Array<{ id: string; src: string; s: string; e: string }> = []
@@ -448,72 +529,259 @@ async function copy(request: Request, db: D1Database, actor: Actor, attempt = 0,
       startsAt: p.startsAt,
       endsAt: p.endsAt,
       conflictSlotIds: [] as string[],
+      conflictScheduleIds: [] as string[],
       createdSlotId: null as string | null,
     }
-    if (p.startsAt <= now) return { ...base, status: 'INVALID', message: '時間已過，不能建立' }
-    const conflicts = existing.filter((s) => overlaps({ startsAt: s.starts_at, endsAt: s.ends_at }, p))
-    if (conflicts.length)
-      return {
-        ...base,
-        status: 'CONFLICT',
-        message: `與既有時段重疊：${conflicts.map(label).join('、')}`,
-        conflictSlotIds: conflicts.map((s) => s.id),
-      }
-    const siblings = accepted.filter((r) => overlaps(r, p))
-    if (siblings.length)
-      return {
-        ...base,
-        status: 'CONFLICT',
-        message: '與本次複製的其他時段重疊',
-        conflictSlotIds: siblings.flatMap((s) => (s.id ? [s.id] : [])),
-      }
+    const problem = checkItem(p, now, existing, schedules, accepted, '與本次複製的其他時段重疊')
+    if (problem) return { ...base, ...problem }
     const id = dto.dryRun ? null : crypto.randomUUID()
     accepted.push({ startsAt: p.startsAt, endsAt: p.endsAt, id })
     if (!id) return { ...base, status: 'READY', message: null }
     create.push({ id, src: p.source.id, s: p.startsAt, e: p.endsAt })
     return { ...base, status: 'CREATED', message: null, createdSlotId: id }
   })
+  let result = items
   if (!dto.dryRun) {
     // 每 100 筆一個 statement，維持 D1 單一 statement 的大小限制；全部放在同一交易
     const statements = []
+    const inserts: number[] = []
     for (let i = 0; i < create.length; i += 100) {
       const chunk = JSON.stringify(create.slice(i, i + 100))
+      inserts.push(statements.length)
       statements.push(
+        // 原時段在預覽之後被刪除時（例如復原刪除）不會寫入該列，以 RETURNING 取得實際建立的時段
         db
           .prepare(
             `INSERT INTO slots(id,starts_at,ends_at,capacity,is_open,internal_note,created_by,created,updated)
             SELECT json_extract(j.value,'$.id'),json_extract(j.value,'$.s'),json_extract(j.value,'$.e'),
-            src.capacity,src.is_open,src.internal_note,?,?,? FROM json_each(?) j JOIN slots src ON src.id=json_extract(j.value,'$.src')`,
+            src.capacity,src.is_open,src.internal_note,?,?,? FROM json_each(?) j JOIN slots src ON src.id=json_extract(j.value,'$.src')
+            RETURNING id`,
           )
           .bind(actor.id, now, now, chunk),
         db
           .prepare(
             `INSERT INTO slot_services(slot_id,service_id) SELECT json_extract(j.value,'$.id'),ss.service_id
-            FROM json_each(?) j JOIN slot_services ss ON ss.slot_id=json_extract(j.value,'$.src')`,
+            FROM json_each(?) j JOIN slots n ON n.id=json_extract(j.value,'$.id')
+            JOIN slot_services ss ON ss.slot_id=json_extract(j.value,'$.src')`,
           )
           .bind(chunk),
       )
     }
-    const failed = items.length - create.length
+    // 操作紀錄在同一交易內，只列出實際寫入的時段（新識別碼存在即代表本次建立）
+    const created = `json((SELECT json_group_array(value) FROM json_each(?5) WHERE value IN (SELECT id FROM slots)))`
     statements.push(
-      record(db, actor, 'slot.copied', '', {
-        sourceSlotIds: dto.sourceSlotIds,
-        targetDates,
-        createdSlotIds: create.map((c) => c.id),
-        failedCount: failed,
-      }),
+      db
+        .prepare(
+          `INSERT INTO changes(actor,action,target,created,details) SELECT ?1,'slot.copied','',?2,
+          json_object('sourceSlotIds',json(?3),'targetDates',json(?4),'createdSlotIds',${created},
+          'failedCount',?6-json_array_length(${created}))`,
+        )
+        .bind(actor.id, now, JSON.stringify(dto.sourceSlotIds), JSON.stringify(targetDates), JSON.stringify(create.map((c) => c.id)), items.length),
     )
+    let results
     try {
-      await db.batch(statements)
+      results = await db.batch<{ id: string }>(statements)
     } catch (e) {
       // 其他人同時建立了重疊的時段：整批未寫入，重新比對一次
       if (isOverlap(e) && attempt === 0) return copy(request, db, actor, 1, body)
       if (isOverlap(e)) return fail(409, 'SLOT_OVERLAP', '其他人剛建立了重疊的時段，請重新預覽後再複製')
       throw e
     }
+    const inserted = new Set(inserts.flatMap((i) => results[i].results.map((row) => row.id)))
+    const missing = new Set(create.map((c) => c.id).filter((id) => !inserted.has(id)))
+    if (missing.size)
+      result = items.map((item) => {
+        const conflictSlotIds = item.conflictSlotIds.filter((id) => !missing.has(id))
+        return item.createdSlotId && missing.has(item.createdSlotId)
+          ? { ...item, status: 'INVALID', message: '原時段已不存在', createdSlotId: null, conflictSlotIds }
+          : { ...item, conflictSlotIds }
+      })
+  }
+  const okCount = result.filter((i) => i.status === 'READY' || i.status === 'CREATED').length
+  return ok({ dryRun: dto.dryRun, items: result, okCount, failedCount: result.length - okCount })
+}
+
+// 快速排一天：同一天建立多個時段；每項各自一個交易，同時有人建立重疊時段時該項回報衝突
+async function batchCreate(request: Request, db: D1Database, actor: Actor) {
+  const input = parse(batchSchema, await request.json())
+  if ('error' in input) return input.error
+  const dto = input.data
+  const known = new Set((await loadServices(db)).map((s) => s.id))
+  if (dto.serviceIds.some((id) => !known.has(id))) return fieldError('serviceIds', '包含不存在的服務')
+  const planned = dto.items
+    .map((item, index) => ({
+      ...item,
+      index,
+      startsAt: iso(taipeiInstant(dto.date, item.startTime)),
+      endsAt: iso(taipeiInstant(dto.date, item.endTime)),
+    }))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.endsAt.localeCompare(b.endsAt) || a.index - b.index)
+  const valid = planned.filter((p) => p.endsAt > p.startsAt)
+  const whole = {
+    startsAt: valid[0]?.startsAt ?? '',
+    endsAt: valid.reduce((max, p) => (p.endsAt > max ? p.endsAt : max), ''),
+  }
+  const [existing, schedules] = valid.length
+    ? await Promise.all([overlapping(db, whole, null), overlappingSchedules(db, whole)])
+    : [[], []]
+  const slot = { capacity: dto.capacity ?? 1, isOpen: dto.isOpen ?? true, note: dto.internalNote ?? null }
+  const now = new Date().toISOString()
+  const accepted: Array<Range & { id: string | null }> = []
+  const created: string[] = []
+  const items = []
+  for (const p of planned) {
+    const base = {
+      startTime: p.startTime,
+      endTime: p.endTime,
+      startsAt: p.startsAt,
+      endsAt: p.endsAt,
+      conflictSlotIds: [] as string[],
+      conflictScheduleIds: [] as string[],
+      createdSlotId: null as string | null,
+    }
+    if (p.endsAt <= p.startsAt) {
+      items.push({ ...base, status: 'INVALID', message: '結束時間必須晚於開始時間' })
+      continue
+    }
+    const problem = checkItem(p, now, existing, schedules, accepted, '與本次建立的其他時段重疊')
+    if (problem) {
+      items.push({ ...base, ...problem })
+      continue
+    }
+    if (dto.dryRun) {
+      accepted.push({ startsAt: p.startsAt, endsAt: p.endsAt, id: null })
+      items.push({ ...base, status: 'READY', message: null })
+      continue
+    }
+    const id = crypto.randomUUID()
+    try {
+      await db.batch([
+        db
+          .prepare(
+            'INSERT INTO slots(id,starts_at,ends_at,capacity,is_open,internal_note,created_by,created,updated) VALUES(?,?,?,?,?,?,?,?,?)',
+          )
+          .bind(id, p.startsAt, p.endsAt, slot.capacity, Number(slot.isOpen), slot.note, actor.id, now, now),
+        db.prepare('INSERT INTO slot_services(slot_id,service_id) SELECT ?,value FROM json_each(?)').bind(id, JSON.stringify(dto.serviceIds)),
+      ])
+    } catch (e) {
+      if (!isOverlap(e)) throw e
+      const conflicts = await overlapping(db, p, null)
+      items.push({
+        ...base,
+        status: 'CONFLICT',
+        message: conflicts.length ? `與既有時段重疊：${conflicts.map(label).join('、')}` : '此時間與既有時段重疊',
+        conflictSlotIds: conflicts.map((s) => s.id),
+      })
+      continue
+    }
+    accepted.push({ startsAt: p.startsAt, endsAt: p.endsAt, id })
+    created.push(id)
+    items.push({ ...base, status: 'CREATED', message: null, createdSlotId: id })
   }
   const okCount = items.filter((i) => i.status === 'READY' || i.status === 'CREATED').length
+  if (!dto.dryRun)
+    await record(db, actor, 'slot.batch_created', '', {
+      date: dto.date,
+      createdSlotIds: created,
+      failedCount: items.length - okCount,
+    }).run()
   return ok({ dryRun: dto.dryRun, items, okCount, failedCount: items.length - okCount })
+}
+
+// 刪除時段：只限沒有任何預約紀錄的時段；條件寫在同一個 DELETE，檢查後才有人申請也不會誤刪
+async function remove(db: D1Database, actor: Actor, id: string, q: URLSearchParams) {
+  const expected = q.get('expectedVersion') ?? ''
+  if (!/^\d{1,9}$/.test(expected) || Number(expected) < 1) return fieldError('expectedVersion', '版本必須是正整數')
+  const why = async () => {
+    const slot = await db.prepare(slotSql + ' WHERE s.id=?').bind(id).first<SlotRow>()
+    if (!slot) return fail(404, 'NOT_FOUND', SLOT_NOT_FOUND)
+    if (slot.version !== Number(expected)) return editConflict()
+    if (!slot.deletable) return fail(409, 'SLOT_IN_USE', SLOT_IN_USE)
+    return slot
+  }
+  const slot = await why()
+  if (slot instanceof Response) return slot
+  const [deleted] = await db.batch([
+    db.prepare(`DELETE FROM slots WHERE id=?1 AND version=?2 AND NOT ${inUse('?1')}`).bind(id, slot.version),
+    audit(db, actor, 'slot.deleted', id, {
+      startsAt: { from: slot.starts_at, to: null },
+      endsAt: { from: slot.ends_at, to: null },
+      capacity: { from: slot.capacity, to: null },
+      isOpen: { from: !!slot.is_open, to: null },
+      serviceIds: { from: (JSON.parse(slot.services) as string[]).sort(), to: null },
+      internalNote: { from: slot.internal_note, to: null },
+    }),
+    // 外鍵已設定 ON DELETE CASCADE；仍明確清除，不依賴外鍵設定
+    db.prepare('DELETE FROM slot_services WHERE slot_id=?1 AND NOT EXISTS(SELECT 1 FROM slots WHERE id=?1)').bind(id),
+  ])
+  if (!deleted.meta.changes) {
+    const reason = await why()
+    return reason instanceof Response ? reason : editConflict()
+  }
+  return new Response(null, { status: 204 })
+}
+
+// 一次刪除多個時段：每個時段各自判斷，找不到或有預約紀錄的略過並回報原因
+async function bulkDelete(request: Request, db: D1Database, actor: Actor) {
+  const input = parse(bulkDeleteSchema, await request.json())
+  if ('error' in input) return input.error
+  const ids = input.data.slotIds
+  type Row = Pick<SlotRow, 'id' | 'starts_at' | 'ends_at' | 'capacity' | 'is_open' | 'internal_note' | 'services'> & { used: number }
+  const existing = async (list: string[]) =>
+    new Map(
+      (
+        await db
+          .prepare(
+            `SELECT s.id,s.starts_at,s.ends_at,s.capacity,s.is_open,s.internal_note,
+            (SELECT json_group_array(service_id) FROM slot_services WHERE slot_id=s.id) AS services,${inUse('s.id')} AS used
+            FROM slots s WHERE s.id IN (SELECT value FROM json_each(?))`,
+          )
+          .bind(JSON.stringify(list))
+          .all<Row>()
+      ).results.map((r) => [r.id, r]),
+    )
+  const before = await existing(ids)
+  const candidates = ids.filter((id) => before.get(id)?.used === 0)
+  const deleted = new Set<string>()
+  if (candidates.length) {
+    const list = JSON.stringify(candidates)
+    const [result] = await db.batch<{ id: string }>([
+      db.prepare(`DELETE FROM slots WHERE id IN (SELECT value FROM json_each(?)) AND NOT ${inUse('slots.id')} RETURNING id`).bind(list),
+      db
+        .prepare('DELETE FROM slot_services WHERE slot_id IN (SELECT value FROM json_each(?)) AND slot_id NOT IN (SELECT id FROM slots)')
+        .bind(list),
+    ])
+    for (const row of result.results) deleted.add(row.id)
+  }
+  // 檢查後才被別人刪除或有人申請的時段，依目前狀態回報
+  const leftover = candidates.filter((id) => !deleted.has(id))
+  const after = leftover.length ? await existing(leftover) : new Map<string, Row>()
+  const deletedIds = ids.filter((id) => deleted.has(id))
+  const skipped = ids
+    .filter((id) => !deleted.has(id))
+    .map((id) =>
+      before.get(id)?.used || after.has(id)
+        ? { id, reason: 'IN_USE', message: SLOT_IN_USE }
+        : { id, reason: 'NOT_FOUND', message: SLOT_NOT_FOUND },
+    )
+  const slots = deletedIds.map((id) => {
+    const row = before.get(id)!
+    return {
+      id,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      capacity: row.capacity,
+      isOpen: !!row.is_open,
+      serviceIds: (JSON.parse(row.services) as string[]).sort(),
+      internalNote: row.internal_note,
+    }
+  })
+  await record(db, actor, 'slot.bulk_deleted', '', {
+    deletedIds,
+    skipped: skipped.map(({ id, reason }) => ({ id, reason })),
+    slots,
+  }).run()
+  return ok({ deletedIds, skipped })
 }
 
 export async function adminSlots(request: Request, db: D1Database, actor: Actor, parts: string[], q: URLSearchParams) {
@@ -526,8 +794,11 @@ export async function adminSlots(request: Request, db: D1Database, actor: Actor,
     return notFound()
   }
   if (id === 'copy') return method === 'POST' ? copy(request, db, actor) : notFound()
+  if (id === 'batch') return method === 'POST' ? batchCreate(request, db, actor) : notFound()
+  if (id === 'bulk-delete') return method === 'POST' ? bulkDelete(request, db, actor) : notFound()
   if (!isUuid(id)) return fail(404, 'NOT_FOUND', SLOT_NOT_FOUND)
   if (method === 'GET') return found(db, id.toLowerCase())
   if (method === 'PATCH') return update(request, db, actor, id.toLowerCase())
+  if (method === 'DELETE') return remove(db, actor, id.toLowerCase(), q)
   return notFound()
 }

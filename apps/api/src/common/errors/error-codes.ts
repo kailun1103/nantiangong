@@ -27,6 +27,8 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'INTERNAL_ERROR',
   'DEPENDENCY_UNAVAILABLE',
+  'SLOT_BLOCKED',
+  'SLOT_IN_USE',
 ] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -68,6 +70,10 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   INTERNAL_ERROR: 500,
   // 資料庫等必要依賴暫時無法使用
   DEPENDENCY_UNAVAILABLE: 503,
+  // 時段時間與內部行程重疊，不能建立或移入
+  SLOT_BLOCKED: 409,
+  // 時段有預約紀錄，不能刪除（可改為關閉）
+  SLOT_IN_USE: 409,
 }
 
 export const DEFAULT_ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = {
@@ -98,6 +104,8 @@ export const DEFAULT_ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   RATE_LIMITED: '請求過於頻繁，請稍後再試',
   INTERNAL_ERROR: '系統發生錯誤，請稍後再試',
   DEPENDENCY_UNAVAILABLE: '系統暫時無法提供服務，請稍後再試',
+  SLOT_BLOCKED: '這段時間有內部行程，不能建立時段',
+  SLOT_IN_USE: '此時段有預約紀錄，不能刪除；可以改為關閉',
 }
 
 export function isErrorCode(value: unknown): value is ErrorCode {

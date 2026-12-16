@@ -24,6 +24,15 @@ export type SlotCopyItem = Schemas['SlotCopyItemDto']
 export type SlotCopyItemStatus = Schemas['SlotCopyItemStatus']
 export type CreateSlotInput = Schemas['CreateSlotDto']
 export type UpdateSlotInput = Schemas['UpdateSlotDto']
+export type BatchCreateSlotsInput = Schemas['BatchCreateSlotsDto']
+export type SlotBatchResult = Schemas['SlotBatchResultDto']
+export type SlotBatchItem = Schemas['SlotBatchItemDto']
+export type SlotBulkDeleteResult = Schemas['SlotBulkDeleteResultDto']
+
+/** 內部行程：只在後台日曆顯示；時段不能建立在行程的時間內 */
+export type InternalSchedule = Schemas['InternalScheduleDto']
+export type CreateInternalScheduleInput = Schemas['CreateInternalScheduleDto']
+export type UpdateInternalScheduleInput = Schemas['UpdateInternalScheduleDto']
 
 export type AdminBookingService = Schemas['BookingServiceDto']
 export type BookingServicePublicStatus = Schemas['BookingServicePublicStatus']

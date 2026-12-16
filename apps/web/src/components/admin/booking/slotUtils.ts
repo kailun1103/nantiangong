@@ -1,4 +1,4 @@
-import { addDays, dateParts } from '../../../lib/date'
+import { addDays } from '../../../lib/date'
 import type { AdminSlot } from '../../../hooks/admin/booking/types'
 
 /*
@@ -50,28 +50,14 @@ export function isValidTime(value: string): boolean {
   return TIME.test(value)
 }
 
-type SlotClockSource = Pick<AdminSlot, 'date' | 'startTime' | 'endTime'>
-
-/** 時段的台北曆日與起訖時分 */
-export function slotClock(slot: SlotClockSource): { date: string; start: string; end: string } {
-  return { date: slot.date, start: slot.startTime, end: slot.endTime }
-}
+type SlotDateSource = Pick<AdminSlot, 'date' | 'startTime'>
 
 /** 依台北曆日分組，每天依開始時間排序 */
-export function groupSlotsByDate<T extends SlotClockSource>(slots: T[]): Map<string, T[]> {
+export function groupSlotsByDate<T extends SlotDateSource>(slots: T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>()
   const sorted = [...slots].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
   for (const slot of sorted) {
     groups.set(slot.date, [...(groups.get(slot.date) ?? []), slot])
   }
   return groups
-}
-
-/** 從某天起每隔 7 天，共 count 個日期（「每週同一天」快速加入） */
-export function weeklyDates(from: string, count: number): string[] {
-  return Array.from({ length: Math.max(0, count) }, (_, i) => addDays(from, i * 7))
-}
-
-export function weekdayLabel(isoDate: string): string {
-  return `週${dateParts(isoDate).weekday}`
 }

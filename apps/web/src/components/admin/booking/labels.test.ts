@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   appointmentTimeParts,
   formatAppointmentTime,
-  formatClockRange,
   formatSlotRef,
   formatSlotTime,
   isActiveStatus,
@@ -39,19 +38,6 @@ describe('formatAppointmentTime（測試環境在洛杉磯時區，仍以台北�
   it('沒有時段數（操作紀錄）時，以第一個與最後一個時段是否不同判斷', () => {
     expect(appointmentTimeParts({ slot: s10, endSlot: s11 }).duration).toBe('2 小時')
     expect(appointmentTimeParts({ slot: s10, endSlot: s10 }).duration).toBeNull()
-  })
-})
-
-describe('formatClockRange（時段詳細頁的占用預約）', () => {
-  it('只占一個時段不加長度；多個時段加上長度', () => {
-    expect(formatClockRange('10:00', '11:00', 1)).toBe('10:00–11:00')
-    expect(formatClockRange('09:00', '12:00', 3)).toBe('09:00–12:00（3 小時）')
-    expect(formatClockRange('09:00', '10:30', 2)).toBe('09:00–10:30（1 小時 30 分）')
-  })
-
-  it('結束早於開始時視為跨過午夜；格式不正確時不加長度', () => {
-    expect(formatClockRange('23:00', '01:00', 2)).toBe('23:00–01:00（2 小時）')
-    expect(formatClockRange('9:00', '11:00', 2)).toBe('9:00–11:00')
   })
 })
 

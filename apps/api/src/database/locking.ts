@@ -9,6 +9,7 @@ export const LOCKABLE_TABLES = [
   'appointments',
   'content_entries',
   'media_assets',
+  'internal_schedules',
 ] as const
 
 export type LockableTable = (typeof LOCKABLE_TABLES)[number]
