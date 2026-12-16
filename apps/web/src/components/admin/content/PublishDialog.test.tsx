@@ -129,11 +129,11 @@ describe('PublishDialog 發布', () => {
     expect(publishButton().hasAttribute('disabled')).toBe(false)
   })
 
-  it('沒有權限時說明這是主管限定的操作', async () => {
+  it('沒有權限時說明這是管理員限定的操作', async () => {
     const { user } = renderDialog({ onPublish: () => Promise.reject(new ApiError({ status: 403, code: 'FORBIDDEN', message: 'Forbidden' })) })
     await screen.findByText(/檢查通過/)
     await user.click(publishButton())
-    expect((await screen.findByRole('alert')).textContent).toBe('這項操作限主管執行，您的帳號沒有權限。如需發布或下架，請送審後由主管處理。')
+    expect((await screen.findByRole('alert')).textContent).toBe('這項操作限管理員執行，您的帳號沒有權限，請改用管理員帳號。')
   })
 
   it('每次開啟都重新檢查（關閉後再開會再查一次）', async () => {

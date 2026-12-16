@@ -210,6 +210,30 @@ describe('引用與發布必填', () => {
     })
   })
 
+  it('頂端列配色：四組預設或自訂；自訂底色只接受 #rrggbb 小寫，草稿可先不選', () => {
+    const base = defaultPayload('SITE_SETTINGS')
+    const theme = (headerTheme: unknown) => validatePayload('SITE_SETTINGS', { ...base, headerTheme })
+    expect(base.headerTheme).toEqual({ preset: 'PAPER', customColor: '' })
+    for (const preset of ['PAPER', 'SAND', 'INK', 'VERMILION', 'CUSTOM']) expect(theme({ preset, customColor: '' }).ok).toBe(true)
+    expect(theme({ preset: 'CUSTOM', customColor: '#3a2f2a' }).ok).toBe(true)
+    // 換回預設時保留自訂色碼，之後可以再切回自訂
+    expect(theme({ preset: 'INK', customColor: '#3a2f2a' }).ok).toBe(true)
+    for (const customColor of ['#3A2F2A', '3a2f2a', '#fff', '#3a2f2a0', 'red', ' #3a2f2a']) {
+      expect(fieldErrorsOf(theme({ preset: 'CUSTOM', customColor })), customColor).toEqual({ headerTheme: { customColor: [expect.any(String)] } })
+    }
+    expect(fieldErrorsOf(theme({ preset: 'GOLD', customColor: '' }))).toEqual({ headerTheme: { preset: [expect.any(String)] } })
+    expect(fieldErrorsOf(theme({ preset: 'PAPER', customColor: '', css: 'x' }))).toHaveProperty(['headerTheme', 'css'])
+    expect(fieldErrorsOf(theme(null))).toHaveProperty('headerTheme')
+  })
+
+  it('之前保存、沒有頂端列配色的網站資訊視為米白', () => {
+    const legacy = defaultPayload('SITE_SETTINGS')
+    delete legacy.headerTheme
+    expect(readPayload('SITE_SETTINGS', legacy)).toMatchObject({ headerTheme: { preset: 'PAPER', customColor: '' } })
+    const result = validatePayload('SITE_SETTINGS', legacy)
+    expect(result.ok && result.payload.kind === 'SITE_SETTINGS' && result.payload.headerTheme).toEqual({ preset: 'PAPER', customColor: '' })
+  })
+
   it('jsonEquals 不受鍵順序影響', () => {
     expect(jsonEquals({ a: 1, b: [1, { c: 2 }] }, { b: [1, { c: 2 }], a: 1 })).toBe(true)
     expect(jsonEquals({ a: 1 }, { a: 2 })).toBe(false)

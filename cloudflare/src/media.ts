@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import type { ApiSchemas } from '@nantiangong/contracts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { DEFAULT_MEDIA_CATEGORIES } from '../../apps/api/src/modules/media/media.constants'
@@ -26,22 +27,38 @@ type Detail = ApiSchemas['MediaDetailDto']
 type Stored = { id: string; detail: string; version: number }
 type Part = { variant: string; key: string; mime: string; bytes: number; hash: string; buffer: ArrayBuffer }
 
+// 瀏覽器上傳的四種寬度（長邊像素）與單檔上限。400／960 供後台縮圖與預覽，1600／2400 供寬螢幕的滿版照片
+const SIZES = [
+  ['w400', 250000],
+  ['w960', 900000],
+  ['w1600', 2000000],
+  ['w2400', 4000000],
+] as const
+const PART = 45000
+
+// D1 回傳 BLOB 時會轉成數字陣列，大圖解析耗時接近免費版每次請求 10 ms 的 CPU 上限。
+// 讀寫一律改用十六進位字串（hex／unhex），由 Buffer 原生轉換，耗時約為十分之一。
 async function read(env: Env, id: string, variant: string, head: boolean) {
-  const key = ['w1600', 'w2400'].includes(variant) ? 'w960' : variant
-  const item = await env.DB.prepare('SELECT mime,bytes,sha256 FROM files WHERE media_id=? AND variant=?')
-    .bind(id, key)
-    .first<{ mime: string; bytes: number; sha256: string }>()
+  // 尚未補上大圖的舊照片，改送 960 的版本
+  const fallback = variant === 'w1600' || variant === 'w2400' ? 'w960' : variant
+  const item = await env.DB.prepare(
+    'SELECT variant,mime,bytes,sha256 FROM files WHERE media_id=? AND variant IN (?,?) ORDER BY variant=? DESC LIMIT 1',
+  )
+    .bind(id, variant, fallback, variant)
+    .first<{ variant: string; mime: string; bytes: number; sha256: string }>()
   if (!item) return notFound()
   const headers = new Headers({ 'Content-Type': item.mime, 'Content-Length': String(item.bytes), ETag: '"' + item.sha256 + '"' })
   if (head) return new Response(null, { headers })
-  const { results } = await env.DB.prepare('SELECT data FROM thumbnails WHERE media_id=? AND variant=? ORDER BY part')
-    .bind(id, key)
-    .all<{ data: number[] }>()
+  const { results } = await env.DB.prepare('SELECT hex(data) AS data FROM thumbnails WHERE media_id=? AND variant=? ORDER BY part')
+    .bind(id, item.variant)
+    .all<{ data: string }>()
   const bytes = new Uint8Array(item.bytes)
   let offset = 0
   for (const row of results) {
-    bytes.set(row.data, offset)
-    offset += row.data.length
+    const chunk = Buffer.from(row.data, 'hex')
+    if (offset + chunk.length > bytes.length) return notFound()
+    bytes.set(chunk, offset)
+    offset += chunk.length
   }
   return offset === item.bytes ? new Response(bytes, { headers }) : notFound()
 }
@@ -63,15 +80,16 @@ async function upload(request: Request, env: Env, actor: Actor) {
   const form = await request.formData()
   const width = Number(form.get('width')),
     height = Number(form.get('height'))
-  if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || Math.max(width, height) > 960)
+  // width／height 是最大一張（w2400）的實際尺寸
+  if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || Math.max(width, height) > 2400)
     return invalid('圖片尺寸不正確')
   const id = crypto.randomUUID()
   const parts: Part[] = []
   const variants: Detail['variants'] = []
   const filename = String(form.get('filename') || '照片').slice(0, 255)
-  for (const variant of ['w400', 'w960'] as const) {
+  for (const [variant, limit] of SIZES) {
     const file = form.get(variant)
-    if (!(file instanceof File) || file.size > (variant === 'w400' ? 250000 : 900000)) return invalid('圖片或縮圖缺失或過大')
+    if (!(file instanceof File) || file.size > limit) return invalid('圖片或縮圖缺失或過大')
     const buffer = await file.arrayBuffer()
     const mime = identify(buffer)
     if (!mime || mime !== file.type) return problem(415, 'INVALID_MEDIA_TYPE', '圖片格式錯誤')
@@ -139,13 +157,14 @@ async function upload(request: Request, env: Env, actor: Actor) {
         part.hash,
       ),
     )
-    for (let offset = 0; offset < part.bytes; offset += 45000) {
+    for (let offset = 0; offset < part.bytes; offset += PART) {
+      const chunk = Buffer.from(part.buffer, offset, Math.min(PART, part.bytes - offset))
       batch.push(
-        DB.prepare('INSERT INTO thumbnails(media_id,variant,part,data) VALUES(?,?,?,?)').bind(
+        DB.prepare('INSERT INTO thumbnails(media_id,variant,part,data) VALUES(?,?,?,unhex(?))').bind(
           id,
           part.variant,
-          offset / 45000,
-          part.buffer.slice(offset, offset + 45000),
+          offset / PART,
+          chunk.toString('hex'),
         ),
       )
     }

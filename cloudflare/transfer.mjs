@@ -19,6 +19,7 @@ export async function insertRows(db, rows) {
   for (let start = 0; start < statements.length; start += 20) await db.batch(statements.slice(start, start + 20))
 }
 
+export const VARIANTS = ['w400', 'w960', 'w1600', 'w2400']
 const sha = (buf) => createHash('sha256').update(buf).digest('hex')
 const iso = (date) => date?.toISOString() ?? null
 const by = (row) => (row.created_by ? { id: row.created_by, displayName: row.display_name } : null)
@@ -88,7 +89,10 @@ export async function fromDrill() {
         author: JSON.stringify(by(r)),
       })
     }
-    const sizes = await query("SELECT * FROM media_variants WHERE variant IN ('w400','w960') ORDER BY variant")
+    // 依寬度排序：w400 為縮圖、w960 為後台預覽，w1600／w2400 供寬螢幕的滿版照片
+    const sizes = (await query(`SELECT * FROM media_variants WHERE variant IN (${VARIANTS.map((v) => `'${v}'`).join(',')})`)).sort(
+      (a, b) => VARIANTS.indexOf(a.variant) - VARIANTS.indexOf(b.variant),
+    )
     for (const m of await query('SELECT m.*,u.display_name FROM media_assets m LEFT JOIN admin_users u ON m.created_by=u.id')) {
       assert.equal(m.status, 'READY')
       const variants = []
@@ -116,17 +120,22 @@ export async function fromDrill() {
           url: '/media/' + m.id + '/' + v.variant,
         })
       }
-      assert.equal(variants.length, 2)
-      const large = variants[1]
-      const hash = files.at(-1).sha256
+      assert.deepEqual(
+        variants.map((v) => v.variant),
+        VARIANTS,
+      )
+      // 與上傳相同：雜湊與大小沿用 w960，寬高為最大一張的尺寸
+      const preview = variants[1]
+      const largest = variants.at(-1)
+      const hash = files.find((f) => f.media_id === m.id && f.variant === preview.variant).sha256
       const detail = {
         id: m.id,
         title: m.title,
         originalFilename: m.original_filename,
         mime: 'image/webp',
-        bytes: large.bytes,
-        width: large.width,
-        height: large.height,
+        bytes: preview.bytes,
+        width: largest.width,
+        height: largest.height,
         status: m.status,
         processingError: null,
         canRetry: false,
@@ -141,7 +150,7 @@ export async function fromDrill() {
         updatedAt: iso(m.updated_at),
         usageCount: 0,
         thumbnailUrl: variants[0].url,
-        previewUrl: large.url,
+        previewUrl: preview.url,
         variants,
         sha256: hash,
         source: 'IMPORT',

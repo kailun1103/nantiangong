@@ -16,13 +16,20 @@ export const DELIVERY_LABELS: Record<MailDeliveryStatus, { label: string; tone: 
   FAILED: { label: '寄送失敗', tone: 'danger' },
 }
 
-export const ROLE_OPTIONS: ReadonlyArray<{ value: AdminRole; label: string; description: string }> = [
-  { value: 'ADMIN', label: '一般管理員', description: '處理預約與時段、編輯與送審內容、整理照片' },
-  { value: 'SUPERVISOR', label: '主管', description: import.meta.env.VITE_PRIVATE_PREVIEW ? '另可發布到私人預覽站、回收圖片、管理帳號與查閱操作紀錄' : '另可發布內容、管理帳號與執行維護' },
-]
+/**
+ * 後台只有一種身分「管理員」（內部值 SUPERVISOR）；新帳號一律是管理員。
+ * 舊的「一般管理員」（ADMIN）不再提供選擇，列表照實標示，可改為管理員。
+ */
+export const ROLE_DESCRIPTIONS: Record<AdminRole, string> = {
+  SUPERVISOR: import.meta.env.VITE_PRIVATE_PREVIEW
+    ? '可以處理預約與時段、編輯並發布到私人預覽站、整理照片、管理帳號與查看操作紀錄。'
+    : '可以處理預約與時段、編輯並發布網站內容、整理照片、管理帳號與執行維護。',
+  ADMIN: '這是舊的帳號類型：可以處理預約與時段、編輯內容與整理照片，但不能發布，也不能管理帳號。',
+}
 
-export function isAdminRole(value: string): value is AdminRole {
-  return value === 'ADMIN' || value === 'SUPERVISOR'
+/** 舊的「一般管理員」帳號：列表標示並提供「改為管理員」 */
+export function isLegacyAdmin(user: Pick<AdminUser, 'role'>): boolean {
+  return user.role === 'ADMIN'
 }
 
 export function isAdminStatus(value: string): value is AdminStatus {

@@ -105,10 +105,14 @@ export class ContentApiError extends ApiError {
       requestId: source.requestId,
     })
     this.name = 'ContentApiError'
-    this.current = body?.current ?? null
-    this.references = readReferences(body?.references)
-    this.futureActiveAppointments = typeof body?.futureActiveAppointments === 'number' ? body.futureActiveAppointments : null
-    this.issues = readIssues(body?.issues)
+    // NestJS 把附加資訊攤平在 error 上；私人預覽站（Cloudflare Worker）放在 error.details 裡
+    const details = body && isRecord(body.details) ? body.details : null
+    const extra = (key: string) => body?.[key] ?? details?.[key]
+    this.current = extra('current') ?? null
+    this.references = readReferences(extra('references'))
+    const appointments = extra('futureActiveAppointments')
+    this.futureActiveAppointments = typeof appointments === 'number' ? appointments : null
+    this.issues = readIssues(extra('issues'))
   }
 }
 

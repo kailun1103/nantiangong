@@ -31,7 +31,6 @@ interface Options {
   blockedReason?: string | null
   loadImpact?: () => Promise<WithdrawImpact>
   loadPublishCheck?: () => Promise<PublishCheck>
-  onSubmit?: () => Promise<void>
   onPublish?: () => Promise<void>
   onUnpublish?: (reason: string, impact: WithdrawImpact | null) => Promise<void>
   onArchive?: (reason: string, impact: WithdrawImpact | null) => Promise<void>
@@ -43,7 +42,6 @@ function renderActions(options: Options = {}) {
   const props = {
     loadImpact: options.loadImpact ?? vi.fn(() => Promise.resolve(NO_IMPACT)),
     loadPublishCheck: options.loadPublishCheck ?? vi.fn(() => Promise.resolve({ ok: true, unchanged: false, issues: [] })),
-    onSubmit: options.onSubmit ?? vi.fn(() => Promise.resolve()),
     onPublish: options.onPublish ?? vi.fn(() => Promise.resolve()),
     onUnpublish: options.onUnpublish ?? vi.fn(() => Promise.resolve()),
     onArchive: options.onArchive ?? vi.fn(() => Promise.resolve()),
@@ -68,30 +66,34 @@ function renderActions(options: Options = {}) {
 /** 對話框外的操作按鈕名稱（依畫面順序） */
 function actionButtons(): string[] {
   return screen
-    .getAllByRole('button')
+    .queryAllByRole('button')
     .filter((button) => !button.closest('dialog'))
     .map((button) => button.textContent ?? '')
 }
 
 describe('WorkflowActions 依角色與狀態顯示的按鈕', () => {
-  it('一般管理員只能送審，並說明發布、下架與封存由主管執行', () => {
-    renderActions({ role: 'ADMIN', status: PUBLISHED })
-    expect(actionButtons()).toEqual(['送審'])
-    expect(screen.getByText('發布、下架與封存由主管執行；送審後主管會在「待審內容」看到這份草稿。')).toBeTruthy()
+  it('管理員看到已發布內容的發布、下架與封存；沒有送審步驟', () => {
+    renderActions({ role: 'SUPERVISOR', status: PUBLISHED })
+    expect(actionButtons()).toEqual(['發布', '下架', '封存'])
+    expect(screen.getByRole('button', { name: '發布' }).className).toContain('btn-primary')
+    expect(screen.queryByRole('button', { name: /送審/ })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/送審|待審|主管/)
   })
 
-  it('主管看到已發布內容的送審、發布、下架與封存', () => {
-    renderActions({ role: 'SUPERVISOR', status: PUBLISHED })
-    expect(actionButtons()).toEqual(['送審', '發布', '下架', '封存'])
-    expect(screen.queryByText(/由主管執行/)).toBeNull()
+  it('沒有發布權限的舊帳號（ADMIN）沒有任何操作按鈕，只說明要改用管理員帳號', () => {
+    renderActions({ role: 'ADMIN', status: PUBLISHED })
+    expect(actionButtons()).toEqual([])
+    expect(screen.getByText('這個帳號沒有發布權限，請改用管理員帳號發布。')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /送審/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /發布變更/ })).toBeNull()
   })
 
   it('從未發布的內容沒有「下架」', () => {
     renderActions({ status: DRAFT })
-    expect(actionButtons()).toEqual(['送審', '發布', '封存'])
+    expect(actionButtons()).toEqual(['發布', '封存'])
   })
 
-  it('已封存：主管只看到「解除封存」，一般管理員沒有任何操作', () => {
+  it('已封存：管理員只看到「解除封存」，舊帳號沒有任何操作', () => {
     renderActions({ status: ARCHIVED })
     expect(actionButtons()).toEqual(['解除封存'])
     cleanup()
@@ -101,69 +103,44 @@ describe('WorkflowActions 依角色與狀態顯示的按鈕', () => {
 
   it('網站固定資料（單筆內容）不能下架或封存，並說明以發布新版本更新', () => {
     renderActions({ singleton: true, status: PUBLISHED })
-    expect(actionButtons()).toEqual(['送審', '發布'])
+    expect(actionButtons()).toEqual(['發布'])
     expect(screen.getByText('這是網站固定資料，不能下架或封存；以發布新版本更新官網。')).toBeTruthy()
   })
 
-  it('送審狀態：待審時顯示停用的「已送審」，送審後又修改顯示「重新送審」', () => {
-    renderActions({ status: { ...DRAFT, review: 'pending' } })
-    const pending = screen.getByRole('button', { name: '已送審' })
-    expect(pending.hasAttribute('disabled')).toBe(true)
+  it('後端仍帶著舊的送審標記時照常顯示「發布」，不出現送審相關字樣', () => {
+    renderActions({ status: { ...DRAFT, review: 'pending', reviewRequestedVersion: 6 } })
+    expect(actionButtons()).toEqual(['發布', '封存'])
+    expect(screen.getByRole('button', { name: '發布' }).hasAttribute('disabled')).toBe(false)
+    expect(document.body.textContent).not.toMatch(/送審|待審/)
+  })
+
+  it('提示可以到「發布變更」一次發布多項修改；已封存時不顯示', () => {
+    renderActions({ status: PUBLISHED })
+    expect(screen.getByRole('link', { name: '「發布變更」' }).getAttribute('href')).toBe('/admin/publish')
     cleanup()
-    renderActions({ status: { ...DRAFT, review: 'stale' } })
-    expect(screen.getByRole('button', { name: '重新送審' }).hasAttribute('disabled')).toBe(false)
+    renderActions({ status: ARCHIVED })
+    expect(screen.queryByRole('link', { name: /發布變更/ })).toBeNull()
   })
 
   it('有阻擋原因（例如版本衝突）時所有操作停用並顯示原因', () => {
     renderActions({ blockedReason: '請先處理版本衝突。' })
     const buttons = screen.getAllByRole('button').filter((button) => !button.closest('dialog'))
-    expect(buttons).toHaveLength(4)
+    expect(buttons.map((button) => button.textContent)).toEqual(['發布', '下架', '封存'])
     expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true)
     expect(screen.getByText('請先處理版本衝突。')).toBeTruthy()
   })
 })
 
-describe('WorkflowActions 送審', () => {
-  it('確認後送審並關閉對話框；對話框說明目前草稿版本', async () => {
-    const { user, props } = renderActions({ status: DRAFT })
-    await user.click(screen.getByRole('button', { name: '送審' }))
-    const dialog = screen.getByRole('dialog', { name: '送審這份草稿？' })
-    expect(dialog.textContent).toContain('目前草稿（v7）會列入主管的待審清單')
-    await user.click(within(dialog).getByRole('button', { name: '送審' }))
-    expect(props.onSubmit).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  })
-
-  it('送審失敗時對話框保持開啟並顯示原因', async () => {
-    const onSubmit = vi.fn(() => Promise.reject(new ApiError({ status: 403, code: 'FORBIDDEN', message: '沒有權限' })))
-    const { user } = renderActions({ status: DRAFT, onSubmit })
-    await user.click(screen.getByRole('button', { name: '送審' }))
-    const dialog = screen.getByRole('dialog', { name: '送審這份草稿？' })
-    await user.click(within(dialog).getByRole('button', { name: '送審' }))
-    expect((await within(dialog).findByRole('alert')).textContent).toBe('沒有權限執行這個操作。')
-    expect(screen.getByRole('dialog', { name: '送審這份草稿？' })).toBeTruthy()
-  })
-
-  it('「取消」關閉對話框，焦點回到觸發按鈕', async () => {
-    const { user, props } = renderActions({ status: DRAFT })
-    const trigger = screen.getByRole('button', { name: '送審' })
-    await user.click(trigger)
-    const dialog = screen.getByRole('dialog', { name: '送審這份草稿？' })
-    await user.click(within(dialog).getByRole('button', { name: '取消' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.activeElement).toBe(trigger)
-    expect(props.onSubmit).not.toHaveBeenCalled()
-  })
-
-  it('送審完成後按鈕變成停用的「已送審」：焦點移到區塊標題，不掉到 body', async () => {
+describe('WorkflowActions 操作後的焦點', () => {
+  it('解除封存後「解除封存」按鈕消失：焦點移到區塊標題，不掉到 body', async () => {
     const gate = deferred<void>()
     function Harness() {
-      const [status, setStatus] = useState<EntryStatus>(DRAFT)
+      const [status, setStatus] = useState<EntryStatus>(ARCHIVED)
       const headingRef = useRef<HTMLHeadingElement>(null)
       return (
         <section>
           <h2 ref={headingRef} tabIndex={-1}>
-            送審與發布
+            發布
           </h2>
           <WorkflowActions
             role="SUPERVISOR"
@@ -175,25 +152,26 @@ describe('WorkflowActions 送審', () => {
             fallbackFocusRef={headingRef}
             loadPublishCheck={() => Promise.resolve({ ok: true, unchanged: false, issues: [] })}
             loadImpact={() => Promise.resolve(NO_IMPACT)}
-            onSubmit={async () => {
-              await gate.promise
-              setStatus({ ...DRAFT, review: 'pending' })
-            }}
             onPublish={() => Promise.resolve()}
             onUnpublish={() => Promise.resolve()}
             onArchive={() => Promise.resolve()}
-            onUnarchive={() => Promise.resolve()}
+            onUnarchive={async () => {
+              await gate.promise
+              setStatus(DRAFT)
+            }}
           />
         </section>
       )
     }
     const { user } = renderWithProviders(<Harness />)
-    await user.click(screen.getByRole('button', { name: '送審' }))
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '送審' }))
+    await user.click(screen.getByRole('button', { name: '解除封存' }))
+    const dialog = screen.getByRole('dialog', { name: '解除封存？' })
+    expect(dialog.textContent).toContain('解除封存後回到草稿狀態，不會直接公開；需要時再發布。')
+    await user.click(within(dialog).getByRole('button', { name: '解除封存' }))
     gate.resolve()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('button', { name: '已送審' }).hasAttribute('disabled')).toBe(true)
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: '送審與發布' }))
+    expect(screen.queryByRole('button', { name: '解除封存' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: '發布' }))
   })
 })
 
@@ -310,7 +288,7 @@ describe('WorkflowActions 下架與封存', () => {
 })
 
 describe('WorkflowActions 發布', () => {
-  it('主管按「發布」開啟發布對話框並向後端取得發布前檢查', async () => {
+  it('按「發布」開啟發布對話框並向後端取得發布前檢查', async () => {
     const loadPublishCheck = vi.fn(() => Promise.resolve({ ok: true, unchanged: false, issues: [] }))
     const { user } = renderActions({ loadPublishCheck })
     await user.click(screen.getByRole('button', { name: '發布' }))

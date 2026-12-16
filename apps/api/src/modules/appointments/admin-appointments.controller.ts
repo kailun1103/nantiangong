@@ -39,7 +39,7 @@ export class AdminAppointmentsController {
   @Get('export.csv')
   @Roles('SUPERVISOR')
   @ApiOperation({
-    summary: '主管：依目前篩選匯出 CSV',
+    summary: '依目前篩選匯出 CSV（限管理員）',
     description: `使用與列表相同的篩選與排序（忽略分頁）；最多 ${EXPORT_ROW_LIMIT} 筆，超過回 400 VALIDATION_ERROR。UTF-8（含 BOM）、CRLF。`,
   })
   @ApiProduces('text/csv')

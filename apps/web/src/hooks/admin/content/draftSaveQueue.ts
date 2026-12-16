@@ -202,14 +202,14 @@ export class DraftSaveQueue<P> {
     this.emit()
   }
 
-  /** 只更新 version（例如送審、發布成功後伺服器遞增 version），保留本機內容 */
+  /** 只更新 version（例如發布成功後伺服器遞增 version），保留本機內容 */
   rebase(version: number): void {
     if (version <= this.version) return
     this.version = version
     this.emit()
   }
 
-  /** 送審、發布等操作回報版本衝突：同樣停止自動寫入，等待使用者處理 */
+  /** 發布、下架等操作回報版本衝突：同樣停止自動寫入，等待使用者處理 */
   markConflict(error: unknown): void {
     if (this.inFlight) return
     this.status = 'conflict'

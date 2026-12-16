@@ -9,7 +9,7 @@ import type { PublishCheck } from './WorkflowActions'
 
 interface Props {
   open: boolean
-  /** 對話框標題中的項目名稱（待審清單使用）；未給時為「發布到官網」 */
+  /** 對話框標題中的項目名稱（例如從清單發布時）；未給時為「發布到官網」 */
   itemTitle?: string
   draftVersion: number
   everPublished: boolean
@@ -18,12 +18,12 @@ interface Props {
   loadPublishCheck: () => Promise<PublishCheck>
   onPublish: () => Promise<void>
   onClose: () => void
-  /** 關閉後觸發按鈕已移除（例如待審清單發布後該筆消失）時的焦點去處 */
+  /** 關閉後觸發按鈕已移除（例如從清單發布後該筆消失）時的焦點去處 */
   fallbackFocusRef?: RefObject<HTMLElement | null>
 }
 
 /**
- * 主管發布對話框：先顯示後端的發布前檢查（必要欄位、圖片、引用與連結），
+ * 發布對話框：先顯示後端的發布前檢查（必要欄位、圖片、引用與連結），
  * 有問題時列出項目並停用「發布」；草稿與公開版本相同時說明不會產生新版本。
  */
 export default function PublishDialog({ open, itemTitle, onClose, fallbackFocusRef, ...props }: Props) {

@@ -290,7 +290,7 @@ export class AppointmentAdminService {
     })
   }
 
-  // 主管匯出：與列表相同篩選；audit 只記篩選範圍與筆數，不含個資或關鍵字內容
+  // 管理員匯出：與列表相同篩選；audit 只記篩選範圍與筆數，不含個資或關鍵字內容
   async exportCsv(
     query: AppointmentFilterQueryDto,
     actorId: string,

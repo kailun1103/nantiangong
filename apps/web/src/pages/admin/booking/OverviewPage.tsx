@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { AlertTriangle, CalendarPlus, CalendarRange, ClipboardList, FileCheck2, Image, RefreshCw, Settings2 } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, CalendarRange, ClipboardList, Image, RefreshCw, Settings2, Upload } from 'lucide-react'
 import { adminMeta } from '../../../lib/seo'
 import { useCurrentAdmin } from '../../../hooks/admin/useCurrentAdmin'
 import { useDashboard } from '../../../hooks/admin/booking/useDashboard'
+import { usePendingChanges } from '../../../hooks/admin/content/usePendingChanges'
+import { pendingItemTitle } from '../../../components/admin/content/publish-all/changeSummary'
+import { CONTENT_KIND_LABELS, editPath, isSingletonKind } from '../content/kinds'
 import type { AppointmentListItem, ContentKind, Dashboard, DashboardContentItem } from '../../../hooks/admin/booking/types'
 import AdminPageHeader from '../../../components/admin/ui/AdminPageHeader'
 import QueryState, { type QueryLike } from '../../../components/admin/ui/QueryState'
+import LoadingState from '../../../components/admin/ui/LoadingState'
 import StatePanel from '../../../components/admin/ui/StatePanel'
 import { formatAdminDateTime, formatCalendarDay } from '../../../components/admin/ui/format'
 import { AppointmentStatusBadge, WaitingHint } from '../../../components/admin/booking/AppointmentBits'
@@ -183,30 +187,68 @@ function ContentSection({ query }: { query: QueryLike<Dashboard> }) {
       <h2 id="overview-content" className="text-xl tracking-[0.06em]">
         網站內容
       </h2>
-      <QueryState query={query} loadingLabel="正在載入內容摘要…">
-        {({ content }) => {
-          if (!content.data) return <SectionError message={content.error?.message ?? '內容摘要載入失敗。'} onRetry={query.refetch} />
-          const data = content.data
-          return (
-            <div className="grid gap-4 xl:grid-cols-2">
-              <Panel
-                title={`待審內容（${data.pendingReviewCount}）`}
-                action={
-                  <Link to="/admin/review" className="text-link text-[0.9375rem]">
-                    前往待審內容
-                  </Link>
-                }
-              >
-                <ContentRows items={data.pendingReview} empty="目前沒有待審的內容。" verb="送審" />
-              </Panel>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <PendingChangesPanel />
+        <QueryState query={query} loadingLabel="正在載入內容摘要…">
+          {({ content }) => {
+            if (!content.data) return <SectionError message={content.error?.message ?? '內容摘要載入失敗。'} onRetry={query.refetch} />
+            return (
               <Panel title="近期發布">
-                <ContentRows items={data.recentPublished} empty="近期沒有發布紀錄。" verb="發布" />
+                <ContentRows items={content.data.recentPublished} empty="近期沒有發布紀錄。" verb="發布" />
               </Panel>
-            </div>
-          )
-        }}
-      </QueryState>
+            )
+          }}
+        </QueryState>
+      </div>
     </section>
+  )
+}
+
+/** 待發布顯示前幾筆，其餘到「發布變更」頁查看 */
+const PENDING_PREVIEW_COUNT = 5
+
+/** 還沒發布的修改（與頂列「發布變更」共用同一份資料） */
+function PendingChangesPanel() {
+  const pending = usePendingChanges()
+  const items = pending.data?.items
+  return (
+    <Panel
+      title={items ? `待發布（${items.length}）` : '待發布'}
+      action={
+        <Link to="/admin/publish" className="text-link text-[0.9375rem]">
+          前往發布變更
+        </Link>
+      }
+    >
+      {items ? (
+        items.length === 0 ? (
+          <p className="text-ink-muted">全部已發布，目前沒有還沒發布的修改。</p>
+        ) : (
+          <>
+            <ul className="divide-y divide-line border-y border-line">
+              {items.slice(0, PENDING_PREVIEW_COUNT).map((item) => (
+                <li key={`${item.apiKind}-${item.id}`} className="py-2.5">
+                  <Link to={editPath(item.kind, item.id)} className="font-medium text-ink underline decoration-gold underline-offset-4 hover:text-vermilion">
+                    {pendingItemTitle(item)}
+                  </Link>
+                  <span className="block text-sm text-ink-muted">
+                    {isSingletonKind(item.kind) ? '' : `${CONTENT_KIND_LABELS[item.kind]}・`}
+                    {item.status.everPublished ? '修改' : '新增'}於 <time dateTime={item.updatedAt}>{formatAdminDateTime(item.updatedAt)}</time>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {items.length > PENDING_PREVIEW_COUNT && (
+              <p className="mt-2 text-[0.9375rem] text-ink-soft">另有 {items.length - PENDING_PREVIEW_COUNT} 項，請到「發布變更」查看。</p>
+            )}
+          </>
+        )
+      ) : pending.error ? (
+        <SectionError message="待發布的內容暫時無法載入。" onRetry={pending.refetch} />
+      ) : (
+        <LoadingState label="正在載入待發布的內容…" className="min-h-24" />
+      )}
+    </Panel>
   )
 }
 
@@ -215,7 +257,7 @@ const SHORTCUTS = [
   { to: '/admin/slots/new', label: '新增時段', icon: CalendarPlus },
   { to: '/admin/slots', label: '時段設定', icon: CalendarRange },
   { to: '/admin/booking-services', label: '服務預約設定', icon: Settings2 },
-  { to: '/admin/review', label: '待審內容', icon: FileCheck2 },
+  { to: '/admin/publish', label: '發布變更', icon: Upload },
   { to: '/admin/media', label: '照片與媒體庫', icon: Image },
 ]
 

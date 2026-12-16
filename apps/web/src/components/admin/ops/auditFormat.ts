@@ -3,6 +3,7 @@ import type { AuditCategory, AuditLog } from '../../../hooks/admin/ops/api'
 import { API_KIND_OF, CONTENT_KIND_LABELS, isAnyContentKind } from '../../../pages/admin/content/kinds'
 import { FIELD_LABELS as CONTENT_FIELD_LABELS } from '../content/model/fieldLabels'
 import { formatBytes, formatDuration } from './maintenanceFormat'
+import { ROLE_LABELS } from '../../../lib/auth'
 
 /*
  * 操作紀錄的中文標籤與差異格式化。API 的 action 是「領域.動作」（例如 content.published），
@@ -21,7 +22,7 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
   other: '其他',
 }
 
-/** 篩選選單的順序；一般管理員只會看到前五類 */
+/** 篩選選單的順序；舊的一般管理員（ADMIN）只會看到前五類 */
 export const AUDIT_CATEGORY_ORDER: AuditCategory[] = [
   'appointment',
   'slot',
@@ -69,7 +70,7 @@ const ACTION_LABELS: Record<string, string> = {
   'auth.password_reset_requested': '申請重設密碼',
   'auth.password_reset_mail_failed': '重設密碼信寄送失敗',
   'auth.invite_accepted': '接受邀請並設定密碼',
-  'admin_user.bootstrapped': '建立第一位主管',
+  'admin_user.bootstrapped': '建立第一位管理員',
   'admin_user.invited': '邀請管理員',
   'admin_user.invite_resent': '重新寄送邀請',
   'admin_user.invite_mail_sent': '邀請信已寄出',
@@ -84,6 +85,7 @@ const ACTION_LABELS: Record<string, string> = {
   'content.duplicated': '複製內容',
   'content.draft_saved': '儲存草稿',
   'content.checkpoint_saved': '建立版本儲存點',
+  // 舊流程的送審：已不再使用，保留讓過去的紀錄能正常顯示
   'content.submitted': '送審',
   'content.published': '發布',
   'content.unpublished': '下架',
@@ -303,8 +305,8 @@ const VALUE_LABELS: Record<string, string> = {
   ACTIVE: '啟用',
   DISABLED: '停用',
   INVITED: '邀請中',
-  ADMIN: '一般管理員',
-  SUPERVISOR: '主管',
+  ADMIN: ROLE_LABELS.ADMIN,
+  SUPERVISOR: ROLE_LABELS.SUPERVISOR,
   DRAFT: '草稿',
   IN_REVIEW: '待審',
   PUBLISHED: '已發布',

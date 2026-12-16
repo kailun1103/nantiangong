@@ -70,7 +70,7 @@ export class AuditQueryService {
     const visible = visibleCategories(user.role)
     if (requested === undefined) return visible
     if (!visible.includes(requested)) {
-      throw new AppError('FORBIDDEN', '此類紀錄僅限主管查看')
+      throw new AppError('FORBIDDEN', '此類紀錄僅限管理員查看')
     }
     return [requested]
   }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
-import { Archive, ArchiveRestore, EyeOff, Send, Upload } from 'lucide-react'
+import { Archive, ArchiveRestore, EyeOff, Upload } from 'lucide-react'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import LoadingState from '../ui/LoadingState'
 import type { AdminRole } from '../../../lib/auth'
@@ -43,19 +43,18 @@ interface Props {
   loadPublishCheck: () => Promise<PublishCheck>
   /** 開啟下架／封存對話框時取得影響 */
   loadImpact: () => Promise<WithdrawImpact>
-  onSubmit: () => Promise<void>
   onPublish: () => Promise<void>
   onUnpublish: (reason: string, impact: WithdrawImpact | null) => Promise<void>
   onArchive: (reason: string, impact: WithdrawImpact | null) => Promise<void>
   onUnarchive: () => Promise<void>
   /**
-   * 操作完成後觸發按鈕可能消失或停用（例如送審後變成停用的「已送審」、封存後「封存」不再出現），
+   * 操作完成後觸發按鈕可能消失（例如封存後「封存」不再出現、解除封存後「解除封存」不再出現），
    * 這時焦點移到這裡（需可聚焦，例如 tabIndex={-1} 的區塊標題），不讓焦點掉到 body。
    */
   fallbackFocusRef?: RefObject<HTMLElement | null>
 }
 
-type Action = 'submit' | 'publish' | 'unpublish' | 'archive' | 'unarchive'
+type Action = 'publish' | 'unpublish' | 'archive' | 'unarchive'
 
 /** 引用來源的顯示文字：後端的 label 多半已含來源名稱，沒有時才補上 */
 function referenceText(reference: WithdrawImpact['references'][number]): string {
@@ -113,8 +112,8 @@ function ImpactDescription({
 }
 
 /**
- * 內容工作流程操作：送審、發布、下架、封存、解除封存。
- * 依角色顯示按鈕（主管操作不顯示給一般管理員）；後端仍會檢查，403 時顯示清楚訊息。
+ * 內容工作流程操作：發布、下架、封存、解除封存。
+ * 管理員（SUPERVISOR）可以直接操作；沒有發布權限的舊帳號只顯示說明。後端仍會檢查，403 時顯示清楚訊息。
  */
 export default function WorkflowActions({
   role,
@@ -126,7 +125,6 @@ export default function WorkflowActions({
   fieldLabels,
   loadPublishCheck,
   loadImpact,
-  onSubmit,
   onPublish,
   onUnpublish,
   onArchive,
@@ -186,9 +184,9 @@ export default function WorkflowActions({
       setOpen(null)
       setCompleted((count) => count + 1)
     } catch (caught) {
-      const issues = action === 'submit' || action === 'unarchive' ? null : issuesFromError(caught, fieldLabels)
+      const issues = action === 'unarchive' ? null : issuesFromError(caught, fieldLabels)
       if (issues) setBlockingIssues(issues)
-      setError(workflowErrorMessage(caught, action !== 'submit'))
+      setError(workflowErrorMessage(caught, true))
       // 服務的有效預約數可能已改變，重新取得
       if (action === 'unpublish' || action === 'archive') void refreshImpact()
     } finally {
@@ -229,18 +227,7 @@ export default function WorkflowActions({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        {!status.archived && (
-          <button
-            type="button"
-            onClick={() => openDialog('submit')}
-            disabled={disabled || status.review === 'pending'}
-            className={`btn btn-sm ${supervisor ? 'btn-outline' : 'btn-primary'}`}
-          >
-            <Send size={16} aria-hidden="true" />
-            {status.review === 'pending' ? '已送審' : status.review === 'stale' ? '重新送審' : '送審'}
-          </button>
-        )}
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {supervisor && !status.archived && (
           <button type="button" onClick={() => openDialog('publish')} disabled={disabled} className="btn btn-primary btn-sm">
             <Upload size={16} aria-hidden="true" />
@@ -266,23 +253,18 @@ export default function WorkflowActions({
           </button>
         )}
       </div>
-      {blockedReason && <p className="text-[0.9375rem] text-ink-muted">{blockedReason}</p>}
-      {!supervisor && <p className="text-[0.9375rem] text-ink-muted">
-        {import.meta.env.VITE_PRIVATE_PREVIEW ? '送審後，主管可在「待審內容」查看並發布至私人預覽站。' : '發布、下架與封存由主管執行；送審後主管會在「待審內容」看到這份草稿。'}
-      </p>}
+      {blockedReason && supervisor && <p className="text-[0.9375rem] text-ink-muted">{blockedReason}</p>}
+      {!supervisor && <p className="text-[0.9375rem] text-ink-muted">這個帳號沒有發布權限，請改用管理員帳號發布。</p>}
       {singleton && supervisor && <p className="text-[0.9375rem] text-ink-muted">這是網站固定資料，不能下架或封存；以發布新版本更新{siteName}。</p>}
-
-      <ConfirmDialog
-        open={open === 'submit'}
-        title={status.review === 'stale' ? '重新送審這份草稿？' : '送審這份草稿？'}
-        description={`目前草稿（v${draftVersion}）會列入主管的待審清單。送審後若再修改，需要重新送審。${siteName}內容在主管發布前不會改變。`}
-        confirmLabel="送審"
-        pending={pending && open === 'submit'}
-        error={open === 'submit' ? (error ?? undefined) : undefined}
-        onConfirm={() => void run('submit', onSubmit)}
-        onCancel={close}
-        fallbackFocusRef={fallbackFocusRef}
-      />
+      {supervisor && !status.archived && (
+        <p className="text-[0.9375rem] text-ink-muted">
+          也可以等其他內容改好，再到
+          <Link to="/admin/publish" className="text-link">
+            「發布變更」
+          </Link>
+          一次發布。
+        </p>
+      )}
 
       <PublishDialog
         open={open === 'publish'}
@@ -364,7 +346,7 @@ export default function WorkflowActions({
       <ConfirmDialog
         open={open === 'unarchive'}
         title="解除封存？"
-        description="解除封存後回到草稿狀態，不會直接公開；需要時再送審與發布。"
+        description="解除封存後回到草稿狀態，不會直接公開；需要時再發布。"
         confirmLabel="解除封存"
         pending={pending && open === 'unarchive'}
         error={open === 'unarchive' ? (error ?? undefined) : undefined}

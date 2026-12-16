@@ -94,7 +94,6 @@ function createApi() {
     fetchLatest: vi.fn(() => Promise.resolve(entryOf())),
     publishCheck: vi.fn(() => Promise.resolve({ ok: true, unchanged: false, issues: [] })),
     impact: vi.fn(() => Promise.resolve({ futureActiveAppointments: null, references: [] })),
-    submit: vi.fn((version: number) => Promise.resolve(entryOf({ draftVersion: version + 1, status: { ...PUBLISHED, review: 'pending' } }))),
     publish: vi.fn((version: number) => Promise.resolve({ entry: entryOf({ draftVersion: version + 1 }), unchanged: false, message: '' })),
     unpublish: vi.fn(() => Promise.resolve(entryOf())),
     archive: vi.fn(() => Promise.resolve(entryOf())),
@@ -105,7 +104,7 @@ function createApi() {
 
 /**
  * 模擬編輯頁：API 回傳的最新資料寫回 entry（實際頁面由查詢快取提供），
- * 送審、存檔後的狀態變化才會反映在畫面上。
+ * 發布、存檔後的狀態變化才會反映在畫面上。
  */
 function EditorHarness({ initial, api }: { initial: ContentEntryView<NotePayload>; api: ContentEntryApi<NotePayload> }) {
   const [entry, setEntry] = useState(initial)
@@ -120,7 +119,6 @@ function EditorHarness({ initial, api }: { initial: ContentEntryView<NotePayload
     return {
       ...api,
       saveDraft: track(api.saveDraft),
-      submit: track(api.submit),
       unpublish: track(api.unpublish),
       archive: track(api.archive),
       unarchive: track(api.unarchive),
@@ -202,20 +200,24 @@ describe('ContentEditor 儲存', () => {
 
   it('封存的內容只能查看：顯示說明，儲存停用', () => {
     renderEditor({ entry: entryOf({ status: { ...PUBLISHED, published: false, archived: true } }) })
-    expect(screen.getByText('這個活動已封存，內容只能查看。主管解除封存後才能再編輯。')).toBeTruthy()
+    expect(screen.getByText('這個活動已封存，內容只能查看。按「解除封存」後才能再編輯。')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: '儲存' }).every((button) => button.hasAttribute('disabled'))).toBe(true)
     expect(titleInput().readOnly).toBe(true)
   })
 
-  it('送審後又存檔：提示原送審已作廢，送審按鈕變成「重新送審」', async () => {
+  it('後端仍帶著舊的送審標記：畫面不顯示送審相關字樣，存檔後也不提示「重新送審」', async () => {
     const api = createApi()
     api.saveDraft.mockImplementation((request) => Promise.resolve(api.saved(request, { status: { ...PUBLISHED, review: 'none' } })))
-    const { user } = renderEditor({ api, entry: entryOf({ status: { ...PUBLISHED, review: 'pending', reviewRequestedVersion: 3 } }) })
-    expect(screen.getByRole('button', { name: '已送審' }).hasAttribute('disabled')).toBe(true)
+    const { user, toast } = renderEditor({
+      api,
+      entry: entryOf({ status: { ...PUBLISHED, review: 'pending', reviewRequestedVersion: 3, reviewRequestedByName: '管理員乙' } }),
+    })
+    expect(document.body.textContent).not.toMatch(/送審|待審/)
+    expect(screen.getByRole('button', { name: '發布' }).hasAttribute('disabled')).toBe(false)
     await user.type(titleInput(), '（改）')
     await user.click(saveButton())
-    expect(await screen.findByText('此草稿送審後已修改，原送審已作廢，請重新送審。')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '重新送審' }).hasAttribute('disabled')).toBe(false)
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('已儲存', '已建立這份草稿的版本紀錄。'))
+    expect(document.body.textContent).not.toMatch(/送審|待審/)
   })
 })
 
@@ -265,9 +267,9 @@ describe('ContentEditor 未儲存提醒', () => {
 describe('ContentEditor 版本衝突', () => {
   const conflict = () => new ContentApiError(new ApiError({ status: 409, code: 'EDIT_CONFLICT', message: '草稿已被其他人更新' }), null)
   const serverEntry = entryOf({
-    draft: { title: '中元普度（主管版）', location: '本宮大殿' },
+    draft: { title: '中元普度（同事版）', location: '本宮大殿' },
     draftVersion: 5,
-    updatedByName: '主管甲',
+    updatedByName: '管理員甲',
     updatedAt: '2026-12-12T01:00:00.000Z',
   })
 
@@ -278,21 +280,20 @@ describe('ContentEditor 版本衝突', () => {
     await result.user.type(titleInput(), '法會')
     await result.user.click(saveButton())
     await screen.findByRole('alert', { name: /版本衝突/ })
-    await screen.findByText(/伺服器最新草稿：v5，主管甲/)
+    await screen.findByText(/伺服器最新草稿：v5，管理員甲/)
     return result
   }
 
-  it('停止自動儲存，顯示伺服器版本與差異；儲存與送審、發布都停用', async () => {
+  it('停止自動儲存，顯示伺服器版本與差異；儲存與發布、下架、封存都停用', async () => {
     const api = createApi()
     await triggerConflict(api)
     expect(api.fetchLatest).toHaveBeenCalledTimes(1)
     expect(saveStatus()).toContain('版本衝突，已停止自動儲存')
     expect(screen.getAllByRole('button', { name: '儲存' }).every((button) => button.hasAttribute('disabled'))).toBe(true)
     expect(screen.getByText('請先處理版本衝突。')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '送審' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: '發布' }).hasAttribute('disabled')).toBe(true)
+    for (const name of ['發布', '下架', '封存']) expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true)
     const panel = screen.getByRole('alert', { name: /版本衝突/ })
-    expect(within(panel).getByText('標題').closest('li')?.textContent).toContain('中元普度（主管版）')
+    expect(within(panel).getByText('標題').closest('li')?.textContent).toContain('中元普度（同事版）')
     expect(within(panel).getByText('地點').closest('li')?.textContent).toContain('本宮大殿')
   })
 
@@ -302,7 +303,7 @@ describe('ContentEditor 版本衝突', () => {
     await user.click(screen.getByRole('button', { name: '重新載入伺服器版本' }))
     await user.click(within(screen.getByRole('dialog', { name: '重新載入伺服器版本？' })).getByRole('button', { name: '重新載入' }))
     await waitFor(() => expect(screen.queryByRole('alert', { name: /版本衝突/ })).toBeNull())
-    expect(titleInput().value).toBe('中元普度（主管版）')
+    expect(titleInput().value).toBe('中元普度（同事版）')
     expect((screen.getByRole('textbox', { name: '地點' }) as HTMLInputElement).value).toBe('本宮大殿')
     expect(screen.getByText(/草稿 v5/)).toBeTruthy()
     expect(saveStatus()).toContain('已儲存')
@@ -326,37 +327,47 @@ describe('ContentEditor 版本衝突', () => {
   })
 })
 
-describe('ContentEditor 送審與發布', () => {
-  it('一般管理員看不到發布、下架與封存', () => {
-    renderEditor({ role: 'ADMIN' })
-    expect(screen.getByRole('button', { name: '送審' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '發布' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '下架' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '封存' })).toBeNull()
+describe('ContentEditor 發布', () => {
+  it('管理員：「發布」是主要操作，沒有「送審」按鈕', () => {
+    renderEditor()
+    expect(screen.getByRole('heading', { name: '發布', level: 2 })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '發布' }).className).toContain('btn-primary')
+    expect(screen.queryByRole('button', { name: /送審/ })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/送審|待審/)
   })
 
-  it('送審前先寫入尚未儲存的輸入，再以儲存後的版本送審', async () => {
-    const { user, api, toast } = renderEditor({ role: 'ADMIN' })
+  it('沒有發布權限的舊帳號（ADMIN）：可以編輯，但沒有發布、下架、封存，也沒有送審，並說明要改用管理員帳號', () => {
+    renderEditor({ role: 'ADMIN' })
+    expect(screen.getByText('這個帳號沒有發布權限，請改用管理員帳號發布。')).toBeTruthy()
+    for (const name of [/送審/, '發布', '下架', '封存']) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(titleInput().readOnly).toBe(false)
+  })
+
+  it('發布前先寫入尚未儲存的輸入，再以儲存後的版本發布', async () => {
+    const { user, api, toast } = renderEditor()
     await user.type(titleInput(), '法會')
-    await user.click(screen.getByRole('button', { name: '送審' }))
-    await user.click(within(screen.getByRole('dialog', { name: '送審這份草稿？' })).getByRole('button', { name: '送審' }))
-    await waitFor(() => expect(api.submit).toHaveBeenCalledWith(4))
+    await user.click(screen.getByRole('button', { name: '發布' }))
+    const dialog = screen.getByRole('dialog', { name: '發布到官網' })
+    await within(dialog).findByText(/檢查通過/)
+    await user.click(within(dialog).getByRole('button', { name: '發布' }))
+    await waitFor(() => expect(api.publish).toHaveBeenCalledWith(4))
     expect(api.saveDraft).toHaveBeenCalledTimes(1)
     expect(api.saveDraft.mock.calls[0][0].payload.payload.title).toBe('中元普度法會')
-    expect(api.saveDraft.mock.invocationCallOrder[0]).toBeLessThan(api.submit.mock.invocationCallOrder[0])
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('已送審，主管會在待審內容看到這份草稿'))
+    expect(api.saveDraft.mock.invocationCallOrder[0]).toBeLessThan(api.publish.mock.invocationCallOrder[0])
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('已發布，官網已更新'))
   })
 
-  it('草稿儲存失敗時不送審，對話框說明原因', async () => {
+  it('草稿儲存失敗時不發布，對話框說明原因', async () => {
     const api = createApi()
     api.saveDraft.mockRejectedValue(new ApiError({ status: 503, code: 'HTTP_503', message: '系統暫時無法處理，請稍後再試。' }))
     const { user } = renderEditor({ api })
     await user.type(titleInput(), '法會')
-    await user.click(screen.getByRole('button', { name: '送審' }))
-    const dialog = screen.getByRole('dialog', { name: '送審這份草稿？' })
-    await user.click(within(dialog).getByRole('button', { name: '送審' }))
+    await user.click(screen.getByRole('button', { name: '發布' }))
+    const dialog = screen.getByRole('dialog', { name: '發布到官網' })
+    await within(dialog).findByText(/檢查通過/)
+    await user.click(within(dialog).getByRole('button', { name: '發布' }))
     expect((await within(dialog).findByRole('alert')).textContent).toBe('草稿尚未儲存成功，請先修正欄位或重試儲存。')
-    expect(api.submit).not.toHaveBeenCalled()
+    expect(api.publish).not.toHaveBeenCalled()
   })
 
   it('發布成功後顯示結果；發布時版本衝突則轉為衝突處理', async () => {

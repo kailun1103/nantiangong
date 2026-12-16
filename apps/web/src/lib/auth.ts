@@ -3,9 +3,13 @@ import type { ApiSchemas } from '@nantiangong/contracts'
 /** 後台角色；權限由 API 每次檢查，前端只用來決定顯示內容 */
 export type AdminRole = ApiSchemas['AdminRole']
 
+/**
+ * 畫面上只有一種身分「管理員」（內部值 SUPERVISOR）。
+ * ADMIN 是舊的「一般管理員」，不再提供選擇；資料裡若還有，照實標示並可改為管理員。
+ */
 export const ROLE_LABELS: Record<AdminRole, string> = {
-  ADMIN: '一般管理員',
-  SUPERVISOR: '主管',
+  ADMIN: '一般管理員（不能發布）',
+  SUPERVISOR: '管理員',
 }
 
 /** 目前登入的帳號（GET /api/v1/auth/me 的 data） */

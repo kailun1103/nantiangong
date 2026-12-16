@@ -23,7 +23,7 @@ interface Props {
 }
 
 /**
- * 主管「發布排序」：只調整已發布項目的公開順序，不會把其他未審草稿一起發布。
+ * 「發布排序」：只調整已發布項目的公開順序，不會把其他未發布的草稿一起發布。
  * 拖拉或用上移／下移按鈕（鍵盤、手機）調整，確認後一次送出。
  */
 export default function PublishOrderDialog({ open, ...props }: Props) {
@@ -59,7 +59,7 @@ function OrderForm({ kindLabel, published, unpublished, onSubmit, onClose }: Omi
       await onSubmit(order)
       onClose()
     } catch (caught) {
-      setError(isForbidden(caught) ? '發布排序限主管執行，您的帳號沒有權限。' : getErrorMessage(caught))
+      setError(isForbidden(caught) ? '發布排序限管理員執行，您的帳號沒有權限。' : getErrorMessage(caught))
     } finally {
       setPending(false)
     }

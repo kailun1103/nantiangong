@@ -25,7 +25,7 @@ export interface E2EFixtures {
    * 用於同一測試中的多個角色或匿名訪客；測試結束自動關閉。
    */
   openSession: (credentials?: Credentials) => Promise<Page>
-  /** 已登入的主管 API context（自動建立帳號），只用來準備前置資料；測試結束自動釋放 */
+  /** 已登入的管理員（SUPERVISOR）API context（自動建立帳號），只用來準備前置資料；測試結束自動釋放 */
   supervisorRequest: APIRequestContext
   /**
    * 取得「全站設定」鎖（PostgreSQL advisory lock，跨 worker／project 生效）。

@@ -1,10 +1,12 @@
 import { InvalidResponseError } from '../../../lib/api/errors'
+import { isHexColor } from '../../../lib/headerTheme'
 import { normalizeRichTextDoc } from '../../../lib/rich-text-editor/normalize'
 import type { RichTextDoc } from '../../../lib/rich-text-editor/allowlist'
 import type { ContentMediaRef } from '../../../components/admin/content/model/media'
 import { CONTENT_LIMITS } from '../../../components/admin/content/model/limits'
 import {
   DEITY_CATEGORIES,
+  HEADER_THEME_PRESETS,
   HOME_SECTION_TYPES,
   type ActionLink,
   type DeityCategory,
@@ -17,6 +19,7 @@ import {
   type PriestPayload,
   type SeoPayload,
   type ServicePayload,
+  type SiteHeaderTheme,
   type SiteSettingsPayload,
   type TemplePayload,
 } from '../../../components/admin/content/model/payloads'
@@ -97,6 +100,17 @@ function deityCategory(value: unknown): DeityCategory {
   return DEITY_CATEGORIES.find((category) => category === value) ?? 'MAIN'
 }
 
+/**
+ * 頂端列配色：舊資料沒有此欄位、或配色不認得時視為米白（原本的樣子）；
+ * 合格色碼轉成小寫，其他文字原樣保留（表單會提示重新選擇），不是文字時視為未選。
+ */
+function headerTheme(value: unknown): SiteHeaderTheme {
+  const raw = record(value)
+  const preset = HEADER_THEME_PRESETS.find((candidate) => candidate === raw.preset) ?? 'PAPER'
+  const color = str(raw.customColor)
+  return { preset, customColor: isHexColor(color) ? color.trim().toLowerCase() : color }
+}
+
 /** 首頁區塊：保留伺服器順序，缺少的區塊補在最後（隱藏） */
 function homeSections(value: unknown): HomeSection[] {
   const result: HomeSection[] = []
@@ -159,6 +173,7 @@ const PARSERS: { [K in ApiContentKind]: (raw: JsonRecord) => PayloadByApiKind[K]
       privacyNotice: richText(raw.privacyNotice),
       bookingNotice: str(raw.bookingNotice),
       bookingWindow: { startOffsetDays: int(windowRaw.startOffsetDays), days: int(windowRaw.days) },
+      headerTheme: headerTheme(raw.headerTheme),
     }
   },
   SERVICE: (raw): ServicePayload => ({

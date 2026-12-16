@@ -173,9 +173,10 @@
   .btn:active {
     transform: translateY(1px);
   }
+  /* --color-on-accent：頂端列換色時由 lib/headerTheme 設定朱紅（強調色）底上的字色；其他地方維持白字 */
   .btn-primary {
     background: var(--color-vermilion);
-    color: #fff;
+    color: var(--color-on-accent, #fff);
   }
   .btn-primary:hover {
     background: var(--color-vermilion-deep);
@@ -194,7 +195,7 @@
   }
   .btn-line:hover {
     background: var(--color-vermilion);
-    color: #fff;
+    color: var(--color-on-accent, #fff);
   }
 
   /* 文字連結：底線由細變粗，不加箭頭 */

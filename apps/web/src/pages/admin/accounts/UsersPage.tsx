@@ -24,19 +24,20 @@ import { useListParams } from '../../../components/admin/ui/useListParams'
 import { useToast } from '../../../components/admin/ui/useToast'
 import EditUserDialog from '../../../components/admin/accounts/EditUserDialog'
 import InviteDialog from '../../../components/admin/accounts/InviteDialog'
-import { invitationSummary, isAdminRole, isAdminStatus, ROLE_OPTIONS, STATUS_LABELS } from '../../../components/admin/accounts/labels'
+import { invitationSummary, isAdminStatus, isLegacyAdmin, STATUS_LABELS } from '../../../components/admin/accounts/labels'
 
 export function meta() {
   return adminMeta('管理員帳號')
 }
 
-type FilterName = 'q' | 'role' | 'status'
+// 後台只有一種身分「管理員」，不提供角色篩選
+type FilterName = 'q' | 'status'
 
 const SORT_KEYS = ['createdAt', 'updatedAt', 'displayName', 'email'] as const
 type SortKey = (typeof SORT_KEYS)[number]
 
 const LIST_CONFIG = {
-  filters: { q: '', role: '', status: '' },
+  filters: { q: '', status: '' },
   sortKeys: SORT_KEYS,
   defaultSort: { key: 'createdAt', direction: 'desc' },
 } satisfies ListParamsConfig<FilterName>
@@ -46,7 +47,7 @@ function isSortKey(value: string): value is SortKey {
 }
 
 type ConfirmAction = { kind: 'disable' | 'enable' | 'revoke'; user: AdminUser }
-type EditAction = { mode: 'role' | 'displayName'; user: AdminUser }
+type EditAction = { mode: 'promote' | 'displayName'; user: AdminUser }
 
 /** 列內按鈕：可存取名稱帶 Email，讀屏軟體與自動化測試都能分辨是哪一列 */
 function RowButton({ label, email, onClick, disabled, tone = 'outline' }: { label: string; email: string; onClick: () => void; disabled?: boolean; tone?: 'outline' | 'danger' }) {
@@ -75,14 +76,12 @@ function UsersContent() {
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
   const [mailFailure, setMailFailure] = useState<{ email: string; message: string } | null>(null)
 
-  const role = list.filters.role
   const status = list.filters.status
   const sortKey = list.sort && isSortKey(list.sort.key) ? list.sort.key : undefined
   const query: AdminUserListQuery = {
     page: list.page,
     pageSize: list.pageSize,
     ...(list.filters.q ? { q: list.filters.q } : {}),
-    ...(isAdminRole(role) ? { role } : {}),
     ...(isAdminStatus(status) ? { status } : {}),
     ...(sortKey ? { sort: sortKey } : {}),
     ...(list.sort ? { order: list.sort.direction } : {}),
@@ -161,10 +160,15 @@ function UsersContent() {
             {user.id === me.id && <span className="ml-1 text-sm font-normal text-ink-muted">（您）</span>}
           </p>
           <p className="text-[0.9375rem] break-all text-ink-soft">{user.email}</p>
+          {/* 舊的「一般管理員」帳號照實標示；可用「改為管理員」升級 */}
+          {isLegacyAdmin(user) && (
+            <StatusBadge tone="warning" className="mt-1">
+              {ROLE_LABELS[user.role]}
+            </StatusBadge>
+          )}
         </div>
       ),
     },
-    { key: 'role', header: '角色', className: 'whitespace-nowrap', cell: (user) => ROLE_LABELS[user.role] },
     {
       key: 'status',
       header: '狀態',
@@ -205,7 +209,9 @@ function UsersContent() {
     return (
       <>
         <RowButton label="編輯名稱" email={user.email} onClick={() => openEdit({ mode: 'displayName', user })} />
-        <RowButton label="變更角色" email={user.email} disabled={isSelf && import.meta.env.VITE_PRIVATE_PREVIEW} onClick={() => openEdit({ mode: 'role', user })} />
+        {isLegacyAdmin(user) && !isSelf && (
+          <RowButton label="改為管理員" email={user.email} onClick={() => openEdit({ mode: 'promote', user })} />
+        )}
         {user.status === 'INVITED' && (
           <RowButton
             label={resending ? '寄送中…' : '重新寄送邀請'}
@@ -232,9 +238,9 @@ function UsersContent() {
           title: `停用 ${confirm.user.displayName}？`,
           description:
             import.meta.env.VITE_PRIVATE_PREVIEW
-              ? '此帳號將無法繼續使用預覽站。可由另一位主管重新啟用。'
+              ? '此帳號將無法繼續使用預覽站。之後可由其他管理員重新啟用。'
               : confirm.user.id === me.id
-              ? '停用自己的帳號後會立即登出，且無法再登入，需由其他主管重新啟用。'
+              ? '停用自己的帳號後會立即登出，且無法再登入，需由其他管理員重新啟用。'
               : '停用後此帳號立即登出且無法登入，尚未使用的邀請或重設連結也會失效。可隨時重新啟用。',
           confirmLabel: '停用',
           tone: 'danger' as const,
@@ -261,8 +267,8 @@ function UsersContent() {
       <AdminPageHeader
         title="管理員帳號"
         description={import.meta.env.VITE_PRIVATE_PREVIEW
-          ? '管理預覽站的現有帳號。可修改彼此的角色及啟用狀態，自己的權限請由另一位主管調整。'
-          : '邀請新的管理員、調整角色與停用帳號。必須至少保留一位啟用中的主管。'}
+          ? '管理預覽站的現有帳號，可以修改名稱、停用或重新啟用。自己的帳號狀態請由其他管理員調整。'
+          : '邀請新的管理員、修改名稱與停用帳號。必須至少保留一位啟用中的管理員。'}
         actions={!import.meta.env.VITE_PRIVATE_PREVIEW &&
           <button
             type="button"
@@ -292,7 +298,7 @@ function UsersContent() {
         </div>
       )}
 
-      <form onSubmit={submitSearch} className="mb-6 grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] md:items-end">
+      <form onSubmit={submitSearch} className="mb-6 grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:items-end">
         <div>
           <label htmlFor="accounts-search" className="font-medium">
             搜尋姓名或 Email
@@ -310,19 +316,6 @@ function UsersContent() {
               搜尋
             </button>
           </div>
-        </div>
-        <div>
-          <label htmlFor="accounts-role" className="font-medium">
-            角色
-          </label>
-          <select id="accounts-role" value={role} onChange={(e) => list.setFilter('role', e.target.value)} className="field mt-2">
-            <option value="">全部角色</option>
-            {ROLE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
         </div>
         <div>
           <label htmlFor="accounts-status" className="font-medium">
@@ -394,7 +387,7 @@ function UsersContent() {
         onClose={() => setEdit(null)}
         onSaved={(updated) => {
           setEdit(null)
-          toast.success(edit?.mode === 'role' ? '已變更角色' : '已更新顯示名稱', updated.displayName)
+          toast.success(edit?.mode === 'promote' ? '已改為管理員' : '已更新顯示名稱', updated.displayName)
         }}
       />
 

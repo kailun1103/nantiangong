@@ -154,7 +154,7 @@ function MediaDetailView({ media, backTo, onReload }: { media: MediaDetail; back
           <MediaUsages mediaId={media.id} />
           {isSupervisor && <MediaLifecycleActions media={media} />}
           {!isSupervisor && media.trashedAt && (
-            <p className="text-[0.9375rem] text-ink-muted">這張照片在回收桶，需由主管還原後才能再使用。</p>
+            <p className="text-[0.9375rem] text-ink-muted">這張照片在回收桶，需請管理員還原後才能再使用。</p>
           )}
         </div>
 

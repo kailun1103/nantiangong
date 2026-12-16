@@ -23,7 +23,7 @@ function describeError(error: unknown, action: 'trash' | 'purge'): string {
   return error instanceof Error ? error.message : '操作失敗，請稍後再試'
 }
 
-/** 主管專用：移到回收桶、還原、永久刪除（需先在回收桶，並再次確認） */
+/** 管理員（SUPERVISOR）專用：移到回收桶、還原、永久刪除（需先在回收桶，並再次確認） */
 export default function MediaLifecycleActions({ media }: { media: MediaDetail }) {
   const [pending, setPending] = useState<Pending>(null)
   const trash = useTrashMedia()

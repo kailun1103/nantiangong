@@ -40,6 +40,7 @@ function payloadOf(patch: Partial<SiteSettingsPayload> = {}): SiteSettingsPayloa
     privacyNotice: null,
     bookingNotice: '',
     bookingWindow: { startOffsetDays: 1, days: 30 },
+    headerTheme: { preset: 'PAPER', customColor: '' },
     ...patch,
   }
 }
@@ -87,6 +88,11 @@ function inputFor(html: string, label: string): string {
   const id = html.match(new RegExp(`<label for="([^"]+)"[^>]*>${label}<span`))?.[1]
   if (!id) throw new Error(`找不到欄位：${label}`)
   return html.match(new RegExp(`<(input|textarea)[^>]*id="${id}"[^>]*>`))?.[0] ?? ''
+}
+
+/** 頂端列配色的選項（依 value 找 radio） */
+function radioFor(html: string, value: string): string {
+  return html.match(new RegExp(`<input type="radio"[^>]*value="${value}"[^>]*>`))?.[0] ?? ''
 }
 
 describe('SiteSettingsForm', () => {
@@ -186,6 +192,33 @@ describe('SiteSettingsForm', () => {
     const html = render({ readOnly: true })
     expect(editableControls(html)).toEqual([])
     expect(html).not.toContain('data-readonly="false"')
+    // 自訂底色的色盤與色碼欄位也不可操作
+    const custom = render({ readOnly: true, payload: payloadOf({ headerTheme: { preset: 'CUSTOM', customColor: '#3a2f2a' } }) })
+    expect(custom).toContain('type="color"')
+    expect(editableControls(custom)).toEqual([])
+  })
+
+  it('外觀：頂端列配色有五個選項（米白標示預設），選目前的配色；自訂時才顯示自訂底色欄位', () => {
+    const html = render()
+    expect(html).toContain('外觀')
+    expect(html.match(/<input type="radio"/g)?.length).toBe(5)
+    for (const label of ['米白', '淺米', '深墨', '朱紅', '自訂']) expect(html).toContain(`>${label}`)
+    expect(radioFor(html, 'PAPER')).toContain('checked=""')
+    expect(radioFor(html, 'CUSTOM')).not.toContain('checked=""')
+    expect(html).not.toContain('type="color"')
+    const custom = render({ payload: payloadOf({ headerTheme: { preset: 'CUSTOM', customColor: '#3a2f2a' } }) })
+    expect(radioFor(custom, 'CUSTOM')).toContain('checked=""')
+    expect(inputFor(custom, '自訂底色')).toContain('value="#3a2f2a"')
+  })
+
+  it('外觀：自訂底色的伺服器錯誤標在色碼欄位；沒有選自訂時顯示在整組選項下方', () => {
+    const message = '請選擇自訂底色，或改用其他配色'
+    const custom = render({ payload: payloadOf({ headerTheme: { preset: 'CUSTOM', customColor: '#3a2f2a' } }), errors: { 'headerTheme.customColor': message } })
+    expect(inputFor(custom, '自訂底色')).toContain('aria-invalid="true"')
+    expect(custom).toContain(message)
+    const preset = render({ payload: payloadOf({ headerTheme: { preset: 'INK', customColor: '' } }), errors: { 'headerTheme.customColor': message } })
+    expect(preset).toMatch(/<fieldset[^>]*aria-invalid="true"[^>]*tabindex="-1"/i)
+    expect(preset).toContain(message)
   })
 
   it('巢狀欄位的伺服器錯誤標在對應欄位', () => {

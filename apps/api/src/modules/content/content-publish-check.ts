@@ -39,6 +39,10 @@ export function requiredFieldIssues(payload: ContentPayload, slug: string | null
       if (blank(payload.mapQuery)) issues.push(missing('mapQuery', '請填寫地圖查詢文字'))
       if (blank(payload.seo.siteTitle)) issues.push(missing('seo.siteTitle', '請填寫網站標題'))
       if (blank(payload.seo.description)) issues.push(missing('seo.description', '請填寫預設描述'))
+      // Cloudflare 預覽站直接檢查保存的草稿 JSON，之前存的草稿可能沒有 headerTheme（視為米白）
+      if (payload.headerTheme?.preset === 'CUSTOM' && blank(payload.headerTheme.customColor)) {
+        issues.push(missing('headerTheme.customColor', '請選擇自訂底色，或改用其他配色'))
+      }
       break
     case 'SERVICE':
       if (blank(payload.name)) issues.push(missing('name', '請填寫服務名稱'))

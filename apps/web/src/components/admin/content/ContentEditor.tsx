@@ -21,7 +21,6 @@ import { WorkflowBlockedError, toFormErrors } from './model/issues'
 import type { ContentEntryApi } from './model/api'
 import type { ContentEntryView, KindDefinition } from './model/entry'
 import type { EditorValue } from './model/payloads'
-import type { EntryStatus } from './model/status'
 
 interface Props<P> {
   definition: KindDefinition<P>
@@ -66,9 +65,6 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
     error: unknown
   } | null>(null)
   const singleton = entry.singleton
-  // 送審後再存檔，後端會清除送審標記：在這個頁面持續提示原送審已作廢，直到重新送審
-  const [reviewInvalidated, setReviewInvalidated] = useState(false)
-  const reviewPendingRef = useRef(entry.status.review === 'pending')
 
   const loadLatest = useCallback(async () => {
     setConflict({ server: null, error: null })
@@ -85,9 +81,6 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
       try {
         const updated = await api.saveDraft(request)
         setErrors({})
-        const pendingNow = updated.status.review === 'pending'
-        if (reviewPendingRef.current && !pendingNow) setReviewInvalidated(true)
-        reviewPendingRef.current = pendingNow
         return { version: updated.draftVersion, savedAt: updated.updatedAt }
       } catch (error) {
         if (error instanceof ApiError && error.code === 'VALIDATION_ERROR') setErrors(toFormErrors(error.fieldErrors))
@@ -118,8 +111,6 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
   )
 
   const readOnly = entry.status.archived
-  // 原送審作廢：以「需重新送審」呈現（標籤與送審按鈕文字）
-  const status: EntryStatus = reviewInvalidated && entry.status.review === 'none' ? { ...entry.status, review: 'stale' } : entry.status
   const itemLabel = CONTENT_ITEM_LABELS[entry.kind]
   const title = definition.titleOf(value.payload) || entry.title || `未命名${itemLabel}`
   const preview = previewPath(entry.kind, entry.id)
@@ -130,7 +121,7 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
     else if (outcome === 'failed') requestAnimationFrame(() => focusFirstError(formRef.current))
   }
 
-  /** 送審、發布等：先把尚未儲存的輸入寫入，再以最新 version 執行 */
+  /** 發布、下架等：先把尚未儲存的輸入寫入，再以最新 version 執行 */
   async function runWorkflow(task: (version: number) => Promise<WorkflowResult<P>>) {
     const outcome = await autosave.flush()
     if (outcome === 'conflict') throw new WorkflowBlockedError('其他人已更新這份草稿，請先處理上方的版本衝突。')
@@ -141,8 +132,6 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
     try {
       const result = await task(autosave.getVersion())
       autosave.rebase(result.entry.draftVersion)
-      reviewPendingRef.current = result.entry.status.review === 'pending'
-      if (reviewPendingRef.current || result.entry.status.published) setReviewInvalidated(false)
       toast.success(result.message)
     } catch (error) {
       if (isEditConflict(error)) {
@@ -201,7 +190,7 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
       <AdminPageHeader
         title={title}
         back={back}
-        status={<ContentStatusBadges status={status} />}
+        status={<ContentStatusBadges status={entry.status} />}
         meta={
           <>
             最後更新：{entry.updatedByName ?? '系統'}，{formatAdminDateTime(entry.updatedAt)}・草稿 v{snapshot.version}
@@ -238,12 +227,7 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
 
       {readOnly && (
         <p role="status" className="mb-6 border-l-2 border-gold bg-paper-2 px-4 py-3 text-ink-soft">
-          這個{itemLabel}已封存，內容只能查看。主管解除封存後才能再編輯。
-        </p>
-      )}
-      {status.review === 'stale' && (
-        <p role="status" className="mb-6 border-l-2 border-[#b07a1c] bg-[#fbf3e2] px-4 py-3 text-ink-soft">
-          此草稿送審後已修改，原送審已作廢，請重新送審。
+          這個{itemLabel}已封存，內容只能查看。按「解除封存」後才能再編輯。
         </p>
       )}
 
@@ -280,26 +264,20 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
 
           <section id="content-workflow" className="border border-line bg-white px-4 py-4">
             <h2 ref={workflowHeadingRef} tabIndex={-1} className="font-medium">
-              送審與發布
+              發布
             </h2>
             <div className="mt-3">
               <WorkflowActions
                 role={admin.role}
                 singleton={singleton}
                 itemLabel={itemLabel}
-                status={status}
+                status={entry.status}
                 draftVersion={snapshot.version}
                 blockedReason={blockedReason}
                 fieldLabels={definition.fieldLabels}
                 loadPublishCheck={api.publishCheck}
                 loadImpact={api.impact}
                 fallbackFocusRef={workflowHeadingRef}
-                onSubmit={() =>
-                  runWorkflow(async (version) => ({
-                    entry: await api.submit(version),
-                    message: import.meta.env.VITE_PRIVATE_PREVIEW ? '已加入預覽站的待審內容' : '已送審，主管會在待審內容看到這份草稿',
-                  }))
-                }
                 onPublish={() =>
                   runWorkflow(async (version) => {
                     const outcome = await api.publish(version)
@@ -340,14 +318,6 @@ export default function ContentEditor<P>({ definition, entry, api, back }: Props
                 {entry.status.published
                   ? `第 ${entry.status.publishedRevisionNo ?? '—'} 版${entry.status.publishedAt ? `（${formatAdminDateTime(entry.status.publishedAt)}）` : ''}`
                   : '目前沒有公開版本'}
-              </dd>
-              <dt className="text-ink-muted">送審</dt>
-              <dd>
-                {status.review === 'pending'
-                  ? `待審（草稿 v${entry.status.reviewRequestedVersion ?? '—'}${entry.status.reviewRequestedByName ? `，${entry.status.reviewRequestedByName}` : ''}${entry.status.reviewRequestedAt ? `，${formatAdminDateTime(entry.status.reviewRequestedAt)}` : ''}）`
-                  : status.review === 'stale'
-                    ? '原送審已作廢，需重新送審'
-                    : '未送審'}
               </dd>
               {entry.slug && (
                 <>

@@ -222,7 +222,7 @@ function ServiceView({ service }: { service: AdminBookingService }) {
           <h2 id="content-title" className="font-sans text-lg font-medium tracking-[0.04em]">
             服務介紹
           </h2>
-          <p className="mt-1 text-[0.9375rem] text-ink-soft">名稱、說明、費用文字與照片屬於內容，需另外編輯、送審與發布，和預約開關是不同的操作。</p>
+          <p className="mt-1 text-[0.9375rem] text-ink-soft">名稱、說明、費用文字與照片屬於網站內容，要另外編輯並發布，和預約開關是不同的操作。</p>
           <Link to={`/admin/content/services/${service.contentEntryId}`} className="btn btn-outline btn-sm mt-3">
             <ExternalLink size={16} aria-hidden="true" />
             修改服務介紹

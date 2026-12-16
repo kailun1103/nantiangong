@@ -381,6 +381,7 @@ export function siteSettingsPayload(overrides: JsonObject = {}): JsonObject {
     privacyNotice: null,
     bookingNotice: '送出後由宮方確認',
     bookingWindow: { startOffsetDays: 1, days: 30 },
+    headerTheme: { preset: 'PAPER', customColor: '' },
     ...overrides,
   }
 }

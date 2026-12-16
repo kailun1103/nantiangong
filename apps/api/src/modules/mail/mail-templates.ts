@@ -14,7 +14,8 @@ export function buildTokenLink(appOrigin: string, path: string, token: string): 
   return `${appOrigin}${path}#token=${encodeURIComponent(token)}`
 }
 
-const ROLE_NAMES = { SUPERVISOR: '主管', ADMIN: '一般管理員' } as const
+// 後台只有一種身分「管理員」；ADMIN 是舊的一般管理員，只為相容保留
+const ROLE_NAMES = { SUPERVISOR: '管理員', ADMIN: '一般管理員（不能發布）' } as const
 
 export interface InviteMailInput {
   displayName: string
@@ -34,7 +35,7 @@ export function renderInviteMail(input: InviteMailInput): RenderedMail {
     '',
     input.link,
     '',
-    '此連結只能使用一次；若已過期或無法使用，請聯絡主管重新寄送邀請。',
+    '此連結只能使用一次；若已過期或無法使用，請聯絡邀請您的管理員重新寄送邀請。',
     '若您並未預期收到這封信，請直接忽略，帳號不會被啟用。',
   ]
   return {
@@ -49,7 +50,7 @@ export function renderInviteMail(input: InviteMailInput): RenderedMail {
       actionLabel: '設定密碼並啟用帳號',
       link: input.link,
       notes: [
-        '此連結只能使用一次；若已過期或無法使用，請聯絡主管重新寄送邀請。',
+        '此連結只能使用一次；若已過期或無法使用，請聯絡邀請您的管理員重新寄送邀請。',
         '若您並未預期收到這封信，請直接忽略，帳號不會被啟用。',
       ],
     }),

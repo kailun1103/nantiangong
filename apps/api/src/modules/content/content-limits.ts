@@ -44,3 +44,11 @@ export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 export const PHONE_TEL_PATTERN = /^\+?[0-9]{6,15}$/
 
 export const DEFAULT_BOOKING_WINDOW = { startOffsetDays: 1, days: 30 } as const
+
+// 官網頂端列配色：四組預設，或 CUSTOM（自訂底色，字與按鈕顏色由官網自動搭配）
+export const HEADER_THEME_PRESETS = ['PAPER', 'SAND', 'INK', 'VERMILION', 'CUSTOM'] as const
+export type HeaderThemePreset = (typeof HEADER_THEME_PRESETS)[number]
+// 自訂底色：#RRGGBB；保存時一律小寫
+export const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/
+// 舊版網站資訊沒有這個欄位，視為米白（原本的樣子）
+export const DEFAULT_HEADER_THEME = { preset: 'PAPER', customColor: '' } as const

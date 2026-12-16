@@ -12,17 +12,24 @@ describe('帳號信件範本', () => {
   it('邀請信：繁體中文、含角色、期限與連結；HTML 會跳脫名稱', () => {
     const mail = renderInviteMail({
       displayName: '<b>新同工</b>',
-      inviterName: '王主管',
-      role: 'ADMIN',
+      inviterName: '王小明',
+      role: 'SUPERVISOR',
       link: 'http://localhost:5173/admin/accept-invite#token=t',
       expiresInHours: 24,
     })
     expect(mail.subject).toContain('邀請')
-    expect(mail.text).toContain('一般管理員')
+    expect(mail.text).toContain('帳號角色為「管理員」')
+    expect(mail.text).toContain('請聯絡邀請您的管理員重新寄送邀請')
+    expect(mail.text).not.toContain('主管')
     expect(mail.text).toContain('24 小時')
     expect(mail.text).toContain('http://localhost:5173/admin/accept-invite#token=t')
     expect(mail.html).toContain('&lt;b&gt;新同工&lt;/b&gt;')
     expect(mail.html).not.toContain('<b>新同工</b>')
+  })
+
+  it('舊的一般管理員（ADMIN）照實標示不能發布', () => {
+    const mail = renderInviteMail({ displayName: '同工', inviterName: '王小明', role: 'ADMIN', link: 'http://x.test/#token=t', expiresInHours: 24 })
+    expect(mail.text).toContain('「一般管理員（不能發布）」')
   })
 
   it('重設信：30 分鐘、單次使用說明', () => {

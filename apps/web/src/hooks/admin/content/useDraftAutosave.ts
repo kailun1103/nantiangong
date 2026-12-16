@@ -22,7 +22,7 @@ export interface DraftAutosave<P> {
   edit: (payload: P) => void
   /** 明確儲存：立即送出並建立版本 checkpoint */
   saveNow: () => Promise<FlushOutcome>
-  /** 送出尚未儲存的輸入並等待（送審、發布前使用） */
+  /** 送出尚未儲存的輸入並等待（發布、下架等操作前使用） */
   flush: () => Promise<FlushOutcome>
   retry: () => void
   /** 以伺服器資料重新開始 */

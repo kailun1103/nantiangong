@@ -87,14 +87,14 @@ describe('A01：bootstrap 無預設帳密；邀請 → Mailpit 收信 → 接受
       `${BOOTSTRAP_PASSWORD}\n`,
     )
     expect(again.status).not.toBe(0)
-    expect(again.output).toContain('已有啟用中的主管')
+    expect(again.output).toContain('已有啟用中的管理員')
     expect(await testApp.prisma.adminUser.count()).toBe(1)
 
     const audit = await testApp.prisma.auditLog.findMany({ where: { action: 'admin_user.bootstrapped' } })
     expect(audit).toHaveLength(1)
   })
 
-  it('主管邀請（預設一般管理員）→ 收信 → 接受邀請設定密碼 → 新帳號登入', async () => {
+  it('主管邀請（未指定角色時為管理員 SUPERVISOR）→ 收信 → 接受邀請設定密碼 → 新帳號登入', async () => {
     const supervisor = await createAdminUser(testApp.prisma, { role: 'SUPERVISOR', displayName: '王主管' })
     const { agent } = await loginAs(testApp, supervisor)
     const email = uniqueEmail('invitee')
@@ -107,7 +107,7 @@ describe('A01：bootstrap 無預設帳密；邀請 → Mailpit 收信 → 接受
     expect(readPath(invited.body, 'data')).toMatchObject({
       email,
       displayName: '新同工',
-      role: 'ADMIN',
+      role: 'SUPERVISOR',
       status: 'INVITED',
       invitation: { deliveryStatus: 'SENT', expired: false },
     })
@@ -118,7 +118,7 @@ describe('A01：bootstrap 無預設帳密；邀請 → Mailpit 收信 → 接受
     const mail = await waitForMail(email)
     expect(mail.subject).toContain('帳號邀請')
     expect(mail.text).toContain('王主管')
-    expect(mail.text).toContain('一般管理員')
+    expect(mail.text).toContain('「管理員」')
     const token = extractToken(mail, testApp.config.http.appOrigin, '/admin/accept-invite')
 
     // 資料庫只存 SHA-256，不存明碼
@@ -140,7 +140,7 @@ describe('A01：bootstrap 無預設帳密；邀請 → Mailpit 收信 → 接受
 
     const { agent: newcomer } = await loginAs(testApp, { email, password: NEW_PASSWORD })
     const me = await newcomer.get('/api/v1/auth/me').expect(200)
-    expect(readPath(me.body, 'data')).toMatchObject({ id: userId, email, displayName: '新同工', role: 'ADMIN' })
+    expect(readPath(me.body, 'data')).toMatchObject({ id: userId, email, displayName: '新同工', role: 'SUPERVISOR' })
 
     // 列表反映已啟用、不再有邀請
     const list = await agent.get('/api/v1/admin/users').query({ q: email }).expect(200)
@@ -156,15 +156,15 @@ describe('A01：bootstrap 無預設帳密；邀請 → Mailpit 收信 → 接受
     expect(auditText).not.toContain(NEW_PASSWORD)
   })
 
-  it('主管可指定邀請為主管；重複 email 回 409 並指出欄位', async () => {
+  it('仍接受明確指定角色（舊的一般管理員 ADMIN）；重複 email 回 409 並指出欄位', async () => {
     const supervisor = await createAdminUser(testApp.prisma, { role: 'SUPERVISOR' })
     const { agent } = await loginAs(testApp, supervisor)
     const email = uniqueEmail('lead')
 
-    const invited = await agent.post('/api/v1/admin/users').send({ email, displayName: '副主管', role: 'SUPERVISOR' }).expect(201)
-    expect(readPath(invited.body, 'data', 'role')).toBe('SUPERVISOR')
+    const invited = await agent.post('/api/v1/admin/users').send({ email, displayName: '舊式帳號', role: 'ADMIN' }).expect(201)
+    expect(readPath(invited.body, 'data', 'role')).toBe('ADMIN')
     const mail = await waitForMail(email)
-    expect(mail.text).toContain('「主管」')
+    expect(mail.text).toContain('「一般管理員（不能發布）」')
 
     const duplicate = await agent.post('/api/v1/admin/users').send({ email: email.toUpperCase(), displayName: '重複' })
     expect(duplicate.status).toBe(409)

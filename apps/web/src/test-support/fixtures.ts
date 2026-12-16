@@ -30,6 +30,7 @@ export const testSite: PublicSite = {
   },
   temple: { principles: [], lineage: null, mainDeity: null },
   seo: { siteTitle: '測試宮', description: '測試用網站', ogImage: null },
+  headerTheme: { preset: 'PAPER', customColor: null },
 }
 
 export const supervisorAdmin: CurrentAdmin = {

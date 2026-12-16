@@ -106,7 +106,7 @@ function NewContentForm({ kind, listSearch }: { kind: ContentKind; listSearch: s
     <>
       <AdminPageHeader
         title={`新增${itemLabel}`}
-        description="先建立草稿，再到編輯頁補齊內容。草稿不會出現在官網，需要送審並由主管發布。"
+        description="先建立草稿，再到編輯頁補齊內容。草稿不會出現在官網，發布後才會公開。"
         back={{ to: `${listPath(kind)}${listSearch}`, label: `回到${CONTENT_KIND_LABELS[kind]}列表` }}
       />
       <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="flex max-w-2xl flex-col gap-6">

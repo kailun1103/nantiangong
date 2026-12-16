@@ -29,7 +29,7 @@ export function pageOf<T>(list: T[], q: URLSearchParams) {
   const { page, pageSize } = pagination(q)
   return Response.json({ data: list.slice((page - 1) * pageSize, page * pageSize), meta: { page, pageSize, total: list.length } })
 }
-export const forbidden = () => problem(403, 'FORBIDDEN', '此操作限主管使用')
+export const forbidden = () => problem(403, 'FORBIDDEN', '此操作限管理員使用')
 // 在檢查跨表引用前讀取，再於同一寫入交易比對，避免檢查後其他人新增引用或變更權限。
 export const changeNumber = '(SELECT COALESCE(MAX(id),0) FROM changes)'
 export async function generation(db: D1Database) {

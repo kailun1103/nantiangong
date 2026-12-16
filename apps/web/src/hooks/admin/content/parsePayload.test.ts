@@ -97,7 +97,19 @@ describe('parsePayload', () => {
       seo: { siteTitle: '南天宮', description: '', ogImage: null },
       privacyNotice: null,
       bookingWindow: { startOffsetDays: 1, days: 0 },
+      headerTheme: { preset: 'PAPER', customColor: '' },
     })
+  })
+
+  it('網站設定的頂端列配色：舊資料或不認得的配色視為米白；合格色碼轉小寫，其他文字原樣保留', () => {
+    const theme = (headerTheme: unknown) => parsePayload('SITE_SETTINGS', { kind: 'SITE_SETTINGS', headerTheme }).headerTheme
+    expect(theme(undefined)).toEqual({ preset: 'PAPER', customColor: '' })
+    expect(theme(null)).toEqual({ preset: 'PAPER', customColor: '' })
+    expect(theme({ preset: 'INK', customColor: '' })).toEqual({ preset: 'INK', customColor: '' })
+    expect(theme({ preset: 'GOLD', customColor: '#3a2f2a' })).toEqual({ preset: 'PAPER', customColor: '#3a2f2a' })
+    expect(theme({ preset: 'CUSTOM', customColor: ' #3A2F2A' })).toEqual({ preset: 'CUSTOM', customColor: '#3a2f2a' })
+    expect(theme({ preset: 'CUSTOM', customColor: 'red' })).toEqual({ preset: 'CUSTOM', customColor: 'red' })
+    expect(theme({ preset: 'CUSTOM', customColor: 0x3a2f2a })).toEqual({ preset: 'CUSTOM', customColor: '' })
   })
 
   it('服務、宮廟與活動：清單欄位只留文字，報名連結與示範標記依格式轉換', () => {

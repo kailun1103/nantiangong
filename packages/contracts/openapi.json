@@ -343,7 +343,7 @@
             }
           }
         },
-        "summary": "主管：依目前篩選匯出 CSV",
+        "summary": "依目前篩選匯出 CSV（限管理員）",
         "tags": [
           "appointments"
         ]
@@ -1690,7 +1690,7 @@
             }
           }
         },
-        "summary": "主管發布排序：只複製目前公開 payload 改順序，不發布其他未審草稿；草稿順序同步更新並保留其他編輯",
+        "summary": "管理員發布排序：只複製目前公開 payload 改順序，不發布其他未審草稿；草稿順序同步更新並保留其他編輯",
         "tags": [
           "admin-content"
         ]
@@ -1872,7 +1872,7 @@
             }
           }
         },
-        "summary": "主管永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）",
+        "summary": "管理員永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）",
         "tags": [
           "admin-content"
         ]
@@ -1991,7 +1991,7 @@
             }
           }
         },
-        "summary": "主管封存（同時下架）；單筆種類不可封存",
+        "summary": "管理員封存（同時下架）；單筆種類不可封存",
         "tags": [
           "admin-content"
         ]
@@ -2505,7 +2505,7 @@
             }
           }
         },
-        "summary": "主管發布指定 expectedVersion 的草稿；未變更時回 UNCHANGED（已是目前版本）",
+        "summary": "管理員發布指定 expectedVersion 的草稿；未變更時回 UNCHANGED（已是目前版本）",
         "tags": [
           "admin-content"
         ]
@@ -2703,7 +2703,7 @@
             }
           }
         },
-        "summary": "主管將指定版本還原為新工作草稿；不改公開內容，需重新發布",
+        "summary": "管理員將指定版本還原為新工作草稿；不改公開內容，需重新發布",
         "tags": [
           "admin-content"
         ]
@@ -3147,7 +3147,7 @@
             }
           }
         },
-        "summary": "主管解除封存，回到未發布的草稿，不直接公開",
+        "summary": "管理員解除封存，回到未發布的草稿，不直接公開",
         "tags": [
           "admin-content"
         ]
@@ -3266,7 +3266,7 @@
             }
           }
         },
-        "summary": "主管下架（填原因），保留版本；仍被公開內容引用時回 CONTENT_IN_USE。單筆種類不可下架",
+        "summary": "管理員下架（填原因），保留版本；仍被公開內容引用時回 CONTENT_IN_USE。單筆種類不可下架",
         "tags": [
           "admin-content"
         ]
@@ -3436,7 +3436,7 @@
             }
           }
         },
-        "summary": "最近的備份、還原與媒體匯入結果（主管）",
+        "summary": "最近的備份、還原與媒體匯入結果（限管理員）",
         "tags": [
           "maintenance"
         ]
@@ -4027,7 +4027,7 @@
             }
           }
         },
-        "summary": "永久刪除（主管；須先移入回收桶）",
+        "summary": "永久刪除（限管理員；須先移入回收桶）",
         "tags": [
           "media"
         ]
@@ -4200,7 +4200,7 @@
             }
           }
         },
-        "summary": "從回收桶還原（主管）",
+        "summary": "從回收桶還原（限管理員）",
         "tags": [
           "media"
         ]
@@ -4378,7 +4378,7 @@
             }
           }
         },
-        "summary": "移入回收桶（主管；有引用回 409 MEDIA_IN_USE）",
+        "summary": "移入回收桶（限管理員；有引用回 409 MEDIA_IN_USE）",
         "tags": [
           "media"
         ]
@@ -5144,7 +5144,7 @@
             }
           }
         },
-        "summary": "邀請管理員（預設一般管理員；寄信失敗回 502，帳號仍保留為邀請中）",
+        "summary": "邀請管理員（省略 role 時為 SUPERVISOR 管理員；寄信失敗回 502，帳號仍保留為邀請中）",
         "tags": [
           "admin-users"
         ]
@@ -9333,7 +9333,7 @@
           },
           "description": {
             "nullable": true,
-            "description": "介紹（發布前由主管確認）",
+            "description": "介紹（發布前由管理員確認）",
             "type": "object",
             "allOf": [
               {
@@ -9610,6 +9610,17 @@
           "email"
         ]
       },
+      "HeaderThemePreset": {
+        "type": "string",
+        "enum": [
+          "PAPER",
+          "SAND",
+          "INK",
+          "VERMILION",
+          "CUSTOM"
+        ],
+        "description": "PAPER 米白（預設）、SAND 淺米、INK 深墨、VERMILION 朱紅、CUSTOM 自訂底色"
+      },
       "HomePayloadDto": {
         "type": "object",
         "properties": {
@@ -9796,7 +9807,7 @@
             "maxLength": 50
           },
           "role": {
-            "description": "省略時為一般管理員（ADMIN）",
+            "description": "省略時為管理員（SUPERVISOR）。後台只有一種身分；ADMIN 是舊的一般管理員（不能發布），僅為相容保留",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AdminRole"
@@ -10927,6 +10938,27 @@
           "url"
         ]
       },
+      "PublicHeaderThemeDto": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HeaderThemePreset"
+              }
+            ]
+          },
+          "customColor": {
+            "type": "string",
+            "nullable": true,
+            "description": "自訂底色（#RRGGBB 小寫）；只有 preset 為 CUSTOM 時有值"
+          }
+        },
+        "required": [
+          "preset",
+          "customColor"
+        ]
+      },
       "PublicHomeDto": {
         "type": "object",
         "properties": {
@@ -11405,6 +11437,14 @@
           },
           "bookingWindow": {
             "$ref": "#/components/schemas/PublicBookingWindowDto"
+          },
+          "headerTheme": {
+            "description": "頂端列配色；字與按鈕顏色由官網依底色搭配",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicHeaderThemeDto"
+              }
+            ]
           }
         },
         "required": [
@@ -11414,7 +11454,8 @@
           "seo",
           "privacyNotice",
           "bookingNotice",
-          "bookingWindow"
+          "bookingWindow",
+          "headerTheme"
         ]
       },
       "PublicSiteInfoDto": {
@@ -12216,6 +12257,29 @@
           "url"
         ]
       },
+      "SiteHeaderThemeDto": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "default": "PAPER",
+            "description": "PAPER 米白（預設）、SAND 淺米、INK 深墨、VERMILION 朱紅、CUSTOM 自訂底色",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HeaderThemePreset"
+              }
+            ]
+          },
+          "customColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-f]{6}$",
+            "description": "自訂底色，例如「#3a2f2a」（小寫）；空字串表示未選；只有 preset 為 CUSTOM 時使用"
+          }
+        },
+        "required": [
+          "preset",
+          "customColor"
+        ]
+      },
       "SiteInstagramAccountDto": {
         "type": "object",
         "properties": {
@@ -12354,6 +12418,14 @@
                 "$ref": "#/components/schemas/SiteBookingWindowDto"
               }
             ]
+          },
+          "headerTheme": {
+            "description": "官網頂端列配色（含手機版選單）",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SiteHeaderThemeDto"
+              }
+            ]
           }
         },
         "required": [
@@ -12371,7 +12443,8 @@
           "seo",
           "privacyNotice",
           "bookingNotice",
-          "bookingWindow"
+          "bookingWindow",
+          "headerTheme"
         ]
       },
       "SlotActiveAppointmentDto": {

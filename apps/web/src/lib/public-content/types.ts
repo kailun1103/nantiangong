@@ -1,3 +1,4 @@
+import type { HeaderThemeSetting } from '../headerTheme'
 import type { PublicImage } from './image'
 
 /*
@@ -94,6 +95,8 @@ export interface PublicSite {
   info: SiteInfo
   temple: TempleSummary
   seo: SeoDefaults
+  /** 頂端列配色（底色；字與按鈕顏色由 lib/headerTheme 依底色搭配） */
+  headerTheme: HeaderThemeSetting
 }
 
 /** 單頁 SEO 覆寫；未填的欄位由頁面內容衍生 */

@@ -24,5 +24,7 @@ export const adminRoutes: RouteConfigEntry[] = [
   route('content/site-settings', 'pages/admin/content/SiteSettingsPage.tsx'),
   ...singletonRevisionRoutes,
   ...kindRoutes,
+  route('publish', 'pages/admin/content/PublishChangesPage.tsx'),
+  // 舊的「待審內容」網址：轉到發布變更
   route('review', 'pages/admin/content/ReviewPage.tsx'),
 ]

@@ -40,7 +40,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { to: '/admin/content/deities', label: '神明與護法' },
       { to: '/admin/content/priests', label: '道長' },
       { to: '/admin/content/site-settings', label: '網站資訊與 SEO' },
-      { to: '/admin/review', label: '待審內容' },
+      { to: '/admin/publish', label: '待發布' },
     ],
   },
   {

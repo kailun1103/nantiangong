@@ -1,8 +1,9 @@
+import { HEADER_THEME_LABELS } from '../../../../lib/headerTheme'
 import { isRichTextDoc, normalizeRichTextDoc, richTextToPlainText } from '../../../../lib/rich-text-editor/normalize'
 
 /*
  * 內容差異：把 payload 攤平成「欄位 → 可讀文字」，逐欄比較；長文與多行文字再做逐行比對。
- * 用於衝突畫面（伺服器最新 vs 本機未存）、待審（草稿 vs 公開版本）與版本頁。
+ * 用於衝突畫面（伺服器最新 vs 本機未存）、發布前比對（草稿 vs 公開版本）與版本頁。
  */
 
 export interface FlatField {
@@ -55,6 +56,11 @@ function labelFor(path: string, labels: FieldLabels): string {
   return path
 }
 
+// 以代碼保存的值改顯示名稱（例如頂端列配色 INK →「深墨」）；key 為欄位路徑
+const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'headerTheme.preset': HEADER_THEME_LABELS,
+}
+
 function scalarText(value: unknown): string {
   if (value === null || value === undefined || value === '') return EMPTY_TEXT
   if (typeof value === 'boolean') return value ? '是' : '否'
@@ -95,7 +101,7 @@ export function flattenPayload(payload: unknown, labels: FieldLabels = {}, prefi
         if (!value.length) push(path, EMPTY_TEXT)
       }
     } else {
-      push(path, scalarText(value))
+      push(path, (typeof value === 'string' ? VALUE_LABELS[path]?.[value] : undefined) ?? scalarText(value))
     }
   }
   return fields

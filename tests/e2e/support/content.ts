@@ -5,7 +5,7 @@ import type { E2EDatabase } from './db.ts'
 /*
  * 內容（content_entries／content_revisions）的測試資料與狀態讀取。
  * - 前置資料（例：已發布的活動）經後台 API 建立，端點由 contracts 查出（support/api.ts）；
- *   被測的操作本身（編輯、送審、發布）在各 spec 內走畫面。
+ *   被測的操作本身（編輯、發布）在各 spec 內走畫面。
  * - 狀態一律以 DB 為準（draft_version、草稿、公開版本），不依賴 API 回應形狀。
  * - EVENT payload 依 apps/api/src/modules/content/dto/payloads.dto.ts（EventPayloadDto）；
  *   欄位異動時只需調整本檔的 eventPayload()。
@@ -26,8 +26,6 @@ export const contentEndpoints = {
   create: (kind: ContentApiKind): ResolvedEndpoint => resolveEndpoint([['POST', `${BASE}/{kind}`]], kind),
   saveDraft: (kind: ContentApiKind, id: string): ResolvedEndpoint =>
     resolveEndpoint([...at('/draft', ['PUT', 'PATCH']), ...at('', ['PUT', 'PATCH'])], kind, id),
-  submitReview: (kind: ContentApiKind, id: string): ResolvedEndpoint =>
-    resolveEndpoint([...at('/submit-review'), ...at('/submit'), ...at('/review-request'), ...at('/review')], kind, id),
   publish: (kind: ContentApiKind, id: string): ResolvedEndpoint => resolveEndpoint(at('/publish'), kind, id),
   unpublish: (kind: ContentApiKind, id: string): ResolvedEndpoint => resolveEndpoint(at('/unpublish'), kind, id),
   archive: (kind: ContentApiKind, id: string): ResolvedEndpoint => resolveEndpoint(at('/archive'), kind, id),
@@ -133,7 +131,7 @@ export async function saveDraft(
   return readEntry(db, entry.id)
 }
 
-/** 主管發布目前草稿 */
+/** 發布目前草稿（request 需為管理員 SUPERVISOR） */
 export async function publishEntry(
   request: APIRequestContext,
   db: E2EDatabase,
@@ -209,7 +207,7 @@ export function createEventDraft(request: APIRequestContext, db: E2EDatabase, in
   return createEntry(request, db, 'EVENT', { slug: input.slug, payload: eventPayload(input) })
 }
 
-/** 建立並發布活動（request 需為主管） */
+/** 建立並發布活動（request 需為管理員 SUPERVISOR） */
 export async function createPublishedEvent(
   request: APIRequestContext,
   db: E2EDatabase,

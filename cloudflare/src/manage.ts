@@ -37,7 +37,7 @@ async function changeUser(request: Request, db: D1Database, actor: Actor, id: st
         : next.status === 'ACTIVE'
           ? 'enabled'
           : 'disabled'
-  // 主管不能對自己降權或停用。兩位主管同時修改對方時，交易內再次確認發起人仍有主管權。
+  // 管理員不能對自己降權或停用。兩位管理員同時修改對方時，交易內再次確認發起人仍是啟用中的管理員（SUPERVISOR）。
   const [result, , current] = await db.batch<User>([
     db
       .prepare(`UPDATE editors SET name=?, role=?, enabled=?, updated=? WHERE id=? AND updated IS ? AND ${supervisor}`)

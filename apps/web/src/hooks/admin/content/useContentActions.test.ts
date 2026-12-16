@@ -15,10 +15,8 @@ import {
   useCreateContent,
   useDeleteContent,
   useDuplicateContent,
-  usePublishFromReview,
   usePublishOrder,
   useRestoreRevision,
-  useReviewQueue,
   useRevision,
   useRevisions,
 } from './useContent'
@@ -153,7 +151,6 @@ function createClient({ seed = true }: { seed?: boolean } = {}) {
     detail: contentKeys.detail('DEITY', 'entry-1'),
     otherDetail: contentKeys.detail('DEITY', 'entry-2'),
     list: contentKeys.list('DEITY', { page: 1 }),
-    review: contentKeys.review,
     options: contentKeys.options('DEITY', ''),
     revisions: [...contentKeys.revisions('DEITY', 'entry-1'), 1, 20],
     revision: contentKeys.revision('DEITY', 'entry-1', 'rev-1'),
@@ -195,7 +192,6 @@ describe('useCreateContent（新增草稿）', () => {
     expect(await lastBody()).toEqual({ slug: 'mazu', payload })
     expect(queryClient.getQueryData(contentKeys.detail('DEITY', 'new-1'))).toMatchObject({ id: 'new-1', title: '天上聖母', draftVersion: 1 })
     expect(invalidated(keys.list)).toBe(true)
-    expect(invalidated(keys.review)).toBe(true)
     expect(invalidated(keys.options)).toBe(true)
     expect(invalidated(keys.otherKind)).toBe(false)
     // 新增不影響既有那一筆的詳細資料與媒體庫
@@ -230,7 +226,6 @@ describe('useCreateContent（新增草稿）', () => {
 
     expect(isForbidden(error)).toBe(true)
     expect(invalidated(keys.list)).toBe(false)
-    expect(invalidated(keys.review)).toBe(false)
   })
 })
 
@@ -290,7 +285,6 @@ describe('useDeleteContent（永久刪除）', () => {
     // 同種類的其他內容只標記過期，不移除
     expect(queryClient.getQueryData(keys.otherDetail)).toEqual({ cached: true })
     expect(invalidated(keys.list)).toBe(true)
-    expect(invalidated(keys.review)).toBe(true)
     expect(invalidated(keys.options)).toBe(true)
     // 被刪除的內容用到的照片少了使用位置
     expect(invalidated(keys.media)).toBe(true)
@@ -382,7 +376,6 @@ describe('usePublishOrder（發布排序）', () => {
     // 每筆的版本都前進了，詳細快取也要重新取得
     expect(invalidated(serviceKeys.list)).toBe(true)
     expect(invalidated(serviceKeys.detail)).toBe(true)
-    expect(invalidated(keys.review)).toBe(true)
     expect(invalidated(keys.list)).toBe(false)
     expect(invalidated(keys.otherKind)).toBe(false)
   })
@@ -499,133 +492,6 @@ describe('版本紀錄與還原', () => {
 
     expect(queryClient.getQueryData(keys.detail)).toEqual({ cached: true })
     expect(invalidated(keys.revisions)).toBe(false)
-  })
-})
-
-describe('待審清單與從待審發布', () => {
-  it('useReviewQueue：七種內容都查送審中的項目，合併後依最後編輯時間由舊到新排列', async () => {
-    const byKind: Record<string, Schemas['ContentListItemDto'][]> = {
-      EVENT: [listItem('event-new', { kind: 'EVENT', reviewPending: true, updatedAt: '2026-12-05T00:00:00.000Z' })],
-      // 有 lastEditedAt 時以它為準（updatedAt 可能因排序等系統動作而變新）
-      DEITY: [
-        listItem('deity-old', {
-          kind: 'DEITY',
-          reviewPending: true,
-          updatedAt: '2026-12-09T00:00:00.000Z',
-          lastEditedAt: '2026-12-02T00:00:00.000Z',
-          lastEditedBy: { id: 'u-2', displayName: '李管理員' },
-        }),
-      ],
-      HOME: [listItem('home-mid', { kind: 'HOME', reviewPending: true, updatedAt: '2026-12-03T00:00:00.000Z' })],
-    }
-    fetchMock.mockImplementation((request) => {
-      const kind = new URL(request.url).pathname.split('/').at(-1) ?? ''
-      const items = byKind[kind] ?? []
-      return Promise.resolve(json(200, { data: items, meta: { page: 1, pageSize: 100, total: items.length } }))
-    })
-    const { wrapper } = createClient({ seed: false })
-    const hook = renderHook(() => useReviewQueue(), { wrapper })
-
-    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true))
-    const urls = requests().map((request) => new URL(request.url))
-    expect(urls.map((url) => url.pathname.split('/').at(-1)).sort()).toEqual(['DEITY', 'EVENT', 'HOME', 'PRIEST', 'SERVICE', 'SITE_SETTINGS', 'TEMPLE'])
-    for (const url of urls) {
-      expect(Object.fromEntries(url.searchParams)).toEqual({ pendingReview: 'true', sort: 'updatedAt', order: 'asc', page: '1', pageSize: '100' })
-    }
-    expect(hook.result.current.data?.map((item) => [item.id, item.kind, item.updatedByName])).toEqual([
-      ['deity-old', 'deities', '李管理員'],
-      ['home-mid', 'home', null],
-      ['event-new', 'events', null],
-    ])
-  })
-
-  it('useReviewQueue：每種內容最多讀 2 頁，不會因大量待審而無限請求', async () => {
-    fetchMock.mockImplementation((request) => {
-      const url = new URL(request.url)
-      const kind = url.pathname.split('/').at(-1) ?? ''
-      const page = Number(url.searchParams.get('page'))
-      if (kind !== 'EVENT') return Promise.resolve(json(200, { data: [], meta: { page, pageSize: 100, total: 0 } }))
-      const items = Array.from({ length: 100 }, (_, i) => listItem(`e-${page}-${i}`, { kind: 'EVENT', reviewPending: true }))
-      return Promise.resolve(json(200, { data: items, meta: { page, pageSize: 100, total: 450 } }))
-    })
-    const { wrapper } = createClient({ seed: false })
-    const hook = renderHook(() => useReviewQueue(), { wrapper })
-
-    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true))
-    expect(requests().filter((request) => new URL(request.url).pathname.endsWith('/EVENT'))).toHaveLength(2)
-    expect(hook.result.current.data).toHaveLength(200)
-  })
-
-  it('useReviewQueue：任一種內容讀取失敗（例如 403）時整個清單顯示錯誤，不顯示不完整的清單', async () => {
-    fetchMock.mockImplementation((request) => {
-      if (new URL(request.url).pathname.endsWith('/PRIEST')) return Promise.resolve(json(403, errorBody('FORBIDDEN', '沒有權限')))
-      return Promise.resolve(json(200, { data: [listItem('x', { reviewPending: true })], meta: { page: 1, pageSize: 100, total: 1 } }))
-    })
-    const { wrapper } = createClient({ seed: false })
-    const hook = renderHook(() => useReviewQueue(), { wrapper })
-
-    await waitFor(() => expect(hook.result.current.isError).toBe(true))
-    expect(isForbidden(hook.result.current.error)).toBe(true)
-    expect(hook.result.current.data).toBeUndefined()
-  })
-
-  it('usePublishFromReview：以送審時的草稿版本發布；發布後的內容放進詳細快取，所有內容快取（含其他種類）過期', async () => {
-    respond(200, {
-      data: {
-        status: 'PUBLISHED',
-        message: '已發布',
-        revisionNo: 3,
-        entry: detail({
-          hasUnpublishedChanges: false,
-          firstPublishedAt: '2026-12-12T00:00:00.000Z',
-          published: { revisionId: 'rev-3', revisionNo: 3, publishedAt: '2026-12-12T00:00:00.000Z', payload: deityDraft },
-        }),
-      },
-    })
-    const { queryClient, keys, wrapper, invalidated } = createClient()
-    const hook = renderHook(() => usePublishFromReview('DEITY'), { wrapper })
-
-    let outcome: Awaited<ReturnType<typeof hook.result.current.mutateAsync>> | undefined
-    await act(async () => {
-      outcome = await hook.result.current.mutateAsync({ id: 'entry-1', expectedVersion: 6 })
-    })
-
-    expect(new URL(lastRequest().url).pathname).toBe('/api/v1/admin/content/DEITY/entry-1/publish')
-    expect(await lastBody()).toEqual({ expectedVersion: 6 })
-    expect(outcome).toMatchObject({ unchanged: false, message: '已發布' })
-    expect(queryClient.getQueryData(keys.detail)).toMatchObject({ id: 'entry-1', status: { published: true, publishedRevisionNo: 3 } })
-    expect(invalidated(keys.review)).toBe(true)
-    expect(invalidated(keys.otherKind)).toBe(true)
-    expect(invalidated(keys.otherKindDetail)).toBe(true)
-  })
-
-  it('usePublishFromReview：送審後草稿又被修改（409 EDIT_CONFLICT）時不發布，快取不變', async () => {
-    respond(409, errorBody('EDIT_CONFLICT', '草稿已更新，請重新確認', { current: detail({ draftVersion: 9 }) }))
-    const { queryClient, keys, wrapper, invalidated } = createClient()
-    const hook = renderHook(() => usePublishFromReview('DEITY'), { wrapper })
-
-    const error = await failure(() => hook.result.current.mutateAsync({ id: 'entry-1', expectedVersion: 6 }))
-
-    expect(error).toMatchObject({ status: 409, code: 'EDIT_CONFLICT', current: { draftVersion: 9 } })
-    expect(queryClient.getQueryData(keys.detail)).toEqual({ cached: true })
-    expect(invalidated(keys.review)).toBe(false)
-    expect(invalidated(keys.otherKind)).toBe(false)
-  })
-
-  it('usePublishFromReview：發布被擋（PUBLISH_BLOCKED）時錯誤帶出問題清單；一般管理員（403）不能發布', async () => {
-    const { keys, wrapper, invalidated } = createClient()
-    const hook = renderHook(() => usePublishFromReview('DEITY'), { wrapper })
-
-    respond(409, errorBody('PUBLISH_BLOCKED', '尚有問題', { issues: [{ path: 'name', category: 'MISSING', message: '請填寫名稱' }, { bad: true }] }))
-    const blocked = await failure(() => hook.result.current.mutateAsync({ id: 'entry-1', expectedVersion: 6 }))
-    expect(blocked).toBeInstanceOf(ContentApiError)
-    expect((blocked as ContentApiError).issues).toEqual([{ path: 'name', category: 'MISSING', message: '請填寫名稱' }])
-
-    respond(403, errorBody('FORBIDDEN', '只有主管可以發布'))
-    const forbidden = await failure(() => hook.result.current.mutateAsync({ id: 'entry-1', expectedVersion: 6 }))
-    expect(isForbidden(forbidden)).toBe(true)
-
-    expect(invalidated(keys.review)).toBe(false)
   })
 })
 

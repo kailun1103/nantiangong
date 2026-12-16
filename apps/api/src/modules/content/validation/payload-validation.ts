@@ -3,7 +3,7 @@ import { validateSync } from 'class-validator'
 import type { FieldErrors } from '../../../common/errors/app-error'
 import { toFieldErrors } from '../../../common/validation/validation'
 import type { ContentKind } from '../../../generated/prisma/enums'
-import { DEFAULT_BOOKING_WINDOW } from '../content-limits'
+import { DEFAULT_BOOKING_WINDOW, DEFAULT_HEADER_THEME } from '../content-limits'
 import {
   type ContentPayload,
   DeityPayloadDto,
@@ -91,6 +91,7 @@ export function defaultPayload(kind: ContentKind): JsonRecord {
         privacyNotice: null,
         bookingNotice: '',
         bookingWindow: { ...DEFAULT_BOOKING_WINDOW },
+        headerTheme: { ...DEFAULT_HEADER_THEME },
       }
     case 'SERVICE':
       return {
@@ -147,11 +148,13 @@ function instantiate(kind: ContentKind, value: JsonRecord): ContentPayload {
     case 'TEMPLE':
       return plainToInstance(TemplePayloadDto, value)
     case 'SITE_SETTINGS':
-      // instagramAccounts、facebookAccounts 是後來加的欄位：之前保存的版本沒有它們，視為沒有帳號
+      // instagramAccounts、facebookAccounts、headerTheme 是後來加的欄位：之前保存的版本沒有它們，
+      // 視為沒有帳號、頂端列維持米白
       return plainToInstance(SiteSettingsPayloadDto, {
         ...value,
         instagramAccounts: value.instagramAccounts === undefined ? [] : value.instagramAccounts,
         facebookAccounts: value.facebookAccounts === undefined ? [] : value.facebookAccounts,
+        headerTheme: value.headerTheme === undefined ? { ...DEFAULT_HEADER_THEME } : value.headerTheme,
       })
     case 'SERVICE':
       return plainToInstance(ServicePayloadDto, value)

@@ -47,6 +47,14 @@ describe('diffPayloads', () => {
     expect(diffPayloads({ kind: 'SERVICE', sortOrder: 1, title: '補運' }, { kind: 'SERVICE', sortOrder: 5, title: '補運' }, labels)).toEqual([])
   })
 
+  it('頂端列配色顯示名稱，不顯示代碼', () => {
+    const theme = (preset: string, customColor = '') => ({ headerTheme: { preset, customColor } })
+    expect(diffPayloads(theme('PAPER'), theme('CUSTOM', '#1f4d3a'))).toEqual([
+      { path: 'headerTheme.preset', label: 'headerTheme.preset', before: '米白', after: '自訂' },
+      { path: 'headerTheme.customColor', label: 'headerTheme.customColor', before: EMPTY_TEXT, after: '#1f4d3a' },
+    ])
+  })
+
   it('圖片清單逐張比對；清單被清空時顯示為空白', () => {
     const photo = (mediaId: string, alt: string) => ({ mediaId, alt, focalX: 0.5, focalY: 0.5 })
     expect(

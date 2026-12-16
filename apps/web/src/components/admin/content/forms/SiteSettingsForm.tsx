@@ -5,6 +5,7 @@ import StatusBadge from '../../ui/StatusBadge'
 import ContentMediaPicker from '../fields/ContentMediaPicker'
 import { USAGE_PREVIEWS } from '../model/media'
 import FormSection from '../fields/FormSection'
+import HeaderThemeField from '../fields/HeaderThemeField'
 import SocialAccountsField from '../fields/SocialAccountsField'
 import RichTextField from '../fields/RichTextField'
 import TextField from '../fields/TextField'
@@ -81,7 +82,7 @@ function describeWindow({ startOffsetDays, days }: BookingWindow): string {
   return `目前設定：官網可預約從${start}起的 ${days} 天內（台北時間）。`
 }
 
-/** 網站資訊與 SEO：聯絡方式、地址、交通、開放時間、預設 SEO／OG、隱私告知與預約窗口 */
+/** 網站資訊與 SEO：聯絡方式、地址、交通、開放時間、預設 SEO／OG、頂端列配色、隱私告知與預約窗口 */
 export default function SiteSettingsForm({ value, onChange, errors, readOnly }: KindFormProps<SiteSettingsPayload>) {
   const payload = value.payload
   const set = <K extends keyof SiteSettingsPayload>(key: K, next: SiteSettingsPayload[K]) => onChange({ ...value, payload: { ...payload, [key]: next } })
@@ -282,6 +283,13 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
           previews={USAGE_PREVIEWS.og}
           readOnly={readOnly}
         />
+      </FormSection>
+
+      <FormSection
+        title="外觀"
+        description="官網最上方那一列（含手機版選單）的底色。字、按鈕和印章的顏色會依底色自動搭配，確保看得清楚。發布後生效，可先預覽。"
+      >
+        <HeaderThemeField value={payload.headerTheme} onChange={(headerTheme) => set('headerTheme', headerTheme)} errors={errors} readOnly={readOnly} />
       </FormSection>
 
       <FormSection title="預約">

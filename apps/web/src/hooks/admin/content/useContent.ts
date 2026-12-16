@@ -12,7 +12,6 @@ import {
   deleteContent,
   duplicateContent,
   fetchContentEntry,
-  fetchAllContent,
   fetchContentList,
   fetchImpact,
   fetchPublishCheck,
@@ -22,7 +21,6 @@ import {
   publishOrder,
   restoreRevision,
   saveContentDraft,
-  submitContent,
   unarchiveContent,
   unpublishContent,
   type ContentListQuery,
@@ -53,10 +51,9 @@ export function useContentList(kind: ApiContentKind, query: ContentListQuery) {
   })
 }
 
-/** 列表、待審與引用選單的快取都可能受影響 */
+/** 列表（含「發布變更」清單）與引用選單的快取都可能受影響 */
 function invalidateCollections(queryClient: QueryClient, kind: ApiContentKind) {
   void queryClient.invalidateQueries({ queryKey: contentKeys.lists(kind) })
-  void queryClient.invalidateQueries({ queryKey: contentKeys.review })
   void queryClient.invalidateQueries({ queryKey: ['content', kind, 'options'] })
   void queryClient.invalidateQueries({ queryKey: ['content', kind, 'revisions'] })
 }
@@ -96,7 +93,6 @@ export function useContentEntryApi<K extends ApiContentKind>(
     mutationFn: (request: DraftSaveRequest<EditorValue<PayloadByApiKind[K]>>) => saveContentDraft(kind, id, request, { sendSlug }),
     onSuccess: apply,
   })
-  const submit = useMutation({ mutationFn: (version: number) => submitContent(kind, id, version), onSuccess: apply })
   const publish = useMutation({
     mutationFn: (version: number) => publishContent(kind, id, version),
     onSuccess: (outcome) => {
@@ -116,7 +112,6 @@ export function useContentEntryApi<K extends ApiContentKind>(
   const unarchive = useMutation({ mutationFn: (version: number) => unarchiveContent(kind, id, version), onSuccess: apply })
 
   const saveDraft = save.mutateAsync
-  const submitAsync = submit.mutateAsync
   const publishAsync = publish.mutateAsync
   const unpublishAsync = unpublish.mutateAsync
   const archiveAsync = archive.mutateAsync
@@ -145,13 +140,12 @@ export function useContentEntryApi<K extends ApiContentKind>(
             gcTime: 0,
           }),
         ),
-      submit: submitAsync,
       publish: publishAsync,
       unpublish: (expectedVersion, reason, confirmedActiveAppointments) => unpublishAsync({ expectedVersion, reason, confirmedActiveAppointments }),
       archive: (expectedVersion, reason, confirmedActiveAppointments) => archiveAsync({ expectedVersion, reason, confirmedActiveAppointments }),
       unarchive: unarchiveAsync,
     }),
-    [saveDraft, submitAsync, publishAsync, unpublishAsync, archiveAsync, unarchiveAsync, queryClient, kind, queryId, id, labels],
+    [saveDraft, publishAsync, unpublishAsync, archiveAsync, unarchiveAsync, queryClient, kind, queryId, id, labels],
   )
 }
 
@@ -179,7 +173,7 @@ export function useDuplicateContent<K extends ApiContentKind>(kind: K) {
   })
 }
 
-/** 永久刪除從未發布過的內容（主管）；expectedVersion 為列表上的草稿版本 */
+/** 永久刪除從未發布過的內容；expectedVersion 為列表上的草稿版本 */
 export function useDeleteContent(kind: ApiContentKind) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -196,7 +190,7 @@ export function useDeleteContent(kind: ApiContentKind) {
   })
 }
 
-/** 發布排序（主管） */
+/** 發布排序 */
 export function usePublishOrder(kind: ApiContentKind) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -204,7 +198,6 @@ export function usePublishOrder(kind: ApiContentKind) {
     onSuccess: () => {
       // 每筆的 version 都前進了：詳細快取一併作廢
       void queryClient.invalidateQueries({ queryKey: ['content', kind] })
-      void queryClient.invalidateQueries({ queryKey: contentKeys.review })
     },
   })
 }
@@ -229,7 +222,7 @@ export function useRevision<K extends ApiContentKind>(kind: K, id: string | unde
   })
 }
 
-/** 還原版本為新草稿（主管） */
+/** 還原版本為新草稿 */
 export function useRestoreRevision<K extends ApiContentKind>(kind: K, queryId: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -239,35 +232,6 @@ export function useRestoreRevision<K extends ApiContentKind>(kind: K, queryId: s
       storeEntry(queryClient, kind, queryId, entry)
       invalidateCollections(queryClient, kind)
       void queryClient.invalidateQueries({ queryKey: contentKeys.revisions(kind, entry.id) })
-    },
-  })
-}
-
-/* ---------- 待審 ---------- */
-
-const REVIEW_KINDS: readonly ApiContentKind[] = ['HOME', 'TEMPLE', 'SITE_SETTINGS', 'EVENT', 'SERVICE', 'DEITY', 'PRIEST']
-
-/** 各種內容的待審項目（送審版本即目前草稿），依最後編輯時間由舊到新 */
-export function useReviewQueue() {
-  return useQuery({
-    queryKey: contentKeys.review,
-    queryFn: async ({ signal }) => {
-      const lists = await Promise.all(
-        REVIEW_KINDS.map((kind) => fetchAllContent(kind, { pendingReview: true, sort: 'updatedAt', order: 'asc' }, signal, 2)),
-      )
-      return lists.flat().sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
-    },
-  })
-}
-
-/** 從待審清單發布（主管）；expectedVersion 為送審時的草稿版本 */
-export function usePublishFromReview<K extends ApiContentKind>(kind: K) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: { id: string; expectedVersion: number }) => publishContent(kind, input.id, input.expectedVersion),
-    onSuccess: (outcome) => {
-      storeEntry(queryClient, kind, outcome.entry.id, outcome.entry)
-      void queryClient.invalidateQueries({ queryKey: contentKeys.all })
     },
   })
 }

@@ -20,7 +20,7 @@ export default function RequireRole({ roles, children }: Props) {
   return (
     <ForbiddenState
       headingLevel="h1"
-      message={`這個頁面限${allowed}使用，您目前的角色是${ROLE_LABELS[admin.role]}。如需使用，請洽主管調整帳號權限。`}
+      message={`這個頁面限${allowed}使用，您的帳號目前是「${ROLE_LABELS[admin.role]}」。如需使用，請其他管理員在「管理員帳號」頁把您的帳號改為管理員。`}
     />
   )
 }

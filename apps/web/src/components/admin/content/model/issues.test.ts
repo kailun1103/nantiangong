@@ -18,7 +18,7 @@ import {
  * 發布、下架等被擋下時的問題清單與錯誤訊息：
  * - 欄位路徑轉成看得懂的欄位名稱；
  * - 仍被引用（首頁精選、宮廟主祀）時列出引用來源；
- * - 一般管理員按到主管限定的操作（403）時，提示改為送審。
+ * - 沒有權限的帳號按到管理員限定的操作（403）時，提示改用管理員帳號。
  */
 
 const labels = {
@@ -119,8 +119,9 @@ describe('issuesFromError（發布、下架被擋下時）', () => {
 describe('workflowErrorMessage', () => {
   const forbidden = new ApiError({ status: 403, code: 'FORBIDDEN', message: '沒有權限' })
 
-  it('主管限定的操作被拒時，提示一般管理員改為送審', () => {
-    expect(workflowErrorMessage(forbidden, true)).toContain('請送審後由主管處理')
+  it('管理員限定的操作被拒時，提示改用管理員帳號，不再提到送審或主管', () => {
+    expect(workflowErrorMessage(forbidden, true)).toBe('這項操作限管理員執行，您的帳號沒有權限，請改用管理員帳號。')
+    expect(workflowErrorMessage(forbidden, true)).not.toMatch(/送審|主管/)
     expect(workflowErrorMessage(forbidden, false)).toBe('沒有權限執行這個操作。')
   })
 

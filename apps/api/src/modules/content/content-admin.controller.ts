@@ -34,7 +34,7 @@ import {
 } from './dto/admin.dto'
 import { CONTENT_PAYLOAD_MODELS } from './dto/payloads.dto'
 
-// 後台內容管理：草稿、送審、發布、下架、封存、刪除（限從未發布）、版本、排序與預覽。主管操作以 @Roles('SUPERVISOR') 限定（ADMIN 回 403）
+// 後台內容管理：草稿、送審、發布、下架、封存、刪除（限從未發布）、版本、排序與預覽。管理員（SUPERVISOR）專屬操作以 @Roles('SUPERVISOR') 限定（舊的 ADMIN 回 403）
 @ApiTags('admin-content')
 @ApiExtraModels(...CONTENT_PAYLOAD_MODELS)
 @UseFilters(ContentErrorFilter)
@@ -72,7 +72,7 @@ export class ContentAdminController {
   @Post(':kind/publish-order')
   @HttpCode(HttpStatus.OK)
   @Roles('SUPERVISOR')
-  @ApiOperation({ summary: '主管發布排序：只複製目前公開 payload 改順序，不發布其他未審草稿；草稿順序同步更新並保留其他編輯' })
+  @ApiOperation({ summary: '管理員發布排序：只複製目前公開 payload 改順序，不發布其他未審草稿；草稿順序同步更新並保留其他編輯' })
   @ApiKindParam()
   @ApiDataResponse(PublishOrderResultDto)
   @ApiContentErrors(400, 401, 403, 404, 409)
@@ -141,7 +141,7 @@ export class ContentAdminController {
   @Post(':kind/:id/publish')
   @HttpCode(HttpStatus.OK)
   @Roles('SUPERVISOR')
-  @ApiOperation({ summary: '主管發布指定 expectedVersion 的草稿；未變更時回 UNCHANGED（已是目前版本）' })
+  @ApiOperation({ summary: '管理員發布指定 expectedVersion 的草稿；未變更時回 UNCHANGED（已是目前版本）' })
   @ApiKindParam()
   @ApiEntryIdParam()
   @ApiDataResponse(ContentPublishResultDto)
@@ -159,7 +159,7 @@ export class ContentAdminController {
   @Post(':kind/:id/unpublish')
   @HttpCode(HttpStatus.OK)
   @Roles('SUPERVISOR')
-  @ApiOperation({ summary: '主管下架（填原因），保留版本；仍被公開內容引用時回 CONTENT_IN_USE。單筆種類不可下架' })
+  @ApiOperation({ summary: '管理員下架（填原因），保留版本；仍被公開內容引用時回 CONTENT_IN_USE。單筆種類不可下架' })
   @ApiKindParam()
   @ApiEntryIdParam()
   @ApiDataResponse(ContentEntryDetailDto)
@@ -177,7 +177,7 @@ export class ContentAdminController {
   @Post(':kind/:id/archive')
   @HttpCode(HttpStatus.OK)
   @Roles('SUPERVISOR')
-  @ApiOperation({ summary: '主管封存（同時下架）；單筆種類不可封存' })
+  @ApiOperation({ summary: '管理員封存（同時下架）；單筆種類不可封存' })
   @ApiKindParam()
   @ApiEntryIdParam()
   @ApiDataResponse(ContentEntryDetailDto)
@@ -195,7 +195,7 @@ export class ContentAdminController {
   @Post(':kind/:id/unarchive')
   @HttpCode(HttpStatus.OK)
   @Roles('SUPERVISOR')
-  @ApiOperation({ summary: '主管解除封存，回到未發布的草稿，不直接公開' })
+  @ApiOperation({ summary: '管理員解除封存，回到未發布的草稿，不直接公開' })
   @ApiKindParam()
   @ApiEntryIdParam()
   @ApiDataResponse(ContentEntryDetailDto)
@@ -229,7 +229,7 @@ export class ContentAdminController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @Roles('SUPERVISOR')
   @ApiOperation({
-    summary: '主管永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）',
+    summary: '管理員永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）',
     description:
       '只限從未發布過（firstPublishedAt 為 null）的 SERVICE／EVENT／DEITY／PRIEST；發布過的請用下架或封存。' +
       '單筆種類或發布過回 409 INVALID_TRANSITION；仍被其他內容的目前草稿或公開版本引用回 409 CONTENT_IN_USE（附 error.references）；' +
@@ -290,7 +290,7 @@ export class ContentAdminController {
   @Post(':kind/:id/restore')
   @HttpCode(HttpStatus.OK)
   @Roles('SUPERVISOR')
-  @ApiOperation({ summary: '主管將指定版本還原為新工作草稿；不改公開內容，需重新發布' })
+  @ApiOperation({ summary: '管理員將指定版本還原為新工作草稿；不改公開內容，需重新發布' })
   @ApiKindParam()
   @ApiEntryIdParam()
   @ApiDataResponse(ContentEntryDetailDto)

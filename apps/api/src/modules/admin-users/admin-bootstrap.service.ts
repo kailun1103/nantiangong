@@ -23,7 +23,7 @@ export interface BootstrapResult {
 // bootstrap 之間互斥的 advisory lock 鍵（任意固定值）
 const BOOTSTRAP_LOCK_KEY = 74_210_301
 
-// 建立第一位主管（npm run admin:bootstrap）。沒有預設帳密；已有啟用中的主管時拒絕執行
+// 建立第一位管理員（npm run admin:bootstrap）。沒有預設帳密；已有啟用中的管理員（SUPERVISOR）時拒絕執行
 @Injectable()
 export class AdminBootstrapService {
   constructor(
@@ -64,7 +64,7 @@ export class AdminBootstrapService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BOOTSTRAP_LOCK_KEY})`
       const supervisors = await tx.adminUser.count({ where: { role: 'SUPERVISOR', status: 'ACTIVE' } })
       if (supervisors > 0) {
-        throw new AppError('CONFLICT', '已有啟用中的主管帳號，不能再執行 bootstrap；請由主管在後台邀請新帳號')
+        throw new AppError('CONFLICT', '已有啟用中的管理員帳號，不能再執行 bootstrap；請由現有的管理員在後台邀請新帳號')
       }
       const existing = await tx.adminUser.findUnique({ where: { emailNormalized: email }, select: { id: true } })
       if (existing !== null) throw new AppError('CONFLICT', '此電子郵件已有帳號，請改用其他電子郵件')

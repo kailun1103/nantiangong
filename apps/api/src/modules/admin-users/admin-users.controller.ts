@@ -8,7 +8,7 @@ import { ApiDataResponse, ApiErrorResponses, ApiPaginatedResponse } from '../../
 import { AdminUsersService } from './admin-users.service'
 import { AdminUserDto, AdminUserListQueryDto, InviteAdminUserDto, UpdateAdminUserDto } from './dto/admin-users.dto'
 
-// 帳號管理（全部限主管）。寄信失敗時回 502 MAIL_DELIVERY_FAILED，資料已保存，可重送
+// 帳號管理（全部限管理員 SUPERVISOR）。寄信失敗時回 502 MAIL_DELIVERY_FAILED，資料已保存，可重送
 @ApiTags('admin-users')
 @Roles('SUPERVISOR')
 @Controller('admin/users')
@@ -34,7 +34,7 @@ export class AdminUsersController {
 
   @RateLimit('public')
   @Post()
-  @ApiOperation({ summary: '邀請管理員（預設一般管理員；寄信失敗回 502，帳號仍保留為邀請中）' })
+  @ApiOperation({ summary: '邀請管理員（省略 role 時為 SUPERVISOR 管理員；寄信失敗回 502，帳號仍保留為邀請中）' })
   @ApiDataResponse(AdminUserDto, { status: 201 })
   @ApiErrorResponses(400, 401, 403, 409, 429)
   async invite(

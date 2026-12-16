@@ -19,7 +19,7 @@ interface Props {
 const control = 'h-11 w-full rounded-[2px] border border-line-strong bg-white px-3 focus-visible:border-vermilion'
 
 /**
- * 內容列表篩選：關鍵字、公開狀態、草稿狀態（未發布修改、待審）、封存、分類與活動日期。
+ * 內容列表篩選：關鍵字、公開狀態、草稿狀態（未發布修改）、封存、分類與活動日期。
  * 下拉與日期即時套用；關鍵字按「搜尋」或 Enter 才套用。
  */
 export default function ContentListFilters({ values, showCategory, showDates, active, onChange, onClear }: Props) {
@@ -71,7 +71,6 @@ export default function ContentListFilters({ values, showCategory, showDates, ac
           <select id={`${id}-draft`} value={values.draft} onChange={(e) => onChange({ draft: e.target.value })} className={`${control} mt-1.5`}>
             <option value="">全部</option>
             <option value="changes">有未發布修改</option>
-            <option value="review">待審</option>
           </select>
         </div>
         <div>

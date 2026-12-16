@@ -6,9 +6,9 @@ import { NEW_PASSWORD_MIN_LENGTH } from '../modules/auth/password-policy'
 import { runCli } from './cli-runner'
 
 /*
- * npm run admin:bootstrap：建立第一位主管。沒有預設帳密；已有啟用中的主管時拒絕。
+ * npm run admin:bootstrap：建立第一位管理員。沒有預設帳密；已有啟用中的管理員時拒絕。
  *   互動：npm run admin:bootstrap（依序輸入 Email、顯示名稱、密碼兩次；密碼不顯示）
- *   自動化：npm run admin:bootstrap -- --email a@example.com --display-name 主管 --password-stdin < password.txt
+ *   自動化：npm run admin:bootstrap -- --email a@example.com --display-name 管理員 --password-stdin < password.txt
  *     密碼從標準輸入的第一行讀取，不出現在指令參數或程序清單中
  * 資料庫位置依 DATABASE_URL（環境變數優先於根目錄 .env）
  */
@@ -117,7 +117,7 @@ runCli('admin:bootstrap', async ({ app, args }) => {
   const service = app.get(AdminBootstrapService)
 
   if (await service.hasActiveSupervisor()) {
-    throw new Error('已有啟用中的主管帳號，不能再執行 bootstrap；請由主管在後台邀請新帳號。')
+    throw new Error('已有啟用中的管理員帳號，不能再執行 bootstrap；請由現有的管理員在後台邀請新帳號。')
   }
 
   let email = options.email
@@ -135,7 +135,7 @@ runCli('admin:bootstrap', async ({ app, args }) => {
     }
     const prompter = new Prompter()
     try {
-      console.log('建立第一位主管帳號（輸入 Ctrl+C 取消）')
+      console.log('建立第一位管理員帳號（輸入 Ctrl+C 取消）')
       email ??= await prompter.ask('電子郵件：')
       displayName ??= await prompter.ask('顯示名稱：')
       password = await prompter.askHidden(`密碼（至少 ${NEW_PASSWORD_MIN_LENGTH} 個字元，不會顯示）：`)
@@ -153,7 +153,7 @@ runCli('admin:bootstrap', async ({ app, args }) => {
 
   try {
     const created = await service.bootstrap({ email, displayName, password })
-    console.log(`已建立主管帳號：${created.displayName}（${created.email}）。請到後台登入頁以此帳號登入。`)
+    console.log(`已建立管理員帳號：${created.displayName}（${created.email}）。請到後台登入頁以此帳號登入。`)
   } catch (error) {
     if (error instanceof AppError) throw new Error(error.message)
     throw error

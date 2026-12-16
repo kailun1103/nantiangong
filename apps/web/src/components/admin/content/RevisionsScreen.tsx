@@ -30,7 +30,7 @@ interface Props<K extends ApiContentKind> {
 
 const LIST_CONFIG = { filters: {} }
 
-/** 版本紀錄：版本號、來源、建立者與時間；與目前草稿比對、預覽，主管可還原為新草稿 */
+/** 版本紀錄：版本號、來源、建立者與時間；與目前草稿比對、預覽，並可還原為新草稿 */
 export default function RevisionsScreen<K extends ApiContentKind>({ apiKind, id }: Props<K>) {
   const query = useContentEntry(apiKind, id)
   const kind = kindFromApi(apiKind)
@@ -77,12 +77,12 @@ function Revisions<K extends ApiContentKind>({
     setRestoreError(undefined)
     try {
       await restore.mutateAsync({ id: entry.id, expectedVersion: entry.draftVersion, revisionId: restoring.id })
-      toast.success(`已將第 ${restoring.revisionNo} 版還原為新草稿`, '公開內容沒有改變；確認後請送審，由主管發布。')
+      toast.success(`已將第 ${restoring.revisionNo} 版還原為新草稿`, '公開內容沒有改變；確認內容後再發布。')
       setRestoring(null)
       navigate(backTo)
     } catch (error) {
       if (isEditConflict(error)) setRestoreError('草稿剛被其他人更新，頁面已重新載入最新狀態，請再確認一次。')
-      else if (isForbidden(error)) setRestoreError('還原版本限主管執行，您的帳號沒有權限。')
+      else if (isForbidden(error)) setRestoreError('還原版本限管理員執行，您的帳號沒有權限。')
       else setRestoreError(getErrorMessage(error))
     }
   }
@@ -114,14 +114,14 @@ function Revisions<K extends ApiContentKind>({
       <AdminPageHeader
         title={`${title}・版本紀錄`}
         back={{ to: backTo, label: '回到編輯頁' }}
-        description="明確儲存、送審、發布與發布排序都會留下版本。可與目前草稿比對、預覽當時的樣子；主管可以把舊版本還原為新草稿（公開內容不會立即改變）。"
+        description="按「儲存」、發布與發布排序都會留下版本。可與目前草稿比對、預覽當時的樣子，也可以把舊版本還原為新草稿（公開內容不會立即改變）。"
       />
 
       <QueryState
         query={revisions}
         isEmpty={(data) => data.items.length === 0}
         emptyTitle="還沒有版本紀錄"
-        emptyDescription={<p>在編輯頁按「儲存」、送審或發布後，會在這裡留下版本。</p>}
+        emptyDescription={<p>在編輯頁按「儲存」或發布後，會在這裡留下版本。</p>}
         loadingLabel="正在載入版本紀錄…"
       >
         {(data) => (
@@ -169,7 +169,7 @@ function Revisions<K extends ApiContentKind>({
         )}
       </QueryState>
 
-      {!isSupervisor && <p className="mt-4 text-[0.9375rem] text-ink-muted">還原舊版本限主管執行；需要時請聯絡主管。</p>}
+      {!isSupervisor && <p className="mt-4 text-[0.9375rem] text-ink-muted">這個帳號沒有還原版本的權限，請改用管理員帳號。</p>}
       {isSupervisor && entry.status.archived && <p className="mt-4 text-[0.9375rem] text-ink-muted">已封存的內容需先解除封存才能還原版本。</p>}
 
       <section id={panelId} aria-live="polite" className="mt-8">
@@ -181,7 +181,7 @@ function Revisions<K extends ApiContentKind>({
         title={restoring ? `把第 ${restoring.revisionNo} 版還原為新草稿？` : '還原版本'}
         description={
           <>
-            目前草稿會被第 {restoring?.revisionNo} 版的內容取代，官網的公開內容不會改變；還原後需送審並發布才會公開。
+            目前草稿會被第 {restoring?.revisionNo} 版的內容取代，官網的公開內容不會改變；還原後要再發布才會公開。
             目前草稿若有未建立版本的修改，還原後無法從版本紀錄找回，需要的話請先在編輯頁按「儲存」。
           </>
         }

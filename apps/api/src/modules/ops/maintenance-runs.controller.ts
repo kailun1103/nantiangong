@@ -14,7 +14,7 @@ export class MaintenanceRunsController {
   constructor(private readonly runs: MaintenanceRunsService) {}
 
   @Get('runs')
-  @ApiOperation({ summary: '最近的備份、還原與媒體匯入結果（主管）' })
+  @ApiOperation({ summary: '最近的備份、還原與媒體匯入結果（限管理員）' })
   @ApiPaginatedResponse(MaintenanceRunDto)
   @ApiErrorResponses(400, 401, 403)
   async list(@Query() query: MaintenanceRunQueryDto): Promise<PaginatedResponse<MaintenanceRunDto>> {

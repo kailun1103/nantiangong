@@ -130,6 +130,9 @@ export const FIELD_LABELS: Record<ApiContentKind, FieldLabels> = {
     bookingWindow: '預約窗口',
     'bookingWindow.startOffsetDays': '預約窗口・開始天數',
     'bookingWindow.days': '預約窗口・可預約天數',
+    headerTheme: '頂端列配色',
+    'headerTheme.preset': '頂端列配色',
+    'headerTheme.customColor': '頂端列自訂底色',
   },
 }
 

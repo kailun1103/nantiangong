@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { ApiError } from '../../../lib/api/errors'
 import { updateAdminUser, type AdminUser } from '../../../hooks/admin/accounts/api'
 import { renderWithProviders } from '../../../test-support/render'
 import EditUserDialog from './EditUserDialog'
@@ -39,6 +40,39 @@ const errorOf = (input: HTMLElement) => document.getElementById(`${input.id}-err
 function renderDialog() {
   return renderWithProviders(<EditUserDialog mode="displayName" user={USER} isSelf={false} onClose={() => undefined} onSaved={() => undefined} />)
 }
+
+describe('EditUserDialog 改為管理員', () => {
+  it('舊的一般管理員：說明目前與改後的權限，沒有角色選單；確認後以 SUPERVISOR 更新', async () => {
+    updateMock.mockResolvedValue({ ...USER, role: 'SUPERVISOR' })
+    const onSaved = vi.fn()
+    const { user } = renderWithProviders(<EditUserDialog mode="promote" user={USER} isSelf={false} onClose={() => undefined} onSaved={onSaved} />)
+    expect(screen.getByRole('heading', { name: '改為管理員：王小明' })).toBeTruthy()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByText('目前：一般管理員（不能發布）')).toBeTruthy()
+    expect(screen.getByText('改為：管理員')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: '改為管理員' }))
+    await waitFor(() => expect(updateMock).toHaveBeenCalledWith(USER.id, { role: 'SUPERVISOR' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+  })
+
+  it('已經是管理員：不呼叫 API，直接關閉', async () => {
+    const onClose = vi.fn()
+    const { user } = renderWithProviders(
+      <EditUserDialog mode="promote" user={{ ...USER, role: 'SUPERVISOR' }} isSelf={false} onClose={onClose} onSaved={() => undefined} />,
+    )
+    await user.click(screen.getByRole('button', { name: '改為管理員' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(updateMock).not.toHaveBeenCalled()
+  })
+
+  it('API 拒絕時對話框保持開啟並顯示原因', async () => {
+    updateMock.mockRejectedValue(new ApiError({ status: 403, code: 'FORBIDDEN', message: '此操作限管理員使用' }))
+    const { user } = renderWithProviders(<EditUserDialog mode="promote" user={USER} isSelf={false} onClose={() => undefined} onSaved={() => undefined} />)
+    await user.click(screen.getByRole('button', { name: '改為管理員' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('此操作限管理員使用')
+  })
+})
 
 describe('EditUserDialog 顯示名稱字數', () => {
   it('正規化後剛好 50 字：字數顯示 50／50、不提示並送出', async () => {

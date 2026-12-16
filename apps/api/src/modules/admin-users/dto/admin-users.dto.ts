@@ -16,7 +16,7 @@ const STATUS_VALUES = Object.values(AdminStatus)
 export const ADMIN_USER_SORT_KEYS = ['createdAt', 'updatedAt', 'displayName', 'email'] as const
 export type AdminUserSortKey = (typeof ADMIN_USER_SORT_KEYS)[number]
 
-// 主管可直接設定的帳號狀態；INVITED 只能由邀請產生
+// 管理員可直接設定的帳號狀態；INVITED 只能由邀請產生
 export const UPDATABLE_STATUS_VALUES = ['ACTIVE', 'DISABLED'] as const
 export type UpdatableAdminStatus = (typeof UPDATABLE_STATUS_VALUES)[number]
 
@@ -68,7 +68,11 @@ export class InviteAdminUserDto {
   @MaxLength(DISPLAY_NAME_MAX_LENGTH, { message: `顯示名稱請在 ${DISPLAY_NAME_MAX_LENGTH} 字以內` })
   displayName!: string
 
-  @ApiPropertyOptional({ enum: AdminRole, enumName: 'AdminRole', description: '省略時為一般管理員（ADMIN）' })
+  @ApiPropertyOptional({
+    enum: AdminRole,
+    enumName: 'AdminRole',
+    description: '省略時為管理員（SUPERVISOR）。後台只有一種身分；ADMIN 是舊的一般管理員（不能發布），僅為相容保留',
+  })
   @IsOptional()
   @IsIn(ROLE_VALUES, { message: '角色不正確' })
   role?: AdminRole

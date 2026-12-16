@@ -22,7 +22,7 @@ function entryStatus(dto: ContentDetailDto): EntryStatus {
     everPublished: dto.firstPublishedAt !== null,
     archived: dto.archivedAt !== null,
     hasUnpublishedChanges: dto.hasUnpublishedChanges,
-    // 送審後再編輯時後端會清除送審標記；「需重新送審」由編輯頁在存檔時偵測
+    // 舊的送審標記：後端仍會回傳，畫面已不顯示
     review: dto.review === null ? 'none' : 'pending',
     reviewRequestedAt: dto.review?.requestedAt ?? null,
     reviewRequestedByName: dto.review?.requestedBy?.displayName ?? null,

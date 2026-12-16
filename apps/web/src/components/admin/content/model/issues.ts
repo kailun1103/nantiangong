@@ -94,12 +94,12 @@ export class WorkflowBlockedError extends Error {
   }
 }
 
-/** 工作流程操作失敗時給使用者的訊息；supervisorOnly 表示這是主管限定的操作 */
+/** 工作流程操作失敗時給使用者的訊息；supervisorOnly 表示這是管理員（SUPERVISOR）限定的操作 */
 export function workflowErrorMessage(error: unknown, supervisorOnly: boolean): string {
   if (error instanceof WorkflowBlockedError) return error.message
   if (isContentInUse(error)) return CONTENT_IN_USE_HINT
   if (isForbidden(error)) {
-    return supervisorOnly ? '這項操作限主管執行，您的帳號沒有權限。如需發布或下架，請送審後由主管處理。' : '沒有權限執行這個操作。'
+    return supervisorOnly ? '這項操作限管理員執行，您的帳號沒有權限，請改用管理員帳號。' : '沒有權限執行這個操作。'
   }
   return getErrorMessage(error)
 }

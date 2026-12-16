@@ -35,7 +35,7 @@ export default function MaintenanceGuide() {
         操作說明
       </h2>
       <p className="mt-2 max-w-[48em] text-ink-soft">
-        以下指令請由具主管權限的維護者在網站主機（專案根目錄）的終端機執行，執行前需先啟動 Docker 的資料庫（npm run infra:up）。
+        以下指令請由負責網站主機的維護人員在主機（專案根目錄）的終端機執行，執行前需先啟動 Docker 的資料庫（npm run infra:up）。
         網頁不提供執行備份或還原的按鈕。
       </p>
       <ol className="mt-4 grid gap-4 lg:grid-cols-3">

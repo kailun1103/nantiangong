@@ -49,6 +49,17 @@ describe('requiredFieldIssues：各類內容發布前的必填欄位', () => {
     expect(paths(requiredFieldIssues(filled, null, false))).toEqual([])
   })
 
+  it('網站資訊：選了自訂配色就要有底色；其他配色不需要', () => {
+    const custom = (customColor: string) => payload('SITE_SETTINGS', { headerTheme: { preset: 'CUSTOM', customColor } })
+    expect(requiredFieldIssues(custom(''), null, false)).toContainEqual(issue('headerTheme.customColor', '請選擇自訂底色，或改用其他配色'))
+    expect(paths(requiredFieldIssues(custom('#3a2f2a'), null, false))).not.toContain('headerTheme.customColor')
+    const preset = payload('SITE_SETTINGS', { headerTheme: { preset: 'INK', customColor: '' } })
+    expect(paths(requiredFieldIssues(preset, null, false))).not.toContain('headerTheme.customColor')
+    // Cloudflare 預覽站檢查的是保存的草稿 JSON，之前存的草稿沒有這個欄位也不會出錯
+    const legacy = { ...payload('SITE_SETTINGS'), headerTheme: undefined } as unknown as ContentPayload
+    expect(paths(requiredFieldIssues(legacy, null, false))).not.toContain('headerTheme.customColor')
+  })
+
   it('神明與師父：名稱必填', () => {
     expect(requiredFieldIssues(payload('DEITY'), 'deity', true)).toEqual([{ path: 'name', category: 'MISSING', message: '請填寫神明名稱' }])
     expect(requiredFieldIssues(payload('DEITY', { name: '玄天上帝' }), 'deity', true)).toEqual([])

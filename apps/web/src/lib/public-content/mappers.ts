@@ -1,5 +1,6 @@
 import type { ApiSchemas } from '@nantiangong/contracts'
 import { facebookName } from '../facebook'
+import { DEFAULT_HEADER_THEME } from '../headerTheme'
 import { instagramHandle } from '../instagram'
 import type { PublicImage } from './image'
 import type {
@@ -107,6 +108,7 @@ export function toPublicSite(dto: SiteDto): PublicSite {
     info: toSiteInfo(dto.info),
     temple: toTempleSummary(dto.temple),
     seo: { siteTitle: dto.seo.siteTitle, description: dto.seo.description, ogImage: toImage(dto.seo.ogImage) },
+    headerTheme: dto.headerTheme ? { preset: dto.headerTheme.preset, customColor: dto.headerTheme.customColor } : { ...DEFAULT_HEADER_THEME },
   }
 }
 

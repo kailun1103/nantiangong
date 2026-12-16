@@ -19,6 +19,7 @@ import { PUBLIC_PAGE_HEADERS } from './lib/http'
 import { fetchPublicSite } from './lib/public-content/api.server'
 import { createQueryClient } from './lib/query/client'
 import { isNotFoundError, loadOrThrow } from './lib/routeErrors'
+import { SITE_COLORS, headerThemeColor } from './lib/headerTheme'
 import { buildPlaceOfWorshipJsonLd, errorMeta, findRootData, isRootLoaderData, siteTitleOf, toDescription, type RootLoaderData } from './lib/seo'
 import Footer from './components/layout/Footer'
 import Header from './components/layout/Header'
@@ -133,7 +134,8 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#FAF8F5" />
+        {/* 手機瀏覽器網址列顏色跟著頂端列；後台與錯誤畫面維持米白 */}
+        <meta name="theme-color" content={isAdmin ? SITE_COLORS.paper : headerThemeColor(root?.site?.headerTheme)} />
         <Meta />
         {!isTokenPage(pathname) && <FontLinks />}
         <Links />

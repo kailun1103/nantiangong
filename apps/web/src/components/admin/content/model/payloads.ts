@@ -1,3 +1,4 @@
+import type { HeaderThemePreset } from '../../../../lib/headerTheme'
 import type { RichTextDoc } from '../../../../lib/rich-text-editor/allowlist'
 import type { ContentMediaRef } from './media'
 
@@ -70,6 +71,16 @@ export interface SocialAccountInput {
   url: string
 }
 
+/** 官網頂端列配色的選項（與 lib/headerTheme 的 HeaderThemePreset 相同） */
+export const HEADER_THEME_PRESETS = ['PAPER', 'SAND', 'INK', 'VERMILION', 'CUSTOM'] as const satisfies readonly HeaderThemePreset[]
+
+/** 官網頂端列配色（含手機版選單）：四組預設底色，或自訂底色 */
+export interface SiteHeaderTheme {
+  preset: HeaderThemePreset
+  /** 自訂底色 #rrggbb（小寫）；尚未選擇為空字串。改回預設配色時保留，方便再切回自訂 */
+  customColor: string
+}
+
 export interface SiteSettingsPayload {
   kind: 'SITE_SETTINGS'
   phoneDisplay: string
@@ -86,6 +97,7 @@ export interface SiteSettingsPayload {
   privacyNotice: RichTextDoc | null
   bookingNotice: string
   bookingWindow: BookingWindow
+  headerTheme: SiteHeaderTheme
 }
 
 export interface ServicePayload {

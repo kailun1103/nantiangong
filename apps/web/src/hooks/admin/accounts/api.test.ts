@@ -79,8 +79,8 @@ describe('帳號管理（主管）', () => {
   })
 
   it('非主管操作時 API 回 403，錯誤原樣交給畫面顯示', async () => {
-    respond(403, { error: { code: 'FORBIDDEN', message: '限主管使用' } })
-    await expect(updateAdminUser('u-2', { role: 'SUPERVISOR' })).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN', message: '限主管使用' })
+    respond(403, { error: { code: 'FORBIDDEN', message: '此操作限管理員使用' } })
+    await expect(updateAdminUser('u-2', { role: 'SUPERVISOR' })).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN', message: '此操作限管理員使用' })
   })
 })
 

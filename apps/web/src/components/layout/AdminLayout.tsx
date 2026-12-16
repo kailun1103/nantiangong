@@ -5,6 +5,7 @@ import { ChevronDown, ExternalLink, LogOut, Menu, X } from 'lucide-react'
 import { getErrorMessage } from '../../lib/api/errors'
 import { ROLE_LABELS, type CurrentAdmin } from '../../lib/auth'
 import { useLogout } from '../../hooks/admin/useLogout'
+import PendingChangesButton from '../admin/content/publish-all/PendingChangesButton'
 import ConfirmDialog from '../admin/ui/ConfirmDialog'
 import { useToast } from '../admin/ui/useToast'
 import { hasUnsavedChanges } from '../admin/ui/useUnsavedChangesPrompt'
@@ -171,17 +172,20 @@ export default function AdminLayout({ admin, children }: Props) {
       {/* 手機頂列 */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper px-4 pt-[env(safe-area-inset-top,0px)] lg:hidden">
         <AdminBrand />
-        <button
-          ref={menuButtonRef}
-          type="button"
-          aria-expanded={menuOpen}
-          aria-controls={navId}
-          onClick={() => setMenuOpen((v) => !v)}
-          className="-mr-2 inline-flex size-11 items-center justify-center"
-        >
-          {menuOpen ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
-          <span className="sr-only">{menuOpen ? '關閉後台選單' : '開啟後台選單'}</span>
-        </button>
+        <div className="flex items-center gap-1">
+          <PendingChangesButton compact />
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls={navId}
+            onClick={() => setMenuOpen((v) => !v)}
+            className="-mr-2 inline-flex size-11 items-center justify-center"
+          >
+            {menuOpen ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
+            <span className="sr-only">{menuOpen ? '關閉後台選單' : '開啟後台選單'}</span>
+          </button>
+        </div>
       </header>
 
       {/* 選單：桌面為固定側欄；手機為頂列下方的全螢幕面板，收起時不可聚焦 */}
@@ -227,8 +231,9 @@ export default function AdminLayout({ admin, children }: Props) {
 
       {/* 手機選單開啟時內容欄被面板蓋住：設為 inert，Tab 不會跑到看不見的欄位（桌面寬度選單會自動收起） */}
       <div className="min-w-0" inert={menuOpen}>
-        {/* 桌面頂列：目前帳號、角色與登出（header 讓讀屏軟體可用 landmark 跳到這裡；與手機頂列同時只會顯示一個） */}
+        {/* 桌面頂列：發布變更、目前帳號、角色與登出（header 讓讀屏軟體可用 landmark 跳到這裡；與手機頂列同時只會顯示一個） */}
         <header className="hidden h-16 items-center justify-end gap-5 border-b border-line px-8 lg:flex">
+          <PendingChangesButton />
           <AccountSummary admin={admin} />
           {logoutButton}
         </header>

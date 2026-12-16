@@ -25,7 +25,7 @@ interface Props {
 }
 
 /**
- * 主管永久刪除從未發布過的內容（列表的「刪除」）。
+ * 永久刪除從未發布過的內容（列表的「刪除」）。
  * 沿用下架、封存與照片永久刪除的確認對話框：危險樣式、開啟時焦點在「取消」、失敗時保持開啟並顯示原因。
  */
 export default function DeleteContentDialog({ apiKind, itemLabel, target, onClose, onDeleted, onStale, fallbackFocusRef }: Props) {

@@ -63,7 +63,6 @@ function setup<K extends 'DEITY' | 'HOME'>(kind: K, queryId: string, entry: { id
   const keys = {
     detail: contentKeys.detail(kind, queryId),
     list: contentKeys.list(kind, { page: 1 }),
-    review: contentKeys.review,
     options: contentKeys.options(kind, ''),
     otherKind: contentKeys.list('EVENT', {}),
   }
@@ -75,21 +74,6 @@ function setup<K extends 'DEITY' | 'HOME'>(kind: K, queryId: string, entry: { id
 }
 
 describe('useContentEntryApi', () => {
-  it('送審成功：更新這一筆的快取，同種類的列表、待審與引用選單標記為過期，其他種類不動', async () => {
-    fetchMock.mockResolvedValue(json(200, { data: detail({ draftVersion: 7, review: { requestedVersion: 7, requestedBy: null, requestedAt: '2026-12-12T00:00:00.000Z' } }) }))
-    const { hook, queryClient, keys, invalidated } = setup('DEITY', 'entry-1', { id: 'entry-1', slugEditable: true, singleton: false })
-
-    await act(async () => {
-      await hook.result.current.submit(6)
-    })
-
-    expect(queryClient.getQueryData(keys.detail)).toMatchObject({ draftVersion: 7, status: { review: 'pending' } })
-    expect(invalidated(keys.list)).toBe(true)
-    expect(invalidated(keys.review)).toBe(true)
-    expect(invalidated(keys.options)).toBe(true)
-    expect(invalidated(keys.otherKind)).toBe(false)
-  })
-
   it('發布成功：所有內容快取都更新（公開內容改變會影響其他頁的引用選單）', async () => {
     fetchMock.mockResolvedValue(json(200, { data: { status: 'PUBLISHED', message: '已發布', revisionNo: 1, entry: detail({ hasUnpublishedChanges: false }) } }))
     const { hook, keys, invalidated } = setup('DEITY', 'entry-1', { id: 'entry-1', slugEditable: true, singleton: false })

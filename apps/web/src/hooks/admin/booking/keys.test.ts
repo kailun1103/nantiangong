@@ -42,7 +42,7 @@ describe('contentKeys（內容後台）', () => {
     expect(startsWith(contentKeys.list('EVENT', { page: 2 }), contentKeys.lists('EVENT'))).toBe(true)
     expect(startsWith(contentKeys.options('DEITY', 'MAIN'), ['content', 'DEITY', 'options'])).toBe(true)
     expect(startsWith(contentKeys.revisions('EVENT', 'e-1'), ['content', 'EVENT', 'revisions'])).toBe(true)
-    for (const key of [contentKeys.detail('EVENT', 'e-1'), contentKeys.review, contentKeys.singleton('HOME')]) {
+    for (const key of [contentKeys.detail('EVENT', 'e-1'), contentKeys.singleton('HOME')]) {
       expect(startsWith(key, contentKeys.all)).toBe(true)
     }
   })

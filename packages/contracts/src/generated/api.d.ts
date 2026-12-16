@@ -26,7 +26,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 主管：依目前篩選匯出 CSV
+         * 依目前篩選匯出 CSV（限管理員）
          * @description 使用與列表相同的篩選與排序（忽略分頁）；最多 5000 筆，超過回 400 VALIDATION_ERROR。UTF-8（含 BOM）、CRLF。
          */
         get: operations["adminAppointmentsExportCsv"];
@@ -228,7 +228,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 主管發布排序：只複製目前公開 payload 改順序，不發布其他未審草稿；草稿順序同步更新並保留其他編輯 */
+        /** 管理員發布排序：只複製目前公開 payload 改順序，不發布其他未審草稿；草稿順序同步更新並保留其他編輯 */
         post: operations["contentAdminPublishOrder"];
         delete?: never;
         options?: never;
@@ -248,7 +248,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * 主管永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）
+         * 管理員永久刪除從未發布過的多筆內容（連同草稿版本與引用紀錄）
          * @description 只限從未發布過（firstPublishedAt 為 null）的 SERVICE／EVENT／DEITY／PRIEST；發布過的請用下架或封存。單筆種類或發布過回 409 INVALID_TRANSITION；仍被其他內容的目前草稿或公開版本引用回 409 CONTENT_IN_USE（附 error.references）；SERVICE 已有預約時段或預約紀錄回 409 INVALID_TRANSITION；expectedVersion 不一致回 409 EDIT_CONFLICT。
          */
         delete: operations["contentAdminRemove"];
@@ -266,7 +266,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 主管封存（同時下架）；單筆種類不可封存 */
+        /** 管理員封存（同時下架）；單筆種類不可封存 */
         post: operations["contentAdminArchive"];
         delete?: never;
         options?: never;
@@ -351,7 +351,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 主管發布指定 expectedVersion 的草稿；未變更時回 UNCHANGED（已是目前版本） */
+        /** 管理員發布指定 expectedVersion 的草稿；未變更時回 UNCHANGED（已是目前版本） */
         post: operations["contentAdminPublish"];
         delete?: never;
         options?: never;
@@ -385,7 +385,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 主管將指定版本還原為新工作草稿；不改公開內容，需重新發布 */
+        /** 管理員將指定版本還原為新工作草稿；不改公開內容，需重新發布 */
         post: operations["contentAdminRestore"];
         delete?: never;
         options?: never;
@@ -453,7 +453,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 主管解除封存，回到未發布的草稿，不直接公開 */
+        /** 管理員解除封存，回到未發布的草稿，不直接公開 */
         post: operations["contentAdminUnarchive"];
         delete?: never;
         options?: never;
@@ -470,7 +470,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 主管下架（填原因），保留版本；仍被公開內容引用時回 CONTENT_IN_USE。單筆種類不可下架 */
+        /** 管理員下架（填原因），保留版本；仍被公開內容引用時回 CONTENT_IN_USE。單筆種類不可下架 */
         post: operations["contentAdminUnpublish"];
         delete?: never;
         options?: never;
@@ -505,7 +505,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 最近的備份、還原與媒體匯入結果（主管） */
+        /** 最近的備份、還原與媒體匯入結果（限管理員） */
         get: operations["maintenanceRunsList"];
         put?: never;
         post?: never;
@@ -565,7 +565,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * 永久刪除（主管；須先移入回收桶）
+         * 永久刪除（限管理員；須先移入回收桶）
          * @description 有引用回 409 MEDIA_IN_USE；備份或還原進行中回 409 MAINTENANCE_LOCKED；未在回收桶回 409 INVALID_TRANSITION。
          */
         delete: operations["adminMediaPurge"];
@@ -601,7 +601,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 從回收桶還原（主管） */
+        /** 從回收桶還原（限管理員） */
         post: operations["adminMediaRestore"];
         delete?: never;
         options?: never;
@@ -635,7 +635,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 移入回收桶（主管；有引用回 409 MEDIA_IN_USE） */
+        /** 移入回收桶（限管理員；有引用回 409 MEDIA_IN_USE） */
         post: operations["adminMediaTrash"];
         delete?: never;
         options?: never;
@@ -732,7 +732,7 @@ export interface paths {
         /** 帳號列表（篩選、分頁、邀請狀態與寄送結果） */
         get: operations["adminUsersList"];
         put?: never;
-        /** 邀請管理員（預設一般管理員；寄信失敗回 502，帳號仍保留為邀請中） */
+        /** 邀請管理員（省略 role 時為 SUPERVISOR 管理員；寄信失敗回 502，帳號仍保留為邀請中） */
         post: operations["adminUsersInvite"];
         delete?: never;
         options?: never;
@@ -1940,7 +1940,7 @@ export interface components {
             name: string;
             /** @description MAIN 主祀、COMPANION 陪祀、GUARDIAN 護法 */
             category: components["schemas"]["DeityCategory"];
-            /** @description 介紹（發布前由主管確認） */
+            /** @description 介紹（發布前由管理員確認） */
             description: components["schemas"]["RichTextDocDto"] | null;
             /** @description 照片（身分人工選定） */
             image: components["schemas"]["ImageRefDto"] | null;
@@ -2016,6 +2016,11 @@ export interface components {
              */
             email: string;
         };
+        /**
+         * @description PAPER 米白（預設）、SAND 淺米、INK 深墨、VERMILION 朱紅、CUSTOM 自訂底色
+         * @enum {string}
+         */
+        HeaderThemePreset: "PAPER" | "SAND" | "INK" | "VERMILION" | "CUSTOM";
         HomePayloadDto: {
             /**
              * @description 內容種類（discriminator） (enum property replaced by openapi-typescript)
@@ -2067,7 +2072,7 @@ export interface components {
              */
             email: string;
             displayName: string;
-            /** @description 省略時為一般管理員（ADMIN） */
+            /** @description 省略時為管理員（SUPERVISOR）。後台只有一種身分；ADMIN 是舊的一般管理員（不能發布），僅為相容保留 */
             role?: components["schemas"]["AdminRole"];
         };
         LivenessDto: {
@@ -2419,6 +2424,11 @@ export interface components {
             /** @description Facebook 粉絲專頁或個人檔案 https 網址 */
             url: string;
         };
+        PublicHeaderThemeDto: {
+            preset: components["schemas"]["HeaderThemePreset"];
+            /** @description 自訂底色（#RRGGBB 小寫）；只有 preset 為 CUSTOM 時有值 */
+            customColor: string | null;
+        };
         PublicHomeDto: {
             heroImage: components["schemas"]["PublicImageDto"] | null;
             /** @description 可含換行 */
@@ -2544,6 +2554,8 @@ export interface components {
             privacyNotice: components["schemas"]["RichTextDocDto"] | null;
             bookingNotice: string | null;
             bookingWindow: components["schemas"]["PublicBookingWindowDto"];
+            /** @description 頂端列配色；字與按鈕顏色由官網依底色搭配 */
+            headerTheme: components["schemas"]["PublicHeaderThemeDto"];
         };
         PublicSiteInfoDto: {
             /** @description 完整宮名 */
@@ -2799,6 +2811,15 @@ export interface components {
             /** @description Facebook 粉絲專頁或個人檔案網址（https）；草稿可為空字串，發布時必填 */
             url: string;
         };
+        SiteHeaderThemeDto: {
+            /**
+             * @description PAPER 米白（預設）、SAND 淺米、INK 深墨、VERMILION 朱紅、CUSTOM 自訂底色
+             * @default PAPER
+             */
+            preset: components["schemas"]["HeaderThemePreset"];
+            /** @description 自訂底色，例如「#3a2f2a」（小寫）；空字串表示未選；只有 preset 為 CUSTOM 時使用 */
+            customColor: string;
+        };
         SiteInstagramAccountDto: {
             /** @description 官網顯示在帳號旁的簡短說明，例如「南天宮」；可為空字串 */
             label: string;
@@ -2844,6 +2865,8 @@ export interface components {
             bookingNotice: string;
             /** @description 公開預約窗口；預約流程讀已發布版本 */
             bookingWindow: components["schemas"]["SiteBookingWindowDto"];
+            /** @description 官網頂端列配色（含手機版選單） */
+            headerTheme: components["schemas"]["SiteHeaderThemeDto"];
         };
         SlotActiveAppointmentDto: {
             /** Format: uuid */

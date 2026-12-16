@@ -49,14 +49,13 @@ const LIST_CONFIGS: Record<ContentKind, ListParamsConfig<ContentFilterKey>> = {
 
 const TITLE_HEADER: Record<ContentKind, string> = { events: '標題', services: '服務名稱', deities: '神明名稱', priests: '姓名' }
 
-/** 網址上的篩選 → API 查詢參數 */
+/** 網址上的篩選 → API 查詢參數（舊連結的 ?draft=review「待審」已取消，直接忽略） */
 function toApiQuery(params: ListParams<ContentFilterKey>): ContentListQuery {
   const { filters, sort } = params
   const query: ContentListQuery = { page: params.page, pageSize: params.pageSize }
   if (filters.q) query.q = filters.q
   if (filters.status === 'PUBLISHED' || filters.status === 'UNPUBLISHED') query.status = filters.status
   if (filters.draft === 'changes') query.hasUnpublishedChanges = true
-  if (filters.draft === 'review') query.pendingReview = true
   if (filters.archived === 'true') query.archived = true
   const category = DEITY_CATEGORIES.find((value) => value === filters.category)
   if (category) query.category = category
@@ -84,6 +83,9 @@ function ContentList({ kind }: { kind: ContentKind }) {
   const queryClient = useQueryClient()
   const apiKind = API_KIND_OF[kind]
   const list = useListParams(LIST_CONFIGS[kind])
+  // 只認得的草稿篩選才算數：舊連結的 ?draft=review 視同沒有篩選，下拉選單顯示「全部」
+  const filters = list.filters.draft === 'changes' ? list.filters : { ...list.filters, draft: '' }
+  const filtersActive = (Object.keys(FILTERS) as ContentFilterKey[]).some((key) => filters[key] !== FILTERS[key])
   const query = useContentList(apiKind, toApiQuery(list))
   const duplicate = useDuplicateContent(apiKind)
   const reorder = usePublishOrder(apiKind)
@@ -136,7 +138,7 @@ function ContentList({ kind }: { kind: ContentKind }) {
   async function duplicateEntry(row: ContentListItem) {
     try {
       const copy = await duplicate.mutateAsync(row.id)
-      toast.success('已複製為新草稿', '請修改日期與內容後送審。')
+      toast.success('已複製為新草稿', '請修改日期與內容後再發布。')
       navigate(editPath(kind, copy.id), { state: linkState })
     } catch (error) {
       toast.error('無法複製', isForbidden(error) ? '沒有權限執行這個操作。' : getErrorMessage(error))
@@ -178,7 +180,6 @@ function ContentList({ kind }: { kind: ContentKind }) {
       : []),
     { key: 'public', header: '公開狀態', cell: (row) => <ContentStatusBadges status={row.status} only="public" /> },
     { key: 'draft', header: '未發布修改', cell: (row) => <ContentStatusBadges status={row.status} only="draft" /> },
-    { key: 'review', header: '送審', cell: (row) => <ContentStatusBadges status={row.status} only="review" /> },
     {
       key: 'updatedAt',
       header: '最後編輯',
@@ -196,7 +197,11 @@ function ContentList({ kind }: { kind: ContentKind }) {
     <>
       <AdminPageHeader
         title={kindLabel}
-        description={import.meta.env.VITE_PRIVATE_PREVIEW ? "編輯內容會先存成草稿。主管發布後，只有私人預覽站會更新。" : "編輯內容會先存成草稿，官網不會立即改變；送審後由主管發布。已發布的內容可以繼續編輯新草稿，原本的公開內容不受影響。"}
+        description={
+          import.meta.env.VITE_PRIVATE_PREVIEW
+            ? '編輯內容會先存成草稿。發布後，只有私人預覽站會更新。'
+            : '編輯內容會先存成草稿，官網不會立即改變，發布後才會更新。已發布的內容可以繼續編輯新草稿，原本的公開內容不受影響。'
+        }
         actions={
           <>
             {isSupervisor && (
@@ -227,10 +232,10 @@ function ContentList({ kind }: { kind: ContentKind }) {
       )}
 
       <ContentListFilters
-        values={list.filters}
+        values={filters}
         showCategory={kind === 'deities'}
         showDates={kind === 'events'}
-        active={list.hasActiveFilters}
+        active={filtersActive}
         onChange={(values) => list.setFilters(values)}
         onClear={list.clearFilters}
       />
@@ -240,10 +245,10 @@ function ContentList({ kind }: { kind: ContentKind }) {
         <QueryState
           query={query}
           isEmpty={(data) => data.items.length === 0}
-          filtered={list.hasActiveFilters}
+          filtered={filtersActive}
           onClearFilters={list.clearFilters}
           emptyTitle={`還沒有${itemLabel}`}
-          emptyDescription={<p>新增後會先存成草稿，送審並由主管發布後才會出現在{siteName}。</p>}
+          emptyDescription={<p>新增後會先存成草稿，發布後才會出現在{siteName}。</p>}
           emptyAction={
             <Link to={newPath} state={linkState} className="btn btn-primary btn-sm">
               新增{itemLabel}

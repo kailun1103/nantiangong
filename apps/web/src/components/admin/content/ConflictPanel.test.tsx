@@ -18,7 +18,7 @@ const SERVER: ServerDraftSnapshot = {
   payload: { title: '中元普度', location: '本宮' },
   version: 5,
   updatedAt: '2026-12-11T06:30:00.000Z',
-  updatedByName: '主管甲',
+  updatedByName: '管理員甲',
 }
 
 interface Options {
@@ -47,7 +47,7 @@ describe('ConflictPanel 版本衝突', () => {
   it('以 alert 告知自動儲存已停止，列出伺服器最新草稿與逐欄差異', () => {
     renderPanel()
     const panel = screen.getByRole('alert', { name: '版本衝突：其他人已更新這份草稿，自動儲存已停止' })
-    expect(panel.textContent).toContain('伺服器最新草稿：v5，主管甲於 ')
+    expect(panel.textContent).toContain('伺服器最新草稿：v5，管理員甲於 ')
     expect(panel.textContent).toContain('共 1 個欄位不同。')
     const diff = within(panel).getByText('標題').closest('li')
     expect(diff?.textContent).toContain('伺服器最新版本中元普度')

@@ -42,7 +42,7 @@ function MainDeityField({ value, onChange, error, readOnly }: MainDeityFieldProp
           <Link to="/admin/content/deities" className="text-vermilion underline underline-offset-4">
             神明與護法
           </Link>
-          編輯；切換主祀需經主管發布才生效。
+          編輯；切換主祀要發布後才生效。
         </>
       }
     >

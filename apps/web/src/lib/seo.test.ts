@@ -52,6 +52,7 @@ function site(overrides: { phoneDisplay?: string; phoneHref?: string; templeName
     },
     temple: { principles: ['仁'], lineage: '正一道派', mainDeity: { name: '文衡聖帝', statueCount: 5, ancestralTemple: '祖廟' } },
     seo: { siteTitle: '測試宮｜主祀文衡聖帝', description: '網站預設描述', ogImage: overrides.ogImage === undefined ? image() : overrides.ogImage },
+    headerTheme: { preset: 'PAPER', customColor: null },
   }
 }
 

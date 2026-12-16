@@ -9,7 +9,7 @@ interface Props {
   submitLabel: string
   /** 送出中：按鈕停用、Esc 與關閉鈕不關閉 */
   pending?: boolean
-  /** 整體錯誤（例如最後一位主管、權限不足）；欄位錯誤請放在欄位旁 */
+  /** 整體錯誤（例如最後一位管理員、權限不足）；欄位錯誤請放在欄位旁 */
   error?: string | null
   onSubmit: () => void
   onClose: () => void

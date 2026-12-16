@@ -19,7 +19,7 @@ import {
   ValidateIf,
 } from 'class-validator'
 import type { ContentKind } from '../../../generated/prisma/enums'
-import { CONTENT_LIMITS, PHONE_TEL_PATTERN, TIME_PATTERN } from '../content-limits'
+import { CONTENT_LIMITS, HEADER_THEME_PRESETS, HEX_COLOR_PATTERN, PHONE_TEL_PATTERN, TIME_PATTERN, type HeaderThemePreset } from '../content-limits'
 import { IsHttpsUrlValue, IsCalendarDate } from './payload-decorators'
 import {
   ActionLinkDto,
@@ -259,6 +259,23 @@ export class SiteBookingWindowDto {
   days!: number
 }
 
+export class SiteHeaderThemeDto {
+  @ApiProperty({
+    enum: HEADER_THEME_PRESETS,
+    enumName: 'HeaderThemePreset',
+    default: 'PAPER',
+    description: 'PAPER 米白（預設）、SAND 淺米、INK 深墨、VERMILION 朱紅、CUSTOM 自訂底色',
+  })
+  @IsIn(HEADER_THEME_PRESETS, { message: '頂端列配色必須是米白、淺米、深墨、朱紅或自訂' })
+  preset!: HeaderThemePreset
+
+  @ApiProperty({ pattern: HEX_COLOR_PATTERN.source, description: '自訂底色，例如「#3a2f2a」（小寫）；空字串表示未選；只有 preset 為 CUSTOM 時使用' })
+  @IsString({ message: '自訂底色必須是文字' })
+  @ValidateIf((_object: object, value: unknown) => value !== '')
+  @Matches(HEX_COLOR_PATTERN, { message: '自訂底色必須是 # 加 6 位色碼，例如 #3a2f2a' })
+  customColor!: string
+}
+
 export class SiteSettingsPayloadDto {
   @KindLiteral('SITE_SETTINGS')
   kind!: 'SITE_SETTINGS'
@@ -338,6 +355,12 @@ export class SiteSettingsPayloadDto {
   @ValidateNested()
   @Type(() => SiteBookingWindowDto)
   bookingWindow!: SiteBookingWindowDto
+
+  @ApiProperty({ type: () => SiteHeaderThemeDto, description: '官網頂端列配色（含手機版選單）' })
+  @IsObject({ message: '頂端列配色格式不正確' })
+  @ValidateNested()
+  @Type(() => SiteHeaderThemeDto)
+  headerTheme!: SiteHeaderThemeDto
 }
 
 // ---------- SERVICE ----------
@@ -453,7 +476,7 @@ export class DeityPayloadDto {
   @IsIn(DEITY_CATEGORIES, { message: '分類必須是主祀、陪祀或護法' })
   category!: DeityCategory
 
-  @RichText('介紹（發布前由主管確認）')
+  @RichText('介紹（發布前由管理員確認）')
   description!: RichTextDocDto | null
 
   @NullableImage('照片（身分人工選定）')

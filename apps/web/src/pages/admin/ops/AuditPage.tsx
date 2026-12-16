@@ -94,7 +94,7 @@ export default function AuditPage() {
     ? AUDIT_CATEGORY_ORDER.filter((category) => ['appointment', 'slot', 'booking_service', 'account', 'content', 'media'].includes(category))
     : me.role === 'SUPERVISOR' ? AUDIT_CATEGORY_ORDER : ADMIN_AUDIT_CATEGORIES
   const { category, actorId, resourceType, resourceId, dateFrom, dateTo } = list.filters
-  // 網址帶了這個角色看不到的類型（例如一般管理員開 ?category=account）：下拉選單照實顯示並標示限主管，
+  // 網址帶了這個角色看不到的類型（例如舊的一般管理員開 ?category=account）：下拉選單照實顯示並標示限管理員，
   // 不要退回顯示「全部類型」而和下方的無權限畫面不一致
   const restrictedCategory = isAuditCategory(category) && !categories.includes(category) ? category : null
 
@@ -179,7 +179,7 @@ export default function AuditPage() {
         description={
           import.meta.env.VITE_PRIVATE_PREVIEW ? '查詢私人預覽站的內容、圖片及帳號操作。時間以台北時間顯示。' : <>
             查詢後台操作與預約處理紀錄，時間一律以台北時間顯示。紀錄只供查閱，不能編輯或刪除；不會記錄密碼、重設連結或 Cookie。
-            {me.role !== 'SUPERVISOR' && '一般管理員可查看預約、時段、預約服務、內容與媒體的紀錄；帳號、登入與維護紀錄限主管查看。'}
+            {me.role !== 'SUPERVISOR' && '您的帳號是舊的一般管理員，只能查看預約、時段、預約服務、內容與媒體的紀錄；帳號、登入與維護紀錄限管理員查看。'}
           </>
         }
       />
@@ -202,7 +202,7 @@ export default function AuditPage() {
               <option value="">全部類型</option>
               {restrictedCategory && (
                 <option value={restrictedCategory} disabled>
-                  {AUDIT_CATEGORY_LABELS[restrictedCategory]}（限主管）
+                  {AUDIT_CATEGORY_LABELS[restrictedCategory]}（限管理員）
                 </option>
               )}
               {categories.map((value) => (

@@ -1,4 +1,5 @@
 import { taipeiStartOfDay } from '../../common/time/taipei-time'
+import { HEADER_THEME_PRESETS, HEX_COLOR_PATTERN } from './content-limits'
 import { collectMediaRefs } from './content-refs'
 import { type PublicMediaInfo, toPublicImage } from './public-image'
 import type { RichTextDocDto, SeoDto } from './dto/common.dto'
@@ -9,6 +10,7 @@ import type {
   HomePayloadDto,
   PriestPayloadDto,
   ServicePayloadDto,
+  SiteHeaderThemeDto,
   SiteSettingsPayloadDto,
   TemplePayloadDto,
 } from './dto/payloads.dto'
@@ -16,6 +18,7 @@ import type {
   PublicDeityDto,
   PublicEventDetailDto,
   PublicEventSummaryDto,
+  PublicHeaderThemeDto,
   PublicHomeDto,
   PublicPriestDto,
   PublicSeoDto,
@@ -37,6 +40,19 @@ export interface PublicEntry<P extends ContentPayload> {
 }
 
 const MINUTE_MS = 60_000
+
+/**
+ * 頂端列配色。之前保存的網站資訊沒有這個欄位（Cloudflare 預覽站直接讀保存的 JSON，不補預設值），
+ * 自訂卻沒有合格色碼時也一樣：一律回到米白，官網維持原本的樣子。
+ */
+export function publicHeaderTheme(theme: SiteHeaderThemeDto | undefined): PublicHeaderThemeDto {
+  const paper: PublicHeaderThemeDto = { preset: 'PAPER', customColor: null }
+  if (theme === undefined || !HEADER_THEME_PRESETS.includes(theme.preset)) return paper
+  if (theme.preset !== 'CUSTOM') return { preset: theme.preset, customColor: null }
+  return typeof theme.customColor === 'string' && HEX_COLOR_PATTERN.test(theme.customColor)
+    ? { preset: 'CUSTOM', customColor: theme.customColor }
+    : paper
+}
 
 function nullIfBlank(value: string): string | null {
   const trimmed = value.trim()
@@ -236,6 +252,7 @@ export class PublicMapper {
       privacyNotice: richTextOrNull(settings.privacyNotice),
       bookingNotice: nullIfBlank(settings.bookingNotice),
       bookingWindow: { startOffsetDays: settings.bookingWindow.startOffsetDays, days: settings.bookingWindow.days },
+      headerTheme: publicHeaderTheme(settings.headerTheme as SiteHeaderThemeDto | undefined),
     }
   }
 }

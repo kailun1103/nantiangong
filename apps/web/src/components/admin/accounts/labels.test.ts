@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseFragmentToken } from '../../../hooks/admin/accounts/useFragmentToken'
 import type { AdminUser } from '../../../hooks/admin/accounts/api'
-import { displayNameLength, invitationSummary, looksLikeEmail, validateNewPassword } from './labels'
+import { ROLE_LABELS } from '../../../lib/auth'
+import { displayNameLength, invitationSummary, isLegacyAdmin, looksLikeEmail, ROLE_DESCRIPTIONS, validateNewPassword } from './labels'
 
 function user(overrides: Partial<AdminUser>): AdminUser {
   return {
@@ -58,6 +59,17 @@ describe('帳號表單規則', () => {
     expect(parseFragmentToken('#foo=1&token=xyz')).toBe('xyz')
     expect(parseFragmentToken('')).toBeNull()
     expect(parseFragmentToken('#token=')).toBeNull()
+  })
+
+  it('只有一種身分「管理員」；舊的一般管理員照實標示為不能發布', () => {
+    expect(ROLE_LABELS.SUPERVISOR).toBe('管理員')
+    expect(ROLE_LABELS.ADMIN).toBe('一般管理員（不能發布）')
+    expect(isLegacyAdmin(user({ role: 'ADMIN' }))).toBe(true)
+    expect(isLegacyAdmin(user({ role: 'SUPERVISOR' }))).toBe(false)
+    expect(ROLE_DESCRIPTIONS.ADMIN).toContain('不能發布')
+    for (const text of [...Object.values(ROLE_LABELS), ...Object.values(ROLE_DESCRIPTIONS)]) {
+      expect(text).not.toMatch(/主管|送審/)
+    }
   })
 
   it('邀請狀態摘要', () => {

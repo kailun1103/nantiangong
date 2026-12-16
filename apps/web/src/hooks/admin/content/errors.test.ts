@@ -74,6 +74,18 @@ describe('toContentApiError', () => {
     expect(error.futureActiveAppointments).toBe(3)
   })
 
+  it('私人預覽站把發布前檢查與預約數放在 error.details 裡，同樣讀得到', () => {
+    const error = toContentApiError(responseOf(409), {
+      error: {
+        code: 'PUBLISH_BLOCKED',
+        message: '發布前檢查未通過',
+        details: { issues: [{ path: '', category: 'REFERENCE', message: '請確認引用的圖片仍可使用，且相關內容都已發布' }], futureActiveAppointments: 2 },
+      },
+    })
+    expect(error.issues).toEqual([{ path: '', category: 'REFERENCE', message: '請確認引用的圖片仍可使用，且相關內容都已發布' }])
+    expect(error.futureActiveAppointments).toBe(2)
+  })
+
   it('巢狀 fieldErrors 攤平後與共用格式合併', () => {
     const error = toContentApiError(responseOf(400), {
       error: { code: 'VALIDATION_ERROR', message: '資料有誤', fieldErrors: { payload: { title: ['請填寫名稱'] } } },

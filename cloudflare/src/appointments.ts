@@ -442,7 +442,7 @@ async function list(db: D1Database, q: URLSearchParams) {
 }
 
 const CSV_HEADER = ['預約編號', '狀態', '服務', '申請時服務', '預約日期', '開始', '結束', '服務對象姓名', '電話', 'LINE ID', '民眾備註', '內部備註', '申請時間', '最後更新']
-// 主管匯出：與列表相同篩選；操作紀錄只記篩選範圍與筆數，不含個資或關鍵字內容
+// 管理員匯出：與列表相同篩選；操作紀錄只記篩選範圍與筆數，不含個資或關鍵字內容
 async function exportCsv(db: D1Database, actor: Actor, q: URLSearchParams) {
   if (actor.role !== 'SUPERVISOR') return forbidden()
   const input = readFilters(q)

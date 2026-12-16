@@ -34,6 +34,21 @@ function fill(displayName: string) {
   fireEvent.change(nameField(), { target: { value: displayName } })
 }
 
+describe('InviteDialog 只有一種身分', () => {
+  it('不提供角色選擇，新帳號一律以管理員（SUPERVISOR）邀請', async () => {
+    inviteMock.mockResolvedValue({ id: 'u-1', email: 'staff@example.test', displayName: '王小明' } as AdminUser)
+    const { user } = renderDialog()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByText(/一般管理員|主管/)).toBeNull()
+    expect(screen.getByText(/以管理員身分登入/)).toBeTruthy()
+    fill('王小明')
+
+    await user.click(screen.getByRole('button', { name: '送出邀請' }))
+    await waitFor(() => expect(inviteMock).toHaveBeenCalledTimes(1))
+    expect(inviteMock.mock.calls[0]?.[0]).toMatchObject({ role: 'SUPERVISOR' })
+  })
+})
+
 describe('InviteDialog 顯示名稱字數', () => {
   it('正規化後剛好 50 字：字數顯示 50／50、不提示並送出', async () => {
     const invited = { id: 'u-1', email: 'staff@example.test', displayName: NAME_50.normalize('NFC') } as AdminUser
@@ -45,7 +60,7 @@ describe('InviteDialog 顯示名稱字數', () => {
     await user.click(screen.getByRole('button', { name: '送出邀請' }))
     expect(errorOf(nameField())).toBeNull()
     await waitFor(() => expect(inviteMock).toHaveBeenCalledTimes(1))
-    expect(inviteMock.mock.calls[0]?.[0]).toEqual({ email: 'staff@example.test', displayName: NAME_50, role: 'ADMIN' })
+    expect(inviteMock.mock.calls[0]?.[0]).toEqual({ email: 'staff@example.test', displayName: NAME_50, role: 'SUPERVISOR' })
   })
 
   it('正規化後 51 字：字數顯示超過，送出時提示且不呼叫 API', async () => {

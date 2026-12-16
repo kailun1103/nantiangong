@@ -221,12 +221,36 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
       const result = await upload
       assert.equal(result.status(), 200)
       const image = (await result.json()).data.media
-      assert.equal(image.width, 960)
-      assert.equal(image.variants.length, 2)
+      // 截圖為 1280×720：四種尺寸都不放大，寬高記錄最大一張
+      assert.deepEqual(
+        image.variants.map((v) => [v.variant, v.width, v.height]),
+        [
+          ['w400', 400, 225],
+          ['w960', 960, 540],
+          ['w1600', 1280, 720],
+          ['w2400', 1280, 720],
+        ],
+      )
+      assert.deepEqual([image.width, image.height], [1280, 720])
+      assert.ok(image.previewUrl.endsWith('/w960'))
       assert.equal((await send(image.previewUrl, '')).status, 403)
       const file = await send(image.previewUrl)
       assert.equal(file.status, 200)
       assert.equal((await file.arrayBuffer()).byteLength, image.bytes)
+      for (const variant of image.variants) {
+        const res = await send(variant.url)
+        assert.equal(res.status, 200)
+        assert.equal((await res.arrayBuffer()).byteLength, variant.bytes)
+      }
+      // 尚未補上大圖的照片，大圖網址改送 960 的版本
+      await db.batch([
+        db.prepare("DELETE FROM thumbnails WHERE media_id=? AND variant='w2400'").bind(image.id),
+        db.prepare("DELETE FROM files WHERE media_id=? AND variant='w2400'").bind(image.id),
+      ])
+      const fallback = await send('/media/' + image.id + '/w2400')
+      assert.equal(fallback.status, 200)
+      assert.equal((await fallback.arrayBuffer()).byteLength, image.bytes)
+      assert.equal((await send('/media/' + image.id + '/w400')).status, 200)
       assert.equal((await send('/api/v1/admin/media/' + image.id + '/original')).status, 404)
       const item = (await (await send(base)).json()).data
       const payload = { ...item.draft, cover: { mediaId: image.id, alt: '測試圖片', focalX: 0.5, focalY: 0.5, zoom: 1 } }
@@ -238,12 +262,12 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
       await page.getByRole('button', { name: '發布', exact: true }).first().waitFor()
       await page.getByRole('link', { name: '管理員帳號', exact: true }).first().click()
       await page.getByText(otherEmail, { exact: true }).first().waitFor()
-      const change = page.getByRole('button', { name: /變更角色/ }).filter({ visible: true })
-      assert.equal(await change.count(), 2)
-      await page.locator('button:enabled').filter({ hasText: '變更角色' }).first().click()
-      await page.locator('dialog select[name=role]').selectOption('SUPERVISOR')
+      // 後台只有一種身分：只有舊的一般管理員那一列有「改為管理員」，自己那一列沒有
+      const promote = page.getByRole('button', { name: /^改為管理員/ }).filter({ visible: true })
+      assert.equal(await promote.count(), 1)
+      await page.getByRole('button', { name: '改為管理員 ' + otherEmail }).filter({ visible: true }).click()
       const updated = page.waitForResponse((r) => r.url().endsWith(profile) && r.request().method() === 'PATCH')
-      await page.getByRole('button', { name: '儲存', exact: true }).click()
+      await page.locator('dialog[open] button[type="submit"]').click()
       assert.equal((await updated).status(), 200)
       await page.goto(origin + '/admin/audit')
       await page.getByText('變更角色', { exact: true }).first().waitFor()
@@ -328,6 +352,40 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     const homepage = '/api/v1/admin/content/HOME/' + homeId
     const { draftVersion } = await read(homepage)
     assert.equal((await post(homepage + '/archive', { expectedVersion: draftVersion })).status, 409)
+  })
+  // 此時測試帳號已是管理員（SUPERVISOR），可以檢查與發布
+  await t.test('頂端列配色：舊資料維持米白；自訂底色可存檔、預覽、發布；格式不對不能存，沒選底色不能發布', async () => {
+    const theme = async () => (await read('/api/v1/public/site')).headerTheme
+    // 測試資料的網站資訊是加入配色前的格式（沒有 headerTheme）
+    assert.deepEqual(await theme(), { preset: 'PAPER', customColor: null })
+    const settings = rows.entries.find((e) => e.kind === 'SITE_SETTINGS')
+    const path = '/api/v1/admin/content/SITE_SETTINGS/' + settings.id
+    let { draftVersion: version, draft } = await read(path)
+    // 補上發布必填的聯絡資訊，只留配色可能不合格
+    draft = {
+      ...draft,
+      phoneDisplay: '02-1234-5678',
+      phoneTel: '+886212345678',
+      lineUrl: 'https://lin.ee/test',
+      address: { line1: '台北市測試區', line2: '測試路1號', floor: '' },
+      mapQuery: '台北市測試區測試路1號',
+      seo: { ...draft.seo, description: '測試' },
+    }
+    const save = async (headerTheme) => {
+      const res = await write(path + '/draft', { expectedVersion: version, payload: { ...draft, headerTheme } })
+      if (res.status === 200) version += 1
+      return res.status
+    }
+    for (const customColor of ['#3A5F8F', 'red']) assert.equal(await save({ preset: 'CUSTOM', customColor }), 400, customColor)
+    assert.equal(await save({ preset: 'GOLD', customColor: '' }), 400)
+    assert.equal(await save({ preset: 'CUSTOM', customColor: '' }), 200)
+    assert.ok((await read(path + '/publish-check')).issues.some((i) => i.path === 'headerTheme.customColor'))
+    assert.equal(await save({ preset: 'CUSTOM', customColor: '#1f4d3a' }), 200)
+    assert.deepEqual((await read(path + '/preview')).site.headerTheme, { preset: 'CUSTOM', customColor: '#1f4d3a' })
+    // 只存草稿，官網還是原本的樣子
+    assert.deepEqual(await theme(), { preset: 'PAPER', customColor: null })
+    assert.equal((await post(path + '/publish', { expectedVersion: version })).status, 200)
+    assert.deepEqual(await theme(), { preset: 'CUSTOM', customColor: '#1f4d3a' })
   })
   await t.test('預約：服務設定、時段、名額、重送保護、狀態、改期、複製、匯出與權限', async (st) => {
     const serviceEntry = rows.entries.find((e) => e.kind === 'SERVICE' && e.booking && rows.published.some(([, id]) => id === e.id))

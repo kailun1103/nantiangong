@@ -23,7 +23,6 @@ export interface ContentListQuery {
   q?: string
   status?: 'PUBLISHED' | 'UNPUBLISHED'
   hasUnpublishedChanges?: boolean
-  pendingReview?: boolean
   archived?: boolean
   category?: 'MAIN' | 'COMPANION' | 'GUARDIAN'
   dateFrom?: string
@@ -101,11 +100,6 @@ export async function saveContentDraft<K extends ApiContentKind>(
   return parseEntry(kind, body.data)
 }
 
-export async function submitContent<K extends ApiContentKind>(kind: K, id: string, expectedVersion: number) {
-  const body = await contentCall(apiClient.POST(`${BASE}/submit`, { ...path(kind, id), body: { expectedVersion } }))
-  return parseEntry(kind, body.data)
-}
-
 export async function publishContent<K extends ApiContentKind>(kind: K, id: string, expectedVersion: number) {
   const body = await contentCall(apiClient.POST(`${BASE}/publish`, { ...path(kind, id), body: { expectedVersion } }))
   return { entry: parseEntry(kind, body.data.entry), unchanged: body.data.status === 'UNCHANGED', message: body.data.message }
@@ -153,7 +147,7 @@ export async function unarchiveContent<K extends ApiContentKind>(kind: K, id: st
 }
 
 /**
- * 永久刪除（主管）：只限從未發布過的多筆內容，草稿與所有版本一併移除；成功回 204。
+ * 永久刪除：只限從未發布過的多筆內容，草稿與所有版本一併移除；成功回 204。
  * 發布過、仍被引用或 SERVICE 已有預約紀錄時回 409（INVALID_TRANSITION／CONTENT_IN_USE），版本不符回 EDIT_CONFLICT。
  */
 export async function deleteContent(kind: ApiContentKind, id: string, expectedVersion: number): Promise<void> {

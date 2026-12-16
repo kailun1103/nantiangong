@@ -21,6 +21,7 @@ function payloadOf(patch: Partial<SiteSettingsPayload> = {}): SiteSettingsPayloa
     privacyNotice: null,
     bookingNotice: '',
     bookingWindow: { startOffsetDays: 1, days: 30 },
+    headerTheme: { preset: 'PAPER', customColor: '' },
     ...patch,
   }
 }

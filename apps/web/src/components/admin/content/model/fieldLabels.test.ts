@@ -28,5 +28,7 @@ describe('FIELD_LABELS（欄位名稱）', () => {
     expect(labelForPath('bookingWindow.days', FIELD_LABELS.SITE_SETTINGS)).toBe('預約窗口・可預約天數')
     expect(labelForPath('instagramAccounts.1.url', FIELD_LABELS.SITE_SETTINGS)).toBe('Instagram 網址')
     expect(labelForPath('seo.ogImage', FIELD_LABELS.SITE_SETTINGS)).toBe('預設分享圖（OG）')
+    expect(labelForPath('headerTheme.customColor', FIELD_LABELS.SITE_SETTINGS)).toBe('頂端列自訂底色')
+    expect(labelForPath('headerTheme.preset', FIELD_LABELS.SITE_SETTINGS)).toBe('頂端列配色')
   })
 })

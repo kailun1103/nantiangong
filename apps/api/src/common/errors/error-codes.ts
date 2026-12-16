@@ -86,7 +86,7 @@ export const DEFAULT_ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   IDEMPOTENCY_CONFLICT: '此請求識別碼已用於不同內容，請重新送出',
   MEDIA_IN_USE: '此媒體仍被內容引用，無法刪除',
   CONTENT_IN_USE: '此內容仍被公開內容引用，請先更新引用來源後再操作',
-  LAST_SUPERVISOR: '必須至少保留一位啟用中的主管',
+  LAST_SUPERVISOR: '必須至少保留一位啟用中的管理員',
   SLOT_OVERLAP: '此時間與既有時段重疊',
   MEDIA_NOT_READY: '圖片尚未處理完成或已移除，請重新選擇',
   PUBLISH_BLOCKED: '尚有必填內容未完成，暫時無法發布',

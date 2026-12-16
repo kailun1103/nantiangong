@@ -87,7 +87,7 @@ function DisplayNameForm() {
       <FormField
         label="顯示名稱"
         required
-        description="顯示在後台與操作紀錄中。登入用的 Email 如需更換，請洽主管。"
+        description="顯示在後台與操作紀錄中。登入用的 Email 無法自行更換，如需更換請洽網站維護人員。"
         error={fieldError}
         count={{ value: length, max: DISPLAY_NAME_MAX_LENGTH }}
       >

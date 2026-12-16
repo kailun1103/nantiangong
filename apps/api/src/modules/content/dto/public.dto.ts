@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger'
 import { HOME_SECTION_TYPES, DEITY_CATEGORIES, type DeityCategory, type HomeSectionType } from './payloads.dto'
 import { RichTextDocDto } from './common.dto'
-import { CONTENT_LIMITS } from '../content-limits'
+import { CONTENT_LIMITS, HEADER_THEME_PRESETS, type HeaderThemePreset } from '../content-limits'
 
 /*
  * 公開 API 的 DTO：只含已發布版本的公開欄位。未確認（空白）的文字欄位為 null，官網顯示洽詢提示。
@@ -399,6 +399,14 @@ export class PublicBookingWindowDto {
   days!: number
 }
 
+export class PublicHeaderThemeDto {
+  @ApiProperty({ enum: HEADER_THEME_PRESETS, enumName: 'HeaderThemePreset' })
+  preset!: HeaderThemePreset
+
+  @ApiProperty({ type: 'string', nullable: true, description: '自訂底色（#RRGGBB 小寫）；只有 preset 為 CUSTOM 時有值' })
+  customColor!: string | null
+}
+
 export class PublicSiteDto {
   @ApiProperty({ type: () => PublicSiteInfoDto })
   info!: PublicSiteInfoDto
@@ -420,4 +428,7 @@ export class PublicSiteDto {
 
   @ApiProperty({ type: () => PublicBookingWindowDto })
   bookingWindow!: PublicBookingWindowDto
+
+  @ApiProperty({ type: () => PublicHeaderThemeDto, description: '頂端列配色；字與按鈕顏色由官網依底色搭配' })
+  headerTheme!: PublicHeaderThemeDto
 }

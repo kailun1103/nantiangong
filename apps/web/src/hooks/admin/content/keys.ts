@@ -8,5 +8,4 @@ export const contentKeys = {
   singleton: (kind: string) => ['content', kind, 'singleton'] as const,
   revisions: (kind: string, id: string) => ['content', kind, 'revisions', id] as const,
   revision: (kind: string, id: string, revisionId: string) => ['content', kind, 'revision', id, revisionId] as const,
-  review: ['content', 'review'] as const,
 }

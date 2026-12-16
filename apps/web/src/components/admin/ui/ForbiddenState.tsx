@@ -12,7 +12,7 @@ interface Props {
 /** 無權限（403 或角色不符）：明確說明原因，不顯示空白頁 */
 export default function ForbiddenState({
   title = '沒有權限查看這個頁面',
-  message = '這項功能限主管使用。如需使用，請洽主管調整帳號權限。',
+  message = '您的帳號沒有使用這項功能的權限。如需使用，請洽其他管理員協助調整帳號。',
   headingLevel,
 }: Props) {
   return (

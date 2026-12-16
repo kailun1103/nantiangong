@@ -16,10 +16,10 @@ import type { ServicePayload } from '../model/payloads'
 
 const MAX = CONTENT_LIMITS.service
 
-/** 預約設定摘要（唯讀）：開關在「服務預約設定」調整並留紀錄，不跟著介紹草稿送審、發布 */
+/** 預約設定摘要（唯讀）：開關在「服務預約設定」調整並留紀錄，不跟著介紹草稿發布 */
 function BookingSummary({ booking }: { booking: EntryBooking | null }) {
   return (
-    <FormSection title="預約設定" description="是否開放線上預約、是否只限特定日期，要到「服務預約設定」另外調整；不會跟著這份介紹草稿送審或發布。">
+    <FormSection title="預約設定" description="是否開放線上預約、是否只限特定日期，要到「服務預約設定」另外調整；不會跟著這份介紹草稿發布。">
       {booking ? (
         <div className="flex flex-col gap-4 border border-line bg-paper px-4 py-4">
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">

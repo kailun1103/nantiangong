@@ -17,7 +17,6 @@ export interface ContentEntryApi<P> {
   fetchLatest: () => Promise<ContentEntryView<P>>
   publishCheck: () => Promise<PublishCheck>
   impact: () => Promise<WithdrawImpact>
-  submit: (expectedVersion: number) => Promise<ContentEntryView<P>>
   publish: (expectedVersion: number) => Promise<PublishOutcome<P>>
   unpublish: (expectedVersion: number, reason: string, confirmedActiveAppointments: number | null) => Promise<ContentEntryView<P>>
   archive: (expectedVersion: number, reason: string, confirmedActiveAppointments: number | null) => Promise<ContentEntryView<P>>

@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { getErrorMessage, isApiError } from '../../../lib/api/errors'
-import type { AdminRole } from '../../../lib/auth'
+import { getErrorMessage, isApiError, type ApiError } from '../../../lib/api/errors'
 import type { AdminUser } from '../../../hooks/admin/accounts/api'
 import { useInviteAdminUser } from '../../../hooks/admin/accounts/useAdminUsers'
 import FormField from '../ui/FormField'
 import { focusFirstError, focusFirstErrorSoon, focusWhenReady } from '../ui/focusFirstError'
 import AccountDialog from './AccountDialog'
-import { DISPLAY_NAME_MAX_LENGTH, displayNameLength, isAdminRole, looksLikeEmail, ROLE_OPTIONS } from './labels'
+import { DISPLAY_NAME_MAX_LENGTH, displayNameLength, looksLikeEmail } from './labels'
 
 interface Props {
   open: boolean
@@ -20,17 +19,20 @@ interface Props {
 interface Errors {
   email?: string
   displayName?: string
-  role?: string
+}
+
+/** 只有 Email、顯示名稱兩個欄位；其他欄位的錯誤（例如角色）改在對話框下方整體顯示，不會看不到 */
+function hasVisibleFieldErrors(error: unknown): error is ApiError {
+  return isApiError(error) && Boolean(error.fieldErrors.email || error.fieldErrors.displayName)
 }
 
 /**
- * 邀請管理員：Email、顯示名稱、角色（預設一般管理員）。
+ * 邀請管理員：Email、顯示名稱。後台只有一種身分，新帳號一律是管理員（SUPERVISOR），不提供角色選擇。
  * 父元件每次開啟時換 key，讓欄位從空白開始；關閉時保持掛載，焦點才能回到觸發按鈕。
  */
 export default function InviteDialog({ open, onClose, onInvited, onMailFailed }: Props) {
   const [email, setEmail] = useState('')
   const [displayName, setDisplayName] = useState('')
-  const [role, setRole] = useState<AdminRole>('ADMIN')
   const [errors, setErrors] = useState<Errors>({})
   const mutation = useInviteAdminUser()
 
@@ -52,7 +54,7 @@ export default function InviteDialog({ open, onClose, onInvited, onMailFailed }:
       return
     }
     mutation.mutate(
-      { email: trimmedEmail, displayName: trimmedName, role },
+      { email: trimmedEmail, displayName: trimmedName, role: 'SUPERVISOR' },
       {
         onSuccess: (user) => onInvited(user),
         onError: (error) => {
@@ -60,8 +62,8 @@ export default function InviteDialog({ open, onClose, onInvited, onMailFailed }:
             onMailFailed(trimmedEmail, error.message)
             return
           }
-          if (isApiError(error) && Object.keys(error.fieldErrors).length > 0) {
-            setErrors({ email: error.fieldErrors.email, displayName: error.fieldErrors.displayName, role: error.fieldErrors.role })
+          if (hasVisibleFieldErrors(error)) {
+            setErrors({ email: error.fieldErrors.email, displayName: error.fieldErrors.displayName })
             focusFirstErrorSoon(() => document.querySelector<HTMLDialogElement>('dialog[open]'))
             return
           }
@@ -71,7 +73,7 @@ export default function InviteDialog({ open, onClose, onInvited, onMailFailed }:
     )
   }
 
-  const hasFieldErrors = isApiError(mutation.error) && Object.keys(mutation.error.fieldErrors).length > 0
+  const hasFieldErrors = hasVisibleFieldErrors(mutation.error)
   const generalError =
     mutation.error && !hasFieldErrors && !(isApiError(mutation.error) && mutation.error.code === 'MAIL_DELIVERY_FAILED')
       ? getErrorMessage(mutation.error)
@@ -81,7 +83,7 @@ export default function InviteDialog({ open, onClose, onInvited, onMailFailed }:
     <AccountDialog
       open={open}
       title="邀請管理員"
-      description="對方會收到 24 小時內有效的邀請信，開啟連結設定密碼後即可登入。"
+      description="對方會收到 24 小時內有效的邀請信，開啟連結設定密碼後，就能以管理員身分登入後台。"
       submitLabel="送出邀請"
       pending={mutation.isPending}
       error={generalError}
@@ -122,31 +124,6 @@ export default function InviteDialog({ open, onClose, onInvited, onMailFailed }:
             }}
             className="field"
           />
-        )}
-      </FormField>
-      <FormField
-        label="角色"
-        required
-        error={errors.role}
-        description={ROLE_OPTIONS.find((option) => option.value === role)?.description}
-      >
-        {(control) => (
-          <select
-            {...control}
-            name="role"
-            value={role}
-            disabled={mutation.isPending}
-            onChange={(e) => {
-              if (isAdminRole(e.target.value)) setRole(e.target.value)
-            }}
-            className="field"
-          >
-            {ROLE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
         )}
       </FormField>
     </AccountDialog>

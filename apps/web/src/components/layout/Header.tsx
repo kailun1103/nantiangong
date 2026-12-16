@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties }
 import { Link, NavLink, useLocation } from 'react-router'
 import { Menu, MessageCircle, X } from 'lucide-react'
 import { navItems } from '../../data/site'
-import { useSiteInfo } from '../../hooks/useSiteInfo'
+import { useOptionalPublicSite, useSiteInfo } from '../../hooks/useSiteInfo'
+import { headerThemeStyle, resolveHeaderTheme } from '../../lib/headerTheme'
 import BrandMark from './BrandMark'
 import NewWindowHint from '../ui/NewWindowHint'
 
@@ -25,6 +26,8 @@ function placeMenuBelowHeader(header: HTMLElement | null, menu: HTMLElement | nu
 
 export default function Header() {
   const contact = useSiteInfo()
+  // 後台設定的頂端列配色：在頂端列上覆寫全站顏色變數，裡面的印章、選單、按鈕一起換色；米白不覆寫
+  const themeStyle = headerThemeStyle(resolveHeaderTheme(useOptionalPublicSite()?.headerTheme))
   const [open, setOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -78,7 +81,8 @@ export default function Header() {
   return (
     <header
       ref={headerRef}
-      className={`site-header sticky z-40 border-b bg-paper transition-colors duration-300 ${
+      style={themeStyle}
+      className={`site-header sticky z-40 border-b bg-paper text-ink transition-colors duration-300 ${
         scrolled || open ? 'border-line' : 'border-transparent'
       }`}
     >

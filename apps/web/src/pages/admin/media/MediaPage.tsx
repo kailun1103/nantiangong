@@ -105,7 +105,7 @@ export default function MediaPage() {
       {!inTrash && <MediaUploader />}
       {inTrash && (
         <p className="mb-4 border-l-2 border-gold bg-paper-2 px-4 py-3 text-ink-soft">
-          回收桶內的照片不會出現在選圖清單。主管可以還原，或在詳細頁永久刪除（無法復原）。
+          回收桶內的照片不會出現在選圖清單。可以在詳細頁還原，或永久刪除（無法復原）。
         </p>
       )}
 

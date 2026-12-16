@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import {
   CONTENT_LIMITS as l,
+  DEFAULT_HEADER_THEME,
+  HEADER_THEME_PRESETS,
+  HEX_COLOR_PATTERN,
   PHONE_TEL_PATTERN,
   SLUG_PATTERN,
   TIME_PATTERN,
@@ -132,6 +135,13 @@ export const payloadSchema = z.discriminatedUnion('kind', [
       startOffsetDays: integer(l.bookingWindow.startOffsetMax),
       days: integer(l.bookingWindow.daysMax).min(1),
     }),
+    // 後來加的欄位：之前保存的網站資訊沒有它，視為米白
+    headerTheme: z
+      .strictObject({
+        preset: z.enum(HEADER_THEME_PRESETS),
+        customColor: z.union([z.literal(''), z.string().regex(HEX_COLOR_PATTERN)]),
+      })
+      .default({ ...DEFAULT_HEADER_THEME }),
   }),
 ])
 const slug = z.string().max(l.slug).regex(SLUG_PATTERN).optional()

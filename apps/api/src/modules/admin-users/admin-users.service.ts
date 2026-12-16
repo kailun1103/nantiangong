@@ -48,7 +48,7 @@ const USER_SELECT = {
 
 type UserRow = Prisma.AdminUserGetPayload<{ select: typeof USER_SELECT }>
 
-// 主管的帳號管理：列表、邀請、重送邀請、修改顯示名稱／角色／狀態、撤銷登入；全部寫入稽核
+// 管理員（SUPERVISOR）的帳號管理：列表、邀請、重送邀請、修改顯示名稱／角色／狀態、撤銷登入；全部寫入稽核
 @Injectable()
 export class AdminUsersService {
   constructor(
@@ -96,7 +96,8 @@ export class AdminUsersService {
   async invite(actor: AuthenticatedUser, dto: InviteAdminUserDto, requestId: string): Promise<AdminUserDto> {
     const email = normalizeEmail(dto.email)
     const displayName = normalizeDisplayName(dto.displayName)
-    const role: AdminRole = dto.role ?? 'ADMIN'
+    // 後台只有一種身分「管理員」：未指定時一律是 SUPERVISOR（仍接受明確指定，維持 API 相容）
+    const role: AdminRole = dto.role ?? 'SUPERVISOR'
     if (displayName === '') throw AppError.validation({ displayName: ['請輸入顯示名稱'] })
 
     let created: { userId: string; issued: IssuedToken }
@@ -184,7 +185,7 @@ export class AdminUsersService {
       const wasActiveSupervisor = current.role === 'SUPERVISOR' && current.status === 'ACTIVE'
       const staysActiveSupervisor = nextRole === 'SUPERVISOR' && nextStatus === 'ACTIVE'
       if (wasActiveSupervisor && !staysActiveSupervisor && (await countOtherActiveSupervisors(tx, userId)) === 0) {
-        throw new AppError('LAST_SUPERVISOR', '必須至少保留一位啟用中的主管，請先讓其他主管完成啟用後再變更此帳號')
+        throw new AppError('LAST_SUPERVISOR', '必須至少保留一位啟用中的管理員，請先讓其他管理員完成啟用後再變更此帳號')
       }
 
       const roleChanged = nextRole !== current.role

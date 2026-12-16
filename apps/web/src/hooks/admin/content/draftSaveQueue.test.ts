@@ -150,7 +150,7 @@ describe('DraftSaveQueue', () => {
     expect(queue.getSnapshot().version).toBe(6)
   })
 
-  it('送審、發布回報版本衝突：停止自動寫入，等待中的儲存回報衝突，之後的 flush 也直接回報衝突', async () => {
+  it('發布、下架回報版本衝突：停止自動寫入，等待中的儲存回報衝突，之後的 flush 也直接回報衝突', async () => {
     const server = createServer()
     const queue = createQueue(server)
     queue.edit('a')

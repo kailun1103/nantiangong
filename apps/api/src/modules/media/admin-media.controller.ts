@@ -191,7 +191,7 @@ export class AdminMediaController {
   @Roles('SUPERVISOR')
   @Post(':id/trash')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '移入回收桶（主管；有引用回 409 MEDIA_IN_USE）' })
+  @ApiOperation({ summary: '移入回收桶（限管理員；有引用回 409 MEDIA_IN_USE）' })
   @ApiDataResponse(MediaDetailDto)
   @ApiErrorResponses(401, 403, 404, 409)
   async trash(
@@ -205,7 +205,7 @@ export class AdminMediaController {
   @Roles('SUPERVISOR')
   @Post(':id/restore')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '從回收桶還原（主管）' })
+  @ApiOperation({ summary: '從回收桶還原（限管理員）' })
   @ApiDataResponse(MediaDetailDto)
   @ApiErrorResponses(401, 403, 404)
   async restore(
@@ -220,7 +220,7 @@ export class AdminMediaController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: '永久刪除（主管；須先移入回收桶）',
+    summary: '永久刪除（限管理員；須先移入回收桶）',
     description: '有引用回 409 MEDIA_IN_USE；備份或還原進行中回 409 MAINTENANCE_LOCKED；未在回收桶回 409 INVALID_TRANSITION。',
   })
   @ApiNoContentResponse({ description: '已永久刪除' })
@@ -236,7 +236,7 @@ export class AdminMediaController {
 
 function uploadMessage(media: MediaDetailDto, duplicate: boolean): string {
   if (duplicate) {
-    if (media.trashedAt !== null) return `相同的檔案已在媒體庫的回收桶中（${media.title}），請主管還原後使用`
+    if (media.trashedAt !== null) return `相同的檔案已在媒體庫的回收桶中（${media.title}），請到回收桶還原後再使用`
     return `相同的檔案已在媒體庫中（${media.title}），未重複建立`
   }
   if (media.status === MediaStatus.READY) return '上傳完成'

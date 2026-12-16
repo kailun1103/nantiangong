@@ -17,7 +17,7 @@ interface Props {
 }
 
 /**
- * 主管匯出 CSV：先顯示匯出範圍、筆數與上限，確認後才下載。
+ * 管理員匯出 CSV：先顯示匯出範圍、筆數與上限，確認後才下載。
  * 檔案含個資；匯出動作由 API 寫入操作紀錄。超過上限時請縮小篩選範圍。
  */
 export default function ExportPanel({ scope, query, total }: Props) {
@@ -38,7 +38,7 @@ export default function ExportPanel({ scope, query, total }: Props) {
     <section aria-labelledby="export-title" className="mb-6 flex flex-col gap-3 border border-line px-4 py-4 md:flex-row md:items-center md:justify-between md:px-5">
       <div className="min-w-0">
         <h2 id="export-title" className="font-sans text-base font-medium tracking-normal">
-          匯出 CSV（主管）
+          匯出 CSV
         </h2>
         <p className="mt-1 text-[0.9375rem] text-ink-soft">
           範圍：{scope.length > 0 ? scope.join('；') : '全部預約'}
