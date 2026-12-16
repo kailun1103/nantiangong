@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MetaDescriptor } from 'react-router'
 import { toChineseNumber, describeTemple } from './public-content/format'
-import { pickOgImage, toImageStyle, toObjectPosition, toSrcSet, type PublicImage } from './public-content/image'
+import { hasHeroVariant, pickOgImage, toImageStyle, toObjectPosition, toSrcSet, toWideSrcSet, withoutHeroVariants, type PublicImage } from './public-content/image'
 import type { PublicSite } from './public-content/types'
 import { buildPlaceOfWorshipJsonLd, errorMeta, pageMeta, toDescription, type RootLoaderData } from './seo'
 
@@ -183,6 +183,39 @@ describe('回應式圖片', () => {
     expect(toImageStyle({ focalX: 0.3, focalY: 0.7, zoom: 1.5 })).toEqual({ objectPosition: '30% 70%', transformOrigin: '30% 70%', scale: '1.5' })
     expect(toImageStyle({ focalX: 0.5, focalY: 0.5, zoom: 9 })).toMatchObject({ scale: '3' })
     expect(toImageStyle({ focalX: 0.5, focalY: 0.5, zoom: Number.NaN })).toEqual({ objectPosition: '50% 50%' })
+  })
+
+  it('首頁主視覺：srcset 含高解析整張圖 hero-full-*；4:3 橫幅另成一組，同樣略過不安全網址', () => {
+    const value = image({
+      srcSet: [
+        { url: '/media/a/w400', width: 400 },
+        { url: '/media/a/hero-full-2400', width: 2400 },
+        { url: '/media/a/w1600', width: 1599 },
+      ],
+      wideSrcSet: [
+        { url: '/media/a/hero-0380-3840', width: 3840 },
+        { url: '//evil.example/x', width: 2880 },
+        { url: '/media/a/hero-0380-1920', width: 1920 },
+        { url: '/media/a/hero-0380-1920b', width: 1920 },
+      ],
+    })
+    expect(toSrcSet(value)).toBe('/media/a/w400 400w, /media/a/w1600 1599w, /media/a/hero-full-2400 2400w')
+    expect(toWideSrcSet(value)).toBe('/media/a/hero-0380-1920 1920w, /media/a/hero-0380-3840 3840w')
+    expect(toWideSrcSet(image())).toBe('')
+    // 分享預覽圖仍挑一般衍生圖（≥1200 中最小的一張）
+    expect(pickOgImage(value)?.path).toBe('/media/a/w1600')
+  })
+
+  it('高解析版（hero-*）的網址判斷與移除：只認衍生圖名稱的格式', () => {
+    expect(hasHeroVariant('/media/a/hero-full-2400')).toBe(true)
+    expect(hasHeroVariant('/media/a/hero-0380-5046')).toBe(true)
+    expect(hasHeroVariant('/media/a/w400 400w, /media/a/hero-full-2400 2400w')).toBe(true)
+    expect(hasHeroVariant('/media/a/w2400')).toBe(false)
+    expect(hasHeroVariant('/media/hero-x/w960')).toBe(false)
+    expect(hasHeroVariant('/media/a/hero-full-2400x')).toBe(false)
+    const value = image({ srcSet: [{ url: '/media/a/w1600', width: 1599 }, { url: '/media/a/hero-full-2400', width: 2400 }] })
+    expect(withoutHeroVariants(value).srcSet).toEqual([{ url: '/media/a/w1600', width: 1599 }])
+    expect(value.srcSet).toHaveLength(2)
   })
 
   it('沒有 ≥1200 的衍生圖時取最大的一張', () => {

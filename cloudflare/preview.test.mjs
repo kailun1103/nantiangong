@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFile, readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { createHash, randomBytes } from 'node:crypto'
 import { Miniflare, convertV4MiniflareOptions, Response as MFResponse } from 'miniflare'
 import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import { chromium } from '@playwright/test'
@@ -12,6 +13,7 @@ const origin = 'https://preview.example.invalid'
 const issuer = 'https://previewtest.cloudflareaccess.com'
 const aud = 'preview-test-only'
 const header = 'Cf-Access-Jwt-Assertion'
+const sha = (buf) => createHash('sha256').update(buf).digest('hex')
 
 test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
   const { privateKey, publicKey } = await generateKeyPair('RS256')
@@ -386,6 +388,148 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     assert.deepEqual(await theme(), { preset: 'PAPER', customColor: null })
     assert.equal((await post(path + '/publish', { expectedVersion: version })).status, 200)
     assert.deepEqual(await theme(), { preset: 'CUSTOM', customColor: '#1f4d3a' })
+  })
+  await t.test('首頁主視覺高解析版：讀取、缺少時 404、公開資料與草稿預覽、永久刪除一併清除', async () => {
+    // 與預覽站實際首頁照片相同的 1599×2400 直式照片；一般衍生圖只存 w960，其餘只列在照片資訊
+    const id = crypto.randomUUID()
+    const now = new Date().toISOString()
+    const variants = [
+      ['w400', 266, 400],
+      ['w960', 639, 960],
+      ['w1600', 1066, 1600],
+      ['w2400', 1599, 2400],
+    ].map(([variant, width, height]) => ({ variant, width, height, bytes: 1000, url: '/media/' + id + '/' + variant }))
+    const detail = {
+      id,
+      width: 1599,
+      height: 2400,
+      originalFilename: 'hero-test.jpg',
+      title: '主視覺測試',
+      mime: 'image/webp',
+      bytes: 1000,
+      sha256: sha(Buffer.from(id)),
+      tags: [],
+      category: '未分類',
+      defaultAlt: '',
+      focalX: 0.5,
+      focalY: 0.5,
+      source: 'IMPORT',
+      createdBy: null,
+      updatedBy: null,
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+      trashedAt: null,
+      usageCount: 0,
+      status: 'READY',
+      canRetry: false,
+      processingError: null,
+      variants,
+      thumbnailUrl: variants[0].url,
+      previewUrl: variants[1].url,
+    }
+    await db.prepare('INSERT INTO media(id,sha256,detail,version,created) VALUES(?,?,?,1,?)').bind(id, detail.sha256, JSON.stringify(detail), now).run()
+    // 與 hero-images.mjs 相同：files 一列，資料每 45000 bytes 一段
+    const store = async (variant, buffer) => {
+      const statements = [
+        db
+          .prepare('INSERT INTO files(media_id,variant,object_key,mime,bytes,sha256) VALUES(?,?,?,?,?,?)')
+          .bind(id, variant, 'variants/test/' + id + '/' + variant + '.webp', 'image/webp', buffer.length, sha(buffer)),
+      ]
+      for (let offset = 0; offset < buffer.length; offset += 45000) {
+        statements.push(
+          db
+            .prepare('INSERT INTO thumbnails(media_id,variant,part,data) VALUES(?,?,?,?)')
+            .bind(id, variant, offset / 45000, new Uint8Array(buffer.subarray(offset, offset + 45000))),
+        )
+      }
+      await db.batch(statements)
+      return buffer
+    }
+    await store('w960', randomBytes(1000))
+    const band = await store('hero-0380-1920', randomBytes(100000))
+    for (const variant of ['hero-0380-2880', 'hero-full-2400', 'hero-0500-1920']) await store(variant, randomBytes(2000))
+    const media = '/media/' + id + '/'
+
+    // 讀取：與其他尺寸相同的標頭；缺少或名稱不合規則時 404，不改送其他尺寸
+    const res = await send(media + 'hero-0380-1920')
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('content-type'), 'image/webp')
+    assert.equal(res.headers.get('content-length'), String(band.length))
+    assert.equal(res.headers.get('etag'), '"' + sha(band) + '"')
+    assert.equal(sha(Buffer.from(await res.arrayBuffer())), sha(band))
+    const head = await send(media + 'hero-0380-1920', token, { method: 'HEAD' })
+    assert.equal(head.status, 200)
+    assert.equal(head.headers.get('content-length'), String(band.length))
+    assert.equal((await send(media + 'hero-0380-1920', '')).status, 403)
+    for (const variant of ['hero-0380-3840', 'hero-full-1920', 'hero-0380-19', 'hero-abc-1920', 'hero-0380-1920-x', 'hero-'])
+      assert.equal((await send(media + variant)).status, 404, variant)
+
+    // 公開資料：首頁主視覺列出 hero-full 與焦點相同的橫幅；其他位置的同一張照片不受影響
+    const names = (list) => list.map((s) => [s.url.slice(media.length), s.width])
+    const normal = [
+      ['w400', 266],
+      ['w960', 639],
+      ['w1600', 1066],
+      ['w2400', 1599],
+    ]
+    const homeRow = await db.prepare('SELECT published_id,draft FROM entries WHERE id=?').bind(homeId).first()
+    const published = await db.prepare('SELECT payload FROM revisions WHERE id=?').bind(homeRow.published_id).first('payload')
+    const image = (focalY) => ({ mediaId: id, alt: '主視覺測試', focalX: 0.5, focalY, zoom: 1 })
+    await db
+      .prepare('UPDATE revisions SET payload=? WHERE id=?')
+      .bind(JSON.stringify({ ...JSON.parse(published), heroImage: image(0.38), interiorImage: image(0.38) }), homeRow.published_id)
+      .run()
+    let site = (await read('/api/v1/public/site')).home
+    assert.deepEqual(names(site.heroImage.srcSet), [...normal, ['hero-full-2400', 2400]])
+    assert.deepEqual(names(site.heroImage.wideSrcSet), [
+      ['hero-0380-1920', 1920],
+      ['hero-0380-2880', 2880],
+    ])
+    assert.deepEqual([site.heroImage.src, site.heroImage.width, site.heroImage.height], [media + 'w1600', 1599, 2400])
+    assert.deepEqual(names(site.interiorImage.srcSet), normal)
+    assert.equal(site.interiorImage.wideSrcSet, undefined)
+
+    // 草稿預覽用同一份照片資訊：焦點相同時列出該焦點的橫幅，沒有時只有整張圖
+    const preview = async (focalY) => {
+      await db
+        .prepare('UPDATE entries SET draft=? WHERE id=?')
+        .bind(JSON.stringify({ ...JSON.parse(homeRow.draft), heroImage: image(focalY) }), homeId)
+        .run()
+      return (await read('/api/v1/admin/content/HOME/' + homeId + '/preview')).site.home.heroImage
+    }
+    assert.deepEqual(names((await preview(0.5)).wideSrcSet), [['hero-0500-1920', 1920]])
+    const other = await preview(0.6)
+    assert.equal(other.wideSrcSet, undefined)
+    assert.deepEqual(names(other.srcSet), [...normal, ['hero-full-2400', 2400]])
+
+    // 還沒有 hero-* 時，主視覺與一般圖片相同
+    await db.batch([
+      db.prepare("DELETE FROM thumbnails WHERE media_id=? AND variant GLOB 'hero-*'").bind(id),
+      db.prepare("DELETE FROM files WHERE media_id=? AND variant GLOB 'hero-*'").bind(id),
+    ])
+    site = (await read('/api/v1/public/site')).home
+    assert.deepEqual(names(site.heroImage.srcSet), normal)
+    assert.ok(!('wideSrcSet' in site.heroImage))
+    assert.ok(!('wideSrcSet' in (await preview(0.38))))
+    assert.equal((await send(media + 'hero-0380-1920')).status, 404)
+
+    // 回收桶保留所有檔案（還原後不必重新產生）；永久刪除時連同 hero-* 一起清除
+    await store('hero-0380-1920', band)
+    await store('hero-full-2400', randomBytes(2000))
+    await db.prepare('UPDATE revisions SET payload=? WHERE id=?').bind(published, homeRow.published_id).run()
+    await db.prepare('UPDATE entries SET draft=? WHERE id=?').bind(homeRow.draft, homeId).run()
+    const count = async () =>
+      db.prepare('SELECT (SELECT COUNT(*) FROM files WHERE media_id=?1)+(SELECT COUNT(*) FROM thumbnails WHERE media_id=?1) AS n').bind(id).first('n')
+    const asset = '/api/v1/admin/media/' + id
+    assert.equal((await post(asset + '/trash')).status, 200)
+    // files：w960、兩張 hero；thumbnails：1 + 3 + 1 段
+    assert.equal(await count(), 3 + 5)
+    assert.equal((await send(media + 'hero-0380-1920')).status, 200)
+    assert.equal((await write(asset, undefined, 'DELETE')).status, 204)
+    assert.equal(await count(), 0)
+    assert.equal((await send(media + 'hero-0380-1920')).status, 404)
+    assert.equal((await send(media + 'w960')).status, 404)
   })
   await t.test('預約：服務設定、時段、名額、重送保護、狀態、改期、複製、匯出與權限', async (st) => {
     const serviceEntry = rows.entries.find((e) => e.kind === 'SERVICE' && e.booking && rows.published.some(([, id]) => id === e.id))

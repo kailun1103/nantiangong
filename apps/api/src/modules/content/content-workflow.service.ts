@@ -9,6 +9,7 @@ import { runInTransactionWithRetry, type TransactionClient } from '../../databas
 import { Prisma } from '../../generated/prisma/client'
 import type { ContentKind } from '../../generated/prisma/enums'
 import { AuditService } from '../audit/audit.service'
+import { MediaHeroService } from '../media/hero/media-hero.service'
 import { ContentAdminService } from './content-admin.service'
 import { ContentDetailedError, ContentVersionConflict } from './content-errors'
 import { CONTENT_AUDIT_RESOURCE, isCollectionKind, isSingletonKind, KIND_LABELS } from './content-kinds'
@@ -72,6 +73,7 @@ export class ContentWorkflowService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly admin: ContentAdminService,
+    private readonly hero: MediaHeroService,
   ) {}
 
   // ---------- 新增／複製 ----------
@@ -336,6 +338,8 @@ export class ContentWorkflowService {
         { retry: { maxAttempts: 3 } },
       ),
     )
+    // 首頁主視覺高解析版在背景產生（不等待、失敗不影響發布）；內容沒變時也排一次，補做先前失敗的部分
+    if (kind === 'HOME') this.hero.scheduleHomeHeroSync('發布首頁')
     const entry = await this.admin.detailById(this.prisma, outcome.entryId)
     return {
       status: outcome.status,

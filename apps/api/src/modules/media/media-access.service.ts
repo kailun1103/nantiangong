@@ -3,7 +3,6 @@ import type { Request } from 'express'
 import type { Readable } from 'node:stream'
 import { PrismaService } from '../../database/prisma.service'
 import { MediaStatus } from '../../generated/prisma/enums'
-import type { MediaVariantName } from './media.constants'
 import { MediaStorage } from './storage/media-storage'
 
 export interface VariantFile {
@@ -38,7 +37,8 @@ export class MediaAccessService {
   async resolveVariant(
     request: Request,
     mediaId: string,
-    variant: MediaVariantName,
+    // 已由 isServableVariantName 檢查格式
+    variant: string,
     ifNoneMatch: string | undefined,
   ): Promise<VariantAccess> {
     if (!UUID_PATTERN.test(mediaId)) return { kind: 'not-found' }

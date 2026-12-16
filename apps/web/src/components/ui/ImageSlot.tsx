@@ -1,5 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { toImageStyle, toSrcSet, isSafeImageUrl, type PublicImage } from '../../lib/public-content/image'
+import { preload } from 'react-dom'
+import {
+  hasHeroVariant,
+  isSafeImageUrl,
+  toImageStyle,
+  toSrcSet,
+  toWideSrcSet,
+  withoutHeroVariants,
+  type PublicImage,
+} from '../../lib/public-content/image'
+
+/** 寬版面改用 4:3 高解析橫幅的條件與顯示寬度（見 Props.wide） */
+export interface WideSource {
+  /** 單一媒體查詢（不可用逗號分隔多個）；成立時版面框寬高比一定 ≥ 4:3 */
+  media: string
+  /** 此時照片的顯示寬度，例如 100vw */
+  sizes: string
+}
 
 interface Props {
   /** 已發布的圖片；未提供時顯示佔位圖 */
@@ -18,6 +35,16 @@ interface Props {
   compact?: boolean
   /** 滑鼠移入時輕微放大（需搭配父層 group） */
   zoom?: boolean
+  /**
+   * 寬版面改用 image.wideSrcSet（首頁主視覺從原檔裁出的 4:3 高解析橫幅）：輸出 <picture>，
+   * media 成立時由 <source> 挑橫幅，否則照舊由 <img> 的 srcset 挑整張圖。圖片沒有 wideSrcSet 時只輸出 <img>
+   */
+  wide?: WideSource
+}
+
+/** <img> 是否正在用首頁主視覺的高解析版：放在 <picture> 裡（4:3 橫幅），或 srcset 含高解析整張圖 hero-full-* */
+function usesHeroVariants(img: HTMLImageElement): boolean {
+  return img.parentElement?.tagName === 'PICTURE' || hasHeroVariant(img.getAttribute('srcset') ?? '')
 }
 
 /**
@@ -33,9 +60,16 @@ export default function ImageSlot({
   priority,
   compact,
   zoom,
+  wide,
 }: Props) {
   const media = zoom ? 'zoom-media' : ''
   const [failed, setFailed] = useState(false)
+  /*
+   * 首頁主視覺的高解析版（hero-*，2–4 MB）載入失敗（例如還沒產生完、預覽站的 Worker 送不出大檔）：
+   * 瀏覽器不會自己改挑 srcset 裡的其他圖，所以拿掉 <source> 與 hero-full-*，只用一般衍生圖 w400…w2400 再試一次；
+   * 只退一次，一般衍生圖也失敗才顯示「照片暫時無法顯示」
+   */
+  const [heroFailed, setHeroFailed] = useState(false)
   const [lastImage, setLastImage] = useState(image)
   const imgRef = useRef<HTMLImageElement>(null)
 
@@ -43,41 +77,70 @@ export default function ImageSlot({
   if (image !== lastImage) {
     setLastImage(image)
     setFailed(false)
+    setHeroFailed(false)
   }
 
   // SSR 輸出的 <img> 可能在 hydration 前就已載入或失敗，掛載後補判一次
   useEffect(() => {
     const img = imgRef.current
     if (!img?.complete) return
-    if (img.naturalWidth === 0) setFailed(true)
-    else img.dataset.loaded = 'true'
+    if (img.naturalWidth === 0) {
+      if (usesHeroVariants(img)) setHeroFailed(true)
+      else setFailed(true)
+    } else img.dataset.loaded = 'true'
   }, [image])
 
   const usable = image && isSafeImageUrl(image.src) ? image : null
 
   if (usable && !failed) {
-    const srcSet = toSrcSet(usable)
+    const srcSet = toSrcSet(heroFailed ? withoutHeroVariants(usable) : usable)
+    const wideSrcSet = wide && !heroFailed ? toWideSrcSet(usable) : ''
+    const source = wide && wideSrcSet ? { media: wide.media, srcSet: wideSrcSet, sizes: wide.sizes } : null
+    if (source && priority) {
+      // React 只會替單獨的 <img> 自動加上預先載入，<picture> 裡的不會；依版面各預先載入一組，與 <source>／<img> 挑到的圖相同
+      preload(usable.src, { as: 'image', imageSrcSet: source.srcSet, imageSizes: source.sizes, media: source.media, fetchPriority: 'high' })
+      preload(usable.src, {
+        as: 'image',
+        imageSrcSet: srcSet || undefined,
+        imageSizes: srcSet ? sizes : undefined,
+        media: `not all and ${source.media}`,
+        fetchPriority: 'high',
+      })
+    }
+    const img = (
+      <img
+        ref={imgRef}
+        src={usable.src}
+        srcSet={srcSet || undefined}
+        sizes={srcSet ? sizes : undefined}
+        width={usable.width || undefined}
+        height={usable.height || undefined}
+        alt={usable.alt || alt}
+        loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : undefined}
+        decoding={priority ? 'auto' : 'async'}
+        style={toImageStyle(usable)}
+        // 首屏主圖（priority）下載完就直接顯示，不等 hydration 後的淡入；其餘圖片載入後淡入
+        className={`${priority ? '' : 'img-fade '}absolute inset-0 h-full w-full object-cover ${media}`}
+        onLoad={(e) => {
+          e.currentTarget.dataset.loaded = 'true'
+        }}
+        onError={(e) => {
+          if (usesHeroVariants(e.currentTarget)) setHeroFailed(true)
+          else setFailed(true)
+        }}
+      />
+    )
     return (
       <div className={`relative overflow-hidden bg-paper-3 ${className}`}>
-        <img
-          ref={imgRef}
-          src={usable.src}
-          srcSet={srcSet || undefined}
-          sizes={srcSet ? sizes : undefined}
-          width={usable.width || undefined}
-          height={usable.height || undefined}
-          alt={usable.alt || alt}
-          loading={priority ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : undefined}
-          decoding={priority ? 'auto' : 'async'}
-          style={toImageStyle(usable)}
-          // 首屏主圖（priority）下載完就直接顯示，不等 hydration 後的淡入；其餘圖片載入後淡入
-          className={`${priority ? '' : 'img-fade '}absolute inset-0 h-full w-full object-cover ${media}`}
-          onLoad={(e) => {
-            e.currentTarget.dataset.loaded = 'true'
-          }}
-          onError={() => setFailed(true)}
-        />
+        {source ? (
+          <picture>
+            <source media={source.media} srcSet={source.srcSet} sizes={source.sizes} />
+            {img}
+          </picture>
+        ) : (
+          img
+        )}
       </div>
     )
   }

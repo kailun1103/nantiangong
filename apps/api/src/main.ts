@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express'
 import { AppModule } from './app.module'
 import { API_PREFIX, configureApp } from './app.setup'
 import { ConfigValidationError, loadAppConfig } from './config/app-config'
+import { MediaHeroService } from './modules/media/hero/media-hero.service'
 
 async function bootstrap(): Promise<void> {
   // 先驗證設定，錯誤時直接列出問題並結束，不進入 Nest 初始化
@@ -15,6 +16,8 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks()
   await app.listen(config.http.port, config.http.host)
   Logger.log(`API 已啟動：http://${config.http.host}:${config.http.port}/${API_PREFIX}`, 'Bootstrap')
+  // 補產生目前公開首頁主視覺的高解析版（既有資料、還原備份後）；背景執行，不影響啟動
+  app.get(MediaHeroService).scheduleHomeHeroSync('API 啟動')
 }
 
 bootstrap().catch((error: unknown) => {

@@ -3,6 +3,7 @@ import type { ApiSchemas } from '@nantiangong/contracts'
 import type { D1Database } from '@cloudflare/workers-types'
 import { DEFAULT_MEDIA_CATEGORIES } from '../../apps/api/src/modules/media/media.constants'
 import { collectMediaRefs } from '../../apps/api/src/modules/content/content-refs'
+import { parseHeroVariant } from '../../apps/api/src/modules/content/public-image'
 import {
   type Actor,
   type Env,
@@ -39,7 +40,7 @@ const PART = 45000
 // D1 回傳 BLOB 時會轉成數字陣列，大圖解析耗時接近免費版每次請求 10 ms 的 CPU 上限。
 // 讀寫一律改用十六進位字串（hex／unhex），由 Buffer 原生轉換，耗時約為十分之一。
 async function read(env: Env, id: string, variant: string, head: boolean) {
-  // 尚未補上大圖的舊照片，改送 960 的版本
+  // 尚未補上大圖的舊照片，改送 960 的版本；首頁主視覺高解析版（hero-*）沒有替代，缺少時 404
   const fallback = variant === 'w1600' || variant === 'w2400' ? 'w960' : variant
   const item = await env.DB.prepare(
     'SELECT variant,mime,bytes,sha256 FROM files WHERE media_id=? AND variant IN (?,?) ORDER BY variant=? DESC LIMIT 1',
@@ -64,8 +65,9 @@ async function read(env: Env, id: string, variant: string, head: boolean) {
 }
 
 export function serveImage(request: Request, env: Env) {
-  const match = /^\/media\/([a-f0-9-]+)\/(w400|w960|w1600|w2400)$/.exec(new URL(request.url).pathname)
-  return match ? read(env, match[1], match[2], request.method === 'HEAD') : notFound()
+  const match = /^\/media\/([a-f0-9-]+)\/(w400|w960|w1600|w2400|hero-[a-z0-9-]+)$/.exec(new URL(request.url).pathname)
+  if (!match || (match[2].startsWith('hero-') && !parseHeroVariant(match[2]))) return notFound()
+  return read(env, match[1], match[2], request.method === 'HEAD')
 }
 function identify(buffer: ArrayBuffer) {
   const view = new DataView(buffer)
@@ -238,6 +240,7 @@ async function lifecycle(db: D1Database, actor: Actor, id: string, action: 'tras
   if (action !== 'restore' && (await usages(db)).has(id)) return problem(409, 'MEDIA_IN_USE', '圖片仍在使用中')
   const guard = `id=? AND version=? AND ${changeNumber}=? AND ${supervisor}`
   const params = [id, row.version, marker, actor.id]
+  // 永久刪除依 media_id 清掉所有檔案（含首頁主視覺高解析版 hero-*）；移到回收桶則全部保留，還原後不必重新產生
   if (action === 'purge') {
     const [, , result] = await db.batch([
       db.prepare(`DELETE FROM thumbnails WHERE media_id IN (SELECT id FROM media WHERE ${guard})`).bind(...params),

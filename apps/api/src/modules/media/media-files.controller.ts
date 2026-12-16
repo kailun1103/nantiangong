@@ -5,14 +5,15 @@ import type { Request, Response } from 'express'
 import { Public } from '../../common/auth/decorators'
 import { AppError } from '../../common/errors/app-error'
 import { MediaAccessService } from './media-access.service'
-import { isMediaVariantName } from './media.constants'
+import { isServableVariantName } from './media.constants'
 
 // 公開圖片可被瀏覽器與共享快取保存一段時間；下架後最晚在此時間內失效
 const PUBLIC_CACHE_CONTROL = 'public, max-age=3600'
 // 只有管理員能看的圖片（草稿用）：只存在瀏覽器，每次使用前重新驗證權限
 const PRIVATE_CACHE_CONTROL = 'private, no-cache'
 
-// GET /media/{mediaId}/{variant}：同源圖片端點，不在 /api/v1 前綴下（app.setup.ts 已排除）
+// GET /media/{mediaId}/{variant}：同源圖片端點，不在 /api/v1 前綴下（app.setup.ts 已排除）。
+// variant 為一般衍生圖（w400…w2400）或首頁主視覺高解析版（hero-*），權限與快取規則相同
 @ApiExcludeController()
 @Controller('media')
 export class MediaFilesController {
@@ -30,7 +31,7 @@ export class MediaFilesController {
     @Res() response: Response,
   ): Promise<void> {
     response.setHeader('X-Content-Type-Options', 'nosniff')
-    if (!isMediaVariantName(variant)) throw this.notFound(response)
+    if (!isServableVariantName(variant)) throw this.notFound(response)
 
     const result = await this.access.resolveVariant(request, mediaId, variant, ifNoneMatch)
     if (result.kind === 'not-found') throw this.notFound(response)

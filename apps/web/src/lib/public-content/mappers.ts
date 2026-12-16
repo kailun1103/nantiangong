@@ -43,7 +43,7 @@ function text(value: string | null | undefined): string | null {
 
 export function toImage(dto: ImageDto | null | undefined): PublicImage | null {
   if (!dto) return null
-  return {
+  const image: PublicImage = {
     mediaId: dto.mediaId,
     alt: dto.alt,
     focalX: dto.focalX,
@@ -54,6 +54,9 @@ export function toImage(dto: ImageDto | null | undefined): PublicImage | null {
     src: dto.src,
     srcSet: dto.srcSet.map((source) => ({ url: source.url, width: source.width })),
   }
+  // 只有首頁主視覺有 4:3 高解析橫幅；沒有時不加這個欄位（其他圖片的資料形狀不變）
+  if (dto.wideSrcSet && dto.wideSrcSet.length > 0) image.wideSrcSet = dto.wideSrcSet.map((source) => ({ url: source.url, width: source.width }))
+  return image
 }
 
 function toSeo(dto: SeoDto): SeoOverride {

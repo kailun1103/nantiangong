@@ -11,9 +11,9 @@ import {
   type MediaVariantName,
 } from './media.constants'
 
-// 列表與詳細共用的查詢欄位
+// 列表與詳細共用的查詢欄位；只取一般衍生圖（首頁主視覺高解析版 hero-* 不在媒體庫列出）
 export const mediaListInclude = {
-  variants: { select: { variant: true, width: true, height: true, bytes: true } },
+  variants: { where: { variant: { in: [...MEDIA_VARIANTS] } }, select: { variant: true, width: true, height: true, bytes: true } },
   _count: { select: { usages: true } },
 } satisfies Prisma.MediaAssetInclude
 

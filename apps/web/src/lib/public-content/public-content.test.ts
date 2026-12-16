@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError, NetworkError } from '../api/errors'
 import { toRouteError } from '../routeErrors'
 import { buildSitemapXml } from '../../pages/SitemapRoute'
-import { toEventDetail, toServiceSummary, toSiteInfo } from './mappers'
+import { toEventDetail, toImage, toServiceSummary, toSiteInfo } from './mappers'
 import { editPathOf, parsePreviewKind, previewKindParam } from './preview'
 
 /* 公開資料的轉換、錯誤對應與 sitemap */
@@ -93,6 +93,31 @@ describe('DTO 轉換', () => {
     expect(event.registration).toBeNull()
     expect(event.registrationLink).toBeNull()
     expect(event.seo).toEqual({ title: null, description: null, ogImage: null })
+  })
+
+  it('首頁主視覺的 4:3 高解析橫幅（wideSrcSet）原樣帶到官網；沒有或空陣列時不加這個欄位', () => {
+    const dto = {
+      mediaId: 'm',
+      alt: '外觀',
+      focalX: 0.5,
+      focalY: 0.38,
+      zoom: 1,
+      width: 5046,
+      height: 7572,
+      src: '/media/m/w1600',
+      srcSet: [
+        { url: '/media/m/w1600', width: 1599 },
+        { url: '/media/m/hero-full-2400', width: 2400 },
+      ],
+    }
+    const wide = [
+      { url: '/media/m/hero-0380-1920', width: 1920 },
+      { url: '/media/m/hero-0380-5046', width: 5046 },
+    ]
+    expect(toImage({ ...dto, wideSrcSet: wide })).toEqual({ ...dto, wideSrcSet: wide })
+    expect(toImage(dto)).not.toHaveProperty('wideSrcSet')
+    expect(toImage({ ...dto, wideSrcSet: [] })).not.toHaveProperty('wideSrcSet')
+    expect(toImage(dto)?.srcSet).toEqual(dto.srcSet)
   })
 })
 

@@ -59,6 +59,76 @@ describe('toPublicImage', () => {
   })
 })
 
+describe('toPublicImage 首頁主視覺高解析版', () => {
+  // 5046×7572 直式原圖：一般衍生圖最寬 1599；已產生焦點 0.38 的橫幅與 hero-full-2400
+  const NORMAL = [
+    { variant: 'w400', width: 267, height: 400 },
+    { variant: 'w960', width: 640, height: 960 },
+    { variant: 'w1600', width: 1066, height: 1600 },
+    { variant: 'w2400', width: 1599, height: 2400 },
+  ]
+  const HERO = [
+    { variant: 'hero-0380-3840', width: 3840, height: 2880 },
+    { variant: 'hero-0380-1920', width: 1920, height: 1440 },
+    { variant: 'hero-0380-5046', width: 5046, height: 3785 },
+    { variant: 'hero-0380-2880', width: 2880, height: 2160 },
+    { variant: 'hero-full-2400', width: 2400, height: 3601 },
+    // 舊焦點的橫幅（尚未清除）不會出現
+    { variant: 'hero-0500-1920', width: 1920, height: 1440 },
+  ]
+  const media = mediaMap({ ready: true, width: 5046, height: 7572, variants: NORMAL, heroVariants: HERO })
+  const url = (variant: string): string => `/media/${MEDIA_ID}/${variant}`
+
+  it('srcSet 加入 hero-full-*；焦點相符的橫幅依寬度排序放在 wideSrcSet', () => {
+    const image = toPublicImage({ ...IMAGE, focalY: 0.38 }, media, { hero: true })
+    expect(image?.src).toBe(url('w1600'))
+    expect(image?.srcSet).toEqual([
+      { url: url('w400'), width: 267 },
+      { url: url('w960'), width: 640 },
+      { url: url('w1600'), width: 1066 },
+      { url: url('w2400'), width: 1599 },
+      { url: url('hero-full-2400'), width: 2400 },
+    ])
+    expect(image?.wideSrcSet).toEqual([
+      { url: url('hero-0380-1920'), width: 1920 },
+      { url: url('hero-0380-2880'), width: 2880 },
+      { url: url('hero-0380-3840'), width: 3840 },
+      { url: url('hero-0380-5046'), width: 5046 },
+    ])
+  })
+
+  it('焦點以四捨五入後的四位數比對；沒有相符的橫幅時不提供 wideSrcSet（整張圖照樣加入）', () => {
+    expect(toPublicImage({ ...IMAGE, focalY: 0.3804 }, media, { hero: true })?.wideSrcSet?.map((item) => item.width)).toEqual([1920, 2880, 3840, 5046])
+    const other = toPublicImage({ ...IMAGE, focalY: 0.4 }, media, { hero: true })
+    expect(other).not.toHaveProperty('wideSrcSet')
+    expect(other?.srcSet.map((item) => item.width)).toEqual([267, 640, 1066, 1599, 2400])
+  })
+
+  it('還沒產生高解析版，或不是首頁主視覺時，與一般圖片相同', () => {
+    const plain = mediaMap({ ready: true, width: 5046, height: 7572, variants: NORMAL })
+    const withoutHero = toPublicImage({ ...IMAGE, focalY: 0.38 }, plain, { hero: true })
+    expect(withoutHero).toEqual(toPublicImage({ ...IMAGE, focalY: 0.38 }, plain))
+    expect(withoutHero).not.toHaveProperty('wideSrcSet')
+    const normal = toPublicImage({ ...IMAGE, focalY: 0.38 }, media)
+    expect(normal).not.toHaveProperty('wideSrcSet')
+    expect(normal?.srcSet.map((item) => item.width)).toEqual([267, 640, 1066, 1599])
+  })
+
+  it('一般衍生圖與 hero-full 寬度相同時只列一次（保留一般衍生圖）', () => {
+    const landscape = mediaMap({
+      ready: true,
+      width: 2400,
+      height: 1600,
+      variants: [{ variant: 'w2400', width: 2400, height: 1600 }],
+      heroVariants: [{ variant: 'hero-full-2400', width: 2400, height: 1600 }, { variant: 'hero-full-1920', width: 1920, height: 1280 }],
+    })
+    expect(toPublicImage(IMAGE, landscape, { hero: true })?.srcSet).toEqual([
+      { url: url('hero-full-1920'), width: 1920 },
+      { url: url('w2400'), width: 2400 },
+    ])
+  })
+})
+
 describe('resolveImageRef', () => {
   const locked = { id: MEDIA_ID, status: 'READY' as const, trashed: false, defaultAlt: '媒體庫預設' }
 

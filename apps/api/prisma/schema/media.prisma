@@ -48,7 +48,8 @@ model MediaAsset {
   @@map("media_assets")
 }
 
-// 由 Sharp 產生的衍生圖；屬於媒體本身，永久刪除媒體時一併移除
+// 由 Sharp 產生的衍生圖；屬於媒體本身，永久刪除媒體時一併移除。
+// variant：w400／w960／w1600／w2400，或只給首頁主視覺用的高解析版 hero-{焦點}-{寬}、hero-full-{寬}（CHECK 見 migrations）
 model MediaVariant {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   mediaId    String   @map("media_id") @db.Uuid

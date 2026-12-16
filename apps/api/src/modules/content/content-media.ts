@@ -2,7 +2,7 @@ import { Prisma } from '../../generated/prisma/client'
 import type { MediaStatus } from '../../generated/prisma/enums'
 import type { PrismaService } from '../../database/prisma.service'
 import type { TransactionClient } from '../../database/transactions'
-import { PUBLIC_VARIANTS, type PublicMediaInfo } from './public-image'
+import { parseHeroVariant, PUBLIC_VARIANTS, type PublicMediaInfo } from './public-image'
 import type { ImageRefDto } from './dto/common.dto'
 export { PUBLIC_VARIANTS, imageZoom, toPublicImage, type PublicMediaInfo } from './public-image'
 
@@ -41,7 +41,7 @@ export function resolveImageRef(image: ImageRefDto, media: LockedMedia | undefin
 
 type MediaReader = Pick<PrismaService, 'mediaAsset'>
 
-// 批次讀取公開圖片需要的媒體與衍生圖
+// 批次讀取公開圖片需要的媒體與衍生圖；首頁主視覺高解析版（hero-*）另放 heroVariants，只有 toPublicImage(…, { hero: true }) 會用到
 export async function loadPublicMedia(prisma: MediaReader, ids: Iterable<string>): Promise<Map<string, PublicMediaInfo>> {
   const unique = [...new Set([...ids].map((id) => id.toLowerCase()))].filter((id) => UUID_PATTERN.test(id))
   const result = new Map<string, PublicMediaInfo>()
@@ -64,6 +64,7 @@ export async function loadPublicMedia(prisma: MediaReader, ids: Iterable<string>
       width: asset.width,
       height: asset.height,
       variants: asset.variants.filter((variant) => PUBLIC_VARIANTS.some((name) => name === variant.variant)),
+      heroVariants: asset.variants.filter((variant) => parseHeroVariant(variant.variant) !== null),
     })
   }
   return result

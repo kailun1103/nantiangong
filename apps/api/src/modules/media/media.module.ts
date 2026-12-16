@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { MulterModule } from '@nestjs/platform-express'
 import { AppConfig } from '../../config/app-config'
 import { AdminMediaController } from './admin-media.controller'
+import { MediaHeroService } from './hero/media-hero.service'
 import { MediaAccessService } from './media-access.service'
 import { MediaFilesController } from './media-files.controller'
 import { MediaImportService } from './media-import.service'
@@ -13,7 +14,7 @@ import { MediaStorageModule } from './storage/media-storage.module'
 import { createStagingUploadStorage } from './upload/staging-upload.storage'
 
 // 媒體庫：上傳（multipart 直接寫入 staging）、Sharp 處理、/api/v1/admin/media 管理端點，
-// 以及 /media/:id/:variant 圖片端點（不加 /api/v1 前綴）
+// 以及 /media/:id/:variant 圖片端點（不加 /api/v1 前綴）；首頁主視覺高解析版由 MediaHeroService 在背景產生
 @Module({
   imports: [
     MediaStorageModule,
@@ -29,7 +30,7 @@ import { createStagingUploadStorage } from './upload/staging-upload.storage'
     }),
   ],
   controllers: [AdminMediaController, MediaFilesController],
-  providers: [MediaService, MediaIngestService, MediaProcessorService, MediaAccessService, MediaImportService],
-  exports: [MediaService, MediaIngestService, MediaImportService, MediaStorageModule],
+  providers: [MediaService, MediaIngestService, MediaProcessorService, MediaAccessService, MediaImportService, MediaHeroService],
+  exports: [MediaService, MediaIngestService, MediaImportService, MediaHeroService, MediaStorageModule],
 })
 export class MediaModule {}

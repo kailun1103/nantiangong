@@ -4,6 +4,8 @@ import { Injectable, Logger } from '@nestjs/common'
 import sharp from 'sharp'
 import { AppError } from '../../../common/errors/app-error'
 import { AppConfig } from '../../../config/app-config'
+import { HERO_WEBP_QUALITY } from '../../content/public-image'
+import type { HeroVariantSpec } from '../hero/hero-variant-plan'
 import {
   ACCEPTED_FORMATS,
   isAcceptedFormat,
@@ -34,6 +36,11 @@ export interface GeneratedVariant {
   width: number
   height: number
   bytes: number
+}
+
+// 首頁主視覺高解析版（hero-*）的暫存結果
+export interface GeneratedHeroVariant extends Omit<GeneratedVariant, 'variant'> {
+  variant: string
 }
 
 // 處理失敗（非輸入問題）：資產標為 FAILED，可重試
@@ -131,6 +138,33 @@ export class MediaProcessorService {
             .webp({ quality: WEBP_QUALITY })
             .toFile(stagingPath)
           generated.push({ variant, stagingPath, width: info.width, height: info.height, bytes: info.size })
+          pending = undefined
+        }
+        return generated
+      } catch (error) {
+        const leftovers = [...generated.map((item) => item.stagingPath), ...(pending === undefined ? [] : [pending])]
+        await Promise.allSettled(leftovers.map((path) => this.storage.removeStaging(path)))
+        throw new MediaProcessingError(describeProcessingError(error), { cause: error })
+      }
+    })
+  }
+
+  // 由原檔產生首頁主視覺高解析版到 staging（裁切框以轉正後的座標計算；與一般衍生圖相同的解碼設定，品質較高）。
+  // 失敗時清掉已產生的暫存檔並拋出 MediaProcessingError
+  async generateHeroVariants(originalPath: string, specs: readonly HeroVariantSpec[]): Promise<GeneratedHeroVariant[]> {
+    return this.limiter.run(async () => {
+      const generated: GeneratedHeroVariant[] = []
+      let pending: string | undefined
+      try {
+        for (const spec of specs) {
+          const stagingPath = this.storage.createStagingPath(`variant-${spec.variant}`, '.webp')
+          pending = stagingPath
+          // autoOrient 開啟時 Sharp 先轉正再裁切；輸出尺寸照計算結果（與預覽站腳本相同），與來源同尺寸時不重新取樣
+          let image = this.pipeline(originalPath)
+          if (spec.crop !== null) image = image.extract(spec.crop)
+          image = image.resize({ width: spec.width, height: spec.height, fit: 'fill', withoutEnlargement: true })
+          const info = await image.webp({ quality: HERO_WEBP_QUALITY }).toFile(stagingPath)
+          generated.push({ variant: spec.variant, stagingPath, width: info.width, height: info.height, bytes: info.size })
           pending = undefined
         }
         return generated

@@ -1,3 +1,5 @@
+import { parseHeroVariant } from '../content/public-image'
+
 // 媒體模組共用常數
 
 // 衍生圖規格：WebP、長邊像素、不放大小圖。網址 /media/{mediaId}/{variant}
@@ -13,6 +15,14 @@ export const MEDIA_VARIANT_LONG_EDGE: Readonly<Record<MediaVariantName, number>>
 
 export function isMediaVariantName(value: string): value is MediaVariantName {
   return MEDIA_VARIANTS.some((variant) => variant === value)
+}
+
+// 首頁主視覺高解析版（hero-{焦點}-{寬}、hero-full-{寬}）的資料列前綴；只在首頁主視覺產生，後台媒體庫不列出
+export const HERO_VARIANT_PREFIX = 'hero-'
+
+// /media/{mediaId}/{variant} 可提供的規格：一般衍生圖與首頁主視覺高解析版
+export function isServableVariantName(value: string): boolean {
+  return isMediaVariantName(value) || parseHeroVariant(value) !== null
 }
 
 // 後台縮圖與預覽使用的衍生圖

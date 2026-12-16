@@ -464,42 +464,101 @@
 }
 /*
  * 首頁主視覺（有照片時，各尺寸）：照片滿版填滿第一屏（扣掉頁首：手機、平板 4rem，桌面 5rem），白字壓在照片上。
- * 深色漸層分兩層：上層蓋住宮名一帶；下層是文字區塊自己的底色，跟著文字區塊走，
- * 照片再亮、螢幕再矮，文字底下都夠暗（不透明度 ≥ 0.78：純白照片上的 85% 白字對比仍 > 4.5:1）；
- * 底色往上淡出的一段以 ::before 疊在照片上、不佔版面高度；照片中段不加深，保留原本色彩。
+ * 深色只留在字底下，照片其他地方保留原本的亮度與色彩：
+ * - 上層（.hero-shade-top）只蓋右上角宮名一帶；
+ * - 下層（.hero-scrim）是左下文字區塊自己的底色，跟著文字區塊走；手機文字佔滿寬度，底色也滿寬，平板以上只留在文字欄左右。
+ * 對比都以最不利的情況計算：照片是純白，深色 rgb(20 12 8) 以不透明度 a 疊在上面，字再疊在這個底色上。
+ * 純白上的深色 a 與白字對比：a 0.44 → 3:1、0.5 → 3.6:1、0.57 → 4.5:1；85% 白字：0.62 → 4.5:1、0.65 → 4.9:1、0.78 → 7.7:1。
  * 螢幕很矮（手機橫拿）時至少 34rem，內容放不下時區塊跟著長高，宮名與文字不會重疊。
+ * 寬螢幕的文字欄（.wrap，最寬 76rem）置中，宮名不在螢幕最右邊、文字不在最左邊：
+ * --hero-gutter 是文字欄內緣到版面框左右邊緣的距離（兩側空白＋內距，與 .wrap 相同），深色的位置跟著它走。
  */
 .hero-full {
   --hero-header: 4rem;
+  --hero-pad: max(1.25rem, env(safe-area-inset-left, 0px));
+  --hero-gutter: calc(max(0px, 50% - 38rem) + var(--hero-pad));
   min-height: max(34rem, calc(100vh - var(--hero-header) - env(safe-area-inset-top, 0px) - var(--site-header-top, 0px)));
   min-height: max(34rem, calc(100svh - var(--hero-header) - env(safe-area-inset-top, 0px) - var(--site-header-top, 0px)));
+}
+@media (min-width: 48rem) {
+  .hero-full {
+    --hero-pad: 2.5rem;
+  }
 }
 @media (min-width: 64rem) {
   .hero-full {
     --hero-header: 5rem;
   }
 }
+@media (min-width: 80rem) {
+  .hero-full {
+    --hero-pad: 3rem;
+  }
+}
 .hero-full h1,
 .hero-full .hero-tagline {
   text-shadow: 0 2px 14px rgb(0 0 0 / 0.5);
 }
+/*
+ * 宮名一帶：由上往下 0.65 → 0.5 → 0（原本整條滿寬 0.72 → 0.5 → 0）；遮罩只留宮名左右：
+ * 宮名右緣外 1rem 起、往左 --hero-name-w（宮名＋副名＋陰影；手機約 5.6rem、平板以上約 8.1rem）都是全深，再往左 8rem 淡出。
+ * - 副名（85% 白字，17–22px，一般字需 4.5:1）在上段 0.65 → 4.9:1；上段到 64% 高（手機 15.4rem、平板以上 19.2rem），以副名 8 字估算。
+ * - 宮名（白色大字，需 3:1）最下面一段在 0.5 → 3.6:1。
+ * 這層放在照片框裡（overflow: hidden），不會蓋到上方的頁首。
+ */
 .hero-shade-top {
-  background: linear-gradient(to bottom, rgb(20 12 8 / 0.72), rgb(20 12 8 / 0.5) 65%, rgb(20 12 8 / 0));
+  --hero-name-w: 6.5rem;
+  --hero-name-end: calc(var(--hero-gutter) + var(--hero-name-w));
+  background: linear-gradient(to bottom, rgb(20 12 8 / 0.65) 64%, rgb(20 12 8 / 0.5) 80%, rgb(20 12 8 / 0));
+  mask-image: linear-gradient(
+    to left,
+    transparent calc(var(--hero-gutter) - 8rem),
+    #000 calc(var(--hero-gutter) - 1rem),
+    #000 var(--hero-name-end),
+    transparent calc(var(--hero-name-end) + 8rem)
+  );
 }
+@media (min-width: 48rem) {
+  .hero-shade-top {
+    --hero-name-w: 9rem;
+  }
+}
+/*
+ * 文字區塊的底色：文字底下一律 0.7（純白照片上：白字約 7.3:1、85% 白字的說明約 5.9:1、淺金「往下滑」約 5.8:1；
+ * 4.5:1 只需約 0.63，仍有餘裕；照片看起來比 0.78 透亮），
+ * 往上 6rem 淡出，疊在照片上、不佔版面高度（原本由下往上 0.9 → 0.78，最下面多深的一段拿掉）。
+ * 底色畫在 ::before：z-index -1 在文字區塊的圖層最底（照片之上），不會蓋到螢幕很矮時與它重疊的宮名；
+ * 平板以上要加遮罩，遮罩加在區塊本身會連文字一起遮掉，所以也要用 ::before。
+ */
 .hero-scrim {
   position: relative;
-  background: linear-gradient(to top, rgb(20 12 8 / 0.9), rgb(20 12 8 / 0.78));
 }
-/* z-index -1：畫在文字區塊的圖層最底（照片之上），不會蓋到螢幕很矮時與它重疊的宮名 */
 .hero-scrim::before {
   content: '';
   position: absolute;
   z-index: -1;
   inset-inline: 0;
-  bottom: 100%;
-  height: 6rem;
-  background: linear-gradient(to top, rgb(20 12 8 / 0.78), rgb(20 12 8 / 0));
+  top: -6rem;
+  bottom: 0;
+  background: linear-gradient(to top, rgb(20 12 8 / 0.7) calc(100% - 6rem), rgb(20 12 8 / 0));
   pointer-events: none;
+}
+/*
+ * 平板以上只留文字欄左右：標語、說明最寬 34rem（Hero 的 max-w-[34rem]），右邊再留 3rem 才往右 14rem 淡出；
+ * 左邊留 2rem 後往左 10rem 淡出（寬螢幕文字欄左邊的照片不加深）。
+ * 正中間下方的「往下滑」（字寬約 3.8rem）也要壓在全深的範圍內：全深至少延伸到中線右邊 4rem。
+ */
+@media (min-width: 48rem) {
+  .hero-scrim::before {
+    --hero-text-end: max(calc(var(--hero-gutter) + 37rem), calc(50% + 4rem));
+    mask-image: linear-gradient(
+      to right,
+      transparent calc(var(--hero-gutter) - 10rem),
+      #000 calc(var(--hero-gutter) - 2rem),
+      #000 var(--hero-text-end),
+      transparent calc(var(--hero-text-end) + 14rem)
+    );
+  }
 }
 /*
  * 往下提示：「往下滑」加金色細圓框，框內箭頭輕輕上下，外圈像水波慢慢擴散。

@@ -41,8 +41,20 @@ export class PublicImageDto {
   @ApiProperty({ description: '預設顯示的衍生圖網址' })
   src!: string
 
-  @ApiProperty({ type: () => [PublicImageSourceDto], description: '依寬度由小到大；只列實際存在的衍生圖（w400／w960／w1600／w2400）' })
+  @ApiProperty({
+    type: () => [PublicImageSourceDto],
+    description: '整張圖，依寬度由小到大；只列實際存在的衍生圖（w400／w960／w1600／w2400；首頁主視覺另含高解析整張圖 hero-full-{寬}）',
+  })
   srcSet!: PublicImageSourceDto[]
+
+  @ApiProperty({
+    type: () => [PublicImageSourceDto],
+    required: false,
+    description:
+      '只有首頁主視覺：從原檔依 focalY 裁成 4:3 橫幅的高解析版（hero-{焦點}-{寬}），依寬度由小到大。' +
+      '以同一個 focalY 當 object-position 時，版面框寬高比 ≥ 4:3 的可見範圍與用 srcSet 相同；版面框比 4:3 窄時不可使用。還沒產生時不提供',
+  })
+  wideSrcSet?: PublicImageSourceDto[]
 }
 
 export class PublicSeoDto {

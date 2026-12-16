@@ -1,7 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import type { ContentPayload, ContentPayloadByKind } from '../../apps/api/src/modules/content/dto/payloads.dto'
 import { PublicMapper, bySortOrder } from '../../apps/api/src/modules/content/content-public.mapper'
-import type { PublicMediaInfo } from '../../apps/api/src/modules/content/public-image'
+import { type PublicMediaInfo, parseHeroVariant } from '../../apps/api/src/modules/content/public-image'
 import { taipeiToday } from '../../apps/api/src/common/time/taipei-time'
 import { notFound, ok } from './common'
 
@@ -12,12 +12,13 @@ export type Snapshot = Awaited<ReturnType<typeof publicData>>
 
 // 官網只從已發布版本組成。草稿預覽只替換指定的一項，其他資料沿用同一次請求的快照。
 export async function publicData(db: D1Database) {
-  const [rows, media] = await db.batch([
+  const [rows, media, hero] = await db.batch([
     db.prepare(`SELECT e.id,COALESCE(e.slug,'') AS slug,r.payload,e.booking FROM entries e
       JOIN revisions r ON r.id=e.published_id WHERE e.archived IS NULL`),
     db.prepare(
       "SELECT id,json_extract(detail,'$.width') width,json_extract(detail,'$.height') height,json_extract(detail,'$.variants') variants FROM media WHERE json_extract(detail,'$.status')='READY' AND json_extract(detail,'$.trashedAt') IS NULL",
     ),
+    db.prepare("SELECT media_id,variant FROM files WHERE variant GLOB 'hero-*'"),
   ])
   const images = new Map<string, PublicMediaInfo>()
   for (const row of media.results as Record<string, unknown>[]) {
@@ -29,6 +30,17 @@ export async function publicData(db: D1Database) {
       height: Number(row.height),
       variants: JSON.parse(String(row.variants)),
     })
+  }
+  // 首頁主視覺高解析版（由 cloudflare/hero-images.mjs 上傳）。files 沒有寬高欄位：寬度取自名稱，
+  // 4:3 橫幅的高為寬 × 3/4，整張圖依照片資訊的長寬比換算（公開資料只用到寬度）
+  for (const row of hero.results as { media_id: string; variant: string }[]) {
+    const info = images.get(row.media_id)
+    const parsed = parseHeroVariant(row.variant)
+    if (!info || !parsed) continue
+    const { width } = parsed
+    const [h, w] = parsed.focalKey === 'full' && info.width && info.height ? [info.height, info.width] : [3, 4]
+    const height = Math.round((width * h) / w)
+    info.heroVariants = [...(info.heroVariants ?? []), { variant: row.variant, width, height }]
   }
   const now = new Date()
   const mapper = new PublicMapper(images, now)

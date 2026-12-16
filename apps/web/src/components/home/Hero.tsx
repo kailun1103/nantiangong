@@ -3,12 +3,12 @@ import { Link } from 'react-router'
 import { useSiteInfo } from '../../hooks/useSiteInfo'
 import { delay } from '../../lib/motion'
 import { toPhrases } from '../../lib/phrases'
-import type { PublicImage } from '../../lib/public-content/image'
 import type { HomeCta, HomeView } from '../../lib/public-content/types'
 import { toSafeLink } from '../../lib/rich-text/links'
 import ImageSlot from '../ui/ImageSlot'
 import Seal from '../ui/Seal'
 import NewWindowHint from '../ui/NewWindowHint'
+import { heroSizes, heroWideSource } from './heroImage'
 
 /** 標語保留作者輸入的換行 */
 function Lines({ text }: { text: string }) {
@@ -80,17 +80,6 @@ function ScrollCue({ section }: { section: RefObject<HTMLElement | null> }) {
   )
 }
 
-/**
- * 照片的 sizes。滿版時照片以 object-fit: cover 填滿畫面，比螢幕「瘦」的版面（手機、平板直拿）由高度撐滿，
- * 橫幅照片實際顯示的寬度是「寬高比 × 版面高度」，比螢幕寬。版面高度約為螢幕寬的 2 倍（手機直拿）、
- * 1.3 倍（平板直拿）、0.6 倍（桌面），sizes 依此放大，瀏覽器才會挑夠大的衍生圖，不會模糊。
- */
-function heroSizes(image: PublicImage | null): string {
-  const ratio = image && image.width > 0 && image.height > 0 ? image.width / image.height : 1
-  const scale = (factor: number) => `${Math.max(100, Math.round(ratio * factor * 100))}vw`
-  return `(min-width: 1024px) ${scale(0.6)}, (min-width: 768px) ${scale(1.3)}, ${scale(2)}`
-}
-
 /** 兩種版面的 class；內容相同，只有排法不同 */
 const LAYOUT = {
   // 有照片：各尺寸都是照片滿版打底，白字直書宮名在右上，標語、說明與連結在左下（壓在深色漸層上）
@@ -106,7 +95,8 @@ const LAYOUT = {
     // 平板以上提示在正中間、沒有 LINE 按鈕，留白照一般間距
     body: 'hero-scrim mt-auto pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-14 lg:pb-16',
     rule: 'hero-rise mb-5 block h-px w-10 bg-gold lg:mb-6 lg:w-12',
-    tagline: 'hero-tagline',
+    // 標語與說明同寬（34rem），文字都落在左下深色底色的範圍內（見 index.css 的 .hero-scrim）
+    tagline: 'hero-tagline max-w-[34rem]',
     lead: 'mt-3 max-w-[34rem] text-pretty text-white/85 lg:mt-4',
     cta: 'mt-6 lg:mt-8',
     link: 'text-white',
@@ -196,6 +186,8 @@ export default function Hero({ home }: { home: HomeView }) {
               label="宮廟外觀"
               alt={`${site.templeName}外觀`}
               sizes={heroSizes(home.heroImage)}
+              // 寬螢幕改用從原檔裁出的 4:3 高解析橫幅（有產生時）；手機、直拿的平板照舊用整張圖
+              wide={heroWideSource(home.heroImage)}
               className={layout.image}
               priority
             />

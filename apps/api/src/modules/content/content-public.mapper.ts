@@ -218,7 +218,7 @@ export class PublicMapper {
 
   home(home: HomePayloadDto, featuredServices: PublicServiceSummaryDto[], featuredPriests: PublicPriestDto[]): PublicHomeDto {
     return {
-      heroImage: toPublicImage(home.heroImage, this.media),
+      heroImage: toPublicImage(home.heroImage, this.media, { hero: true }),
       tagline: nullIfBlank(home.tagline),
       lead: nullIfBlank(home.lead),
       intro: richTextOrNull(home.intro),
