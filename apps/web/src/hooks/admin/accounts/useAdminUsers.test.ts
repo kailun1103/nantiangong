@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { paths } from '@nantiangong/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { authKeys } from '../../../lib/query/keys'
@@ -61,7 +61,8 @@ describe('useInviteAdminUser', () => {
     await act(async () => {
       await hook.result.current.mutateAsync(invite).catch(() => undefined)
     })
-    expect(hook.result.current.error).toMatchObject({ code: 'MAIL_DELIVERY_FAILED' })
+    // mutation 的錯誤狀態在下一次 render 才反映到 result（CI 較慢時 act 結束後可能尚未更新）
+    await waitFor(() => expect(hook.result.current.error).toMatchObject({ code: 'MAIL_DELIVERY_FAILED' }))
     expect(invalidated(LIST)).toBe(true)
   })
 
