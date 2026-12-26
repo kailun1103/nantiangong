@@ -1,7 +1,7 @@
 import type { components } from '@nantiangong/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, InvalidResponseError } from '../api/errors'
-import { fetchDeities, fetchPreview, fetchPrivacyNotice } from './api.server'
+import { fetchDeities, fetchPreview, fetchPrivacyNotice, fetchServicesPageData } from './api.server'
 
 /*
  * 官網 SSR 讀取公開 API：
@@ -59,6 +59,19 @@ describe('公開資料', () => {
   it('網站資料的其他錯誤原樣丟出', async () => {
     fetchMock.mockResolvedValue(json(500, { error: { code: 'INTERNAL_ERROR', message: '錯誤' } }))
     await expect(fetchPrivacyNotice()).rejects.toMatchObject({ status: 500, code: 'INTERNAL_ERROR' })
+  })
+
+  it('服務項目頁：橫幅取自網站資料；網站資料讀不到時仍列出服務，服務讀不到才算失敗', async () => {
+    const service = { id: 's1', slug: 'mingpan', name: '命盤論事', mark: '命', tagline: '', image: null, sortOrder: 0, booking: { serviceId: 'b1', enabled: true, specialDateOnly: false, allowMultiSlot: false } }
+    const failed = () => json(500, { error: { code: 'INTERNAL_ERROR', message: '錯誤' } })
+    let site = () => json(200, { data: { servicesBanner: { image: null, text: '每月都有科儀' } } })
+    let services = () => json(200, { data: [service] })
+    fetchMock.mockImplementation((request) => Promise.resolve(new URL(request.url).pathname.endsWith('/site') ? site() : services()))
+    expect(await fetchServicesPageData()).toMatchObject({ services: [{ slug: 'mingpan' }], banner: { image: null, text: '每月都有科儀' } })
+    site = failed
+    expect(await fetchServicesPageData()).toMatchObject({ services: [{ slug: 'mingpan' }], banner: { image: null, text: null } })
+    services = failed
+    await expect(fetchServicesPageData()).rejects.toMatchObject({ status: 500 })
   })
 })
 

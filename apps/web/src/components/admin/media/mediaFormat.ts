@@ -256,6 +256,7 @@ type UsageKind = MediaUsage['kind']
 const IMAGE_FIELD_LABELS: Partial<Record<UsageKind, Record<string, string>>> = {
   HOME: { heroImage: '主視覺照片', interiorImage: '宮內照片' },
   TEMPLE: { image: '宮內照片' },
+  SITE_SETTINGS: { 'servicesBanner.image': '服務項目頁橫幅照片' },
   SERVICE: { image: '服務照片' },
   EVENT: { cover: '封面圖片' },
   DEITY: { image: '照片' },
@@ -277,6 +278,8 @@ export function describeUsageField(kind: UsageKind, fieldPath: string): string {
   if (fieldPath === 'seo.ogImage') return kind === 'SITE_SETTINGS' ? '預設分享圖（OG）' : '分享圖（OG）'
   const image = IMAGE_FIELD_LABELS[kind]?.[fieldPath]
   if (image) return image
+  const box = kind === 'SERVICE' ? /^offerings\.items\.(\d+)\.image$/.exec(fieldPath) : null
+  if (box) return `項目格子照片（第 ${Number(box[1]) + 1} 格）`
   const [root = '', ...rest] = fieldPath.split('.')
   const richText = RICH_TEXT_FIELD_LABELS[kind]?.[root]
   if (richText && rest.length > 0) return `${richText}（內文圖片）`

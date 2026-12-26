@@ -234,6 +234,61 @@ describe('引用與發布必填', () => {
     expect(result.ok && result.payload.kind === 'SITE_SETTINGS' && result.payload.headerTheme).toEqual({ preset: 'PAPER', customColor: '' })
   })
 
+  it('服務項目頁橫幅：照片可不選、文字可空白且有上限；之前保存的版本沒有這個欄位時視為空白', () => {
+    const base = defaultPayload('SITE_SETTINGS')
+    const banner = (servicesBanner: unknown) => validatePayload('SITE_SETTINGS', { ...base, servicesBanner })
+    const image = { mediaId: '0b8a6f0e-3f63-4c0e-9a57-0a4f8f0f1c11', alt: '神像', focalX: 0.5, focalY: 0.1, zoom: 1 }
+    expect(base.servicesBanner).toEqual({ image: null, text: '' })
+    expect(banner({ image, text: '字'.repeat(200) }).ok).toBe(true)
+    expect(fieldErrorsOf(banner({ image, text: '字'.repeat(201) }))).toEqual({ servicesBanner: { text: [expect.any(String)] } })
+    expect(fieldErrorsOf(banner({ image: { ...image, mediaId: 'x' }, text: '' }))).toHaveProperty(['servicesBanner', 'image'])
+    expect(fieldErrorsOf(banner(null))).toHaveProperty('servicesBanner')
+    const legacy = defaultPayload('SITE_SETTINGS')
+    delete legacy.servicesBanner
+    expect(readPayload('SITE_SETTINGS', legacy)).toMatchObject({ servicesBanner: { image: null, text: '' } })
+    expect(validatePayload('SITE_SETTINGS', legacy).ok).toBe(true)
+  })
+
+  it('服務的節日與日期表：可為 null；日期要存在且不重複，數量與欄位有上限', () => {
+    const base = defaultPayload('SERVICE')
+    const group = { name: '麒麟日', audience: '主旺男', summary: '補文昌工作運', description: '', dates: ['2027-02-25', '2027-03-25'] }
+    const schedule = (groups: unknown, extra: Record<string, unknown> = {}) =>
+      validatePayload('SERVICE', { ...base, schedule: { title: '丁未年 十個吉日', note: '', groups, annualSignup: '', ...extra } })
+    expect(base.schedule).toBeNull()
+    expect(schedule([group]).ok).toBe(true)
+    expect(schedule([]).ok).toBe(true)
+    expect(schedule(Array.from({ length: 4 }, () => group)).ok).toBe(true)
+    expect(fieldErrorsOf(schedule(Array.from({ length: 5 }, () => group)))).toHaveProperty(['schedule', 'groups'])
+    for (const dates of [['2027-02-30'], ['2/25'], ['2027-02-25', '2027-02-25'], '2027-02-25']) {
+      expect(fieldErrorsOf(schedule([{ ...group, dates }])), JSON.stringify(dates)).toHaveProperty(['schedule', 'groups', '0', 'dates'])
+    }
+    expect(fieldErrorsOf(schedule([group], { color: 'red' }))).toHaveProperty(['schedule', 'color'])
+  })
+
+  it('服務的項目格子：可為 null；位置只有兩種，格數、欄位與照片格式有限制', () => {
+    const base = defaultPayload('SERVICE')
+    const box = { name: '造庫法事', description: '', when: '', fee: '', image: { mediaId: MEDIA_ID, alt: '', focalX: 0.5, focalY: 0.5, zoom: 1 } }
+    const offerings = (items: unknown, extra: Record<string, unknown> = {}) =>
+      validatePayload('SERVICE', { ...base, offerings: { title: '', placement: 'TOP', items, ...extra } })
+    expect(base.offerings).toBeNull()
+    expect(offerings([box, { ...box, name: '', image: null }]).ok).toBe(true)
+    expect(offerings(Array.from({ length: 12 }, () => box)).ok).toBe(true)
+    expect(fieldErrorsOf(offerings(Array.from({ length: 13 }, () => box)))).toHaveProperty(['offerings', 'items'])
+    expect(fieldErrorsOf(offerings([], { placement: 'LEFT' }))).toHaveProperty(['offerings', 'placement'])
+    expect(fieldErrorsOf(offerings([{ ...box, name: '字'.repeat(41) }]))).toHaveProperty(['offerings', 'items', '0', 'name'])
+    expect(fieldErrorsOf(offerings([{ ...box, image: 'photo.jpg' }]))).toHaveProperty(['offerings', 'items', '0', 'image'])
+    expect(fieldErrorsOf(offerings([{ ...box, price: 100 }]))).toHaveProperty(['offerings', 'items', '0', 'price'])
+  })
+
+  it('之前保存、沒有日期表與項目格子欄位的服務視為沒有', () => {
+    const legacy = defaultPayload('SERVICE')
+    delete legacy.schedule
+    delete legacy.offerings
+    expect(readPayload('SERVICE', legacy)).toMatchObject({ schedule: null, offerings: null })
+    const result = validatePayload('SERVICE', legacy)
+    expect(result.ok && result.payload.kind === 'SERVICE' && result.payload.schedule).toBeNull()
+  })
+
   it('jsonEquals 不受鍵順序影響', () => {
     expect(jsonEquals({ a: 1, b: [1, { c: 2 }] }, { b: [1, { c: 2 }], a: 1 })).toBe(true)
     expect(jsonEquals({ a: 1 }, { a: 2 })).toBe(false)

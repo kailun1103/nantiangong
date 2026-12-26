@@ -5,6 +5,8 @@ import ContentMediaPicker from '../fields/ContentMediaPicker'
 import { USAGE_PREVIEWS } from '../model/media'
 import FormSection from '../fields/FormSection'
 import RichTextField from '../fields/RichTextField'
+import ServiceOfferingsField from '../fields/ServiceOfferingsField'
+import ServiceScheduleField from '../fields/ServiceScheduleField'
 import SeoFields from '../fields/SeoFields'
 import SlugField from '../fields/SlugField'
 import StringListField from '../fields/StringListField'
@@ -118,6 +120,14 @@ export default function ServiceForm({ value, onChange, errors, entry, readOnly }
           readOnly={readOnly}
           description="服務頁的完整說明，例如辦理流程與注意事項。可使用標題、清單、連結與媒體庫圖片。"
         />
+      </FormSection>
+
+      <FormSection title="節日與日期表" description="有固定日期的服務使用，例如麒麟日、鳳凰日。已過的日期在官網會自動變淡。">
+        <ServiceScheduleField value={payload.schedule} onChange={(schedule) => set('schedule', schedule)} errors={errors} readOnly={readOnly} />
+      </FormSection>
+
+      <FormSection title="項目格子" description="同一頁有好幾種法事時使用，一格一種，例如天赦日的其他補財庫法事、專項吉事。沒填名稱的格子官網不會顯示，可以先放著慢慢填。">
+        <ServiceOfferingsField value={payload.offerings} onChange={(offerings) => set('offerings', offerings)} errors={errors} readOnly={readOnly} />
       </FormSection>
 
       <FormSection title="適用情況與準備事項">

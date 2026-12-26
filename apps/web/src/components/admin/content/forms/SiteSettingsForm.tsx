@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { emptyRichTextDoc } from '../../../../lib/rich-text-editor/allowlist'
 import FormField from '../../ui/FormField'
-import StatusBadge from '../../ui/StatusBadge'
 import ContentMediaPicker from '../fields/ContentMediaPicker'
 import { USAGE_PREVIEWS } from '../model/media'
 import FormSection from '../fields/FormSection'
@@ -96,7 +95,7 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
 
   return (
     <div className="flex flex-col gap-10">
-      <FormSection title="聯絡方式" description="Header、Footer、聯絡頁、QR Code 與結構化資訊都從這裡取用，發布後一起更新。">
+      <FormSection title="聯絡方式" description="Header、Footer、聯絡頁與結構化資訊都從這裡取用，發布後一起更新。">
         <div className="grid gap-6 md:grid-cols-2">
           <TextField
             label="顯示電話"
@@ -138,7 +137,7 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
           value={payload.lineUrl}
           onChange={(lineUrl) => set('lineUrl', lineUrl.trim())}
           max={MAX.lineUrl}
-          description="https:// 開頭；官網的 LINE 按鈕與 QR Code 都使用這個網址。"
+          description="https:// 開頭；官網的 LINE 按鈕都使用這個網址。"
           placeholder="https://"
           error={fieldError(errors, 'lineUrl') ?? lineUrlHint}
           readOnly={readOnly}
@@ -225,7 +224,7 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
           value={payload.mrt}
           onChange={(mrt) => set('mrt', mrt)}
           max={MAX.mrt}
-          description="未填表示尚未確認，官網顯示洽詢提示。"
+          description="例如「捷運○○線○○站○號出口，步行約○分鐘」。未填時官網不顯示這一項。"
           error={fieldError(errors, 'mrt')}
           readOnly={readOnly}
         />
@@ -235,7 +234,7 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
           value={payload.parking}
           onChange={(parking) => set('parking', parking)}
           max={MAX.parking}
-          description="未填表示尚未確認，官網顯示洽詢提示。"
+          description="例如「○○街○號收費停車場」；寫到門牌號碼時，聯絡交通頁會附上導航連結。未填時官網不顯示這一項。"
           error={fieldError(errors, 'parking')}
           readOnly={readOnly}
         />
@@ -292,6 +291,29 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
         <HeaderThemeField value={payload.headerTheme} onChange={(headerTheme) => set('headerTheme', headerTheme)} errors={errors} readOnly={readOnly} />
       </FormSection>
 
+      <FormSection title="服務項目頁橫幅" description="官網「服務項目」頁最上方的照片與文字，上面固定有「服務項目」標題和「立即預約」按鈕。沒有選照片時不顯示橫幅。">
+        <ContentMediaPicker
+          label="橫幅照片"
+          value={payload.servicesBanner.image}
+          onChange={(image) => set('servicesBanner', { ...payload.servicesBanner, image })}
+          error={fieldError(errors, 'servicesBanner.image')}
+          description="電腦版文字在左邊，選主體在中間或偏右的橫式照片比較合適。"
+          aspect="cover"
+          previews={USAGE_PREVIEWS.servicesBanner}
+          readOnly={readOnly}
+        />
+        <TextField
+          label="說明文字"
+          rows={3}
+          value={payload.servicesBanner.text}
+          onChange={(text) => set('servicesBanner', { ...payload.servicesBanner, text })}
+          max={MAX.servicesBannerText}
+          description="標題下方的一兩句話。沒填時顯示預設說明。"
+          error={fieldError(errors, 'servicesBanner.text')}
+          readOnly={readOnly}
+        />
+      </FormSection>
+
       <FormSection title="預約">
         <TextField
           label="預約告知"
@@ -336,12 +358,7 @@ export default function SiteSettingsForm({ value, onChange, errors, readOnly }: 
 
       <FormSection
         title="隱私告知"
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone="warning">待宮方確認</StatusBadge>
-            內容尚待宮方確認，不代表已完成法律審閱；官網也不會如此宣稱。
-          </span>
-        }
+        description="留空時，官網顯示內建的隱私權告知全文。在這裡填寫並發布後，會整篇改用您填寫的內容。"
       >
         <RichTextField
           label="隱私告知"

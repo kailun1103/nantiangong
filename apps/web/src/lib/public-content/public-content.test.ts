@@ -118,6 +118,8 @@ describe('DTO 轉換', () => {
     expect(toImage(dto)).not.toHaveProperty('wideSrcSet')
     expect(toImage({ ...dto, wideSrcSet: [] })).not.toHaveProperty('wideSrcSet')
     expect(toImage(dto)?.srcSet).toEqual(dto.srcSet)
+    const fast = { ...dto, wideSrcSet: wide, wideAvifSrcSet: [{ url: '/assets/hero-0380-2880.avif', width: 2880 }], placeholder: 'data:image/webp;base64,AAAA' }
+    expect(toImage(fast)).toEqual(fast)
   })
 })
 

@@ -64,7 +64,9 @@ describe('mediaFormat', () => {
     expect(describeUsageField('PRIEST', 'image')).toBe('肖像')
     expect(describeUsageField('EVENT', 'seo.ogImage')).toBe('分享圖（OG）')
     expect(describeUsageField('SITE_SETTINGS', 'seo.ogImage')).toBe('預設分享圖（OG）')
+    expect(describeUsageField('SITE_SETTINGS', 'servicesBanner.image')).toBe('服務項目頁橫幅照片')
     expect(describeUsageField('EVENT', 'description.content.2.attrs')).toBe('活動說明（內文圖片）')
+    expect(describeUsageField('SERVICE', 'offerings.items.2.image')).toBe('項目格子照片（第 3 格）')
     // 不認得的路徑原樣顯示，不會誤標
     expect(describeUsageField('EVENT', 'image')).toBe('image')
     expect(describeUsageField('HOME', 'intro')).toBe('intro')

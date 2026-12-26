@@ -62,6 +62,7 @@ const ACTION_LABELS: Record<string, string> = {
   'appointment.status_changed': '變更預約狀態',
   'appointment.rescheduled': '預約改期',
   'appointment.note_updated': '更新預約內部備註',
+  'appointment.data_erased': '刪除預約個人資料',
   'appointment.exported': '匯出預約資料',
   'auth.login': '登入',
   'auth.logout': '登出',

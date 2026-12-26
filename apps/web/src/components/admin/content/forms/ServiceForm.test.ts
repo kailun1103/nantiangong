@@ -31,6 +31,8 @@ function payloadOf(patch: Partial<ServicePayload> = {}): ServicePayload {
     mark: '',
     tagline: '',
     intro: null,
+    schedule: null,
+    offerings: null,
     suitableFor: [],
     preparation: [],
     duration: '',
@@ -102,6 +104,30 @@ describe('ServiceForm', () => {
     expect(html).toContain('準備事項')
     expect(html).toContain('/services/')
     expect(html).toContain('不會產生線上付款')
+  })
+
+  it('節日與日期表：沒有時只有加入按鈕，有時顯示各節日的欄位；唯讀不顯示按鈕', () => {
+    const group = { name: '麒麟日', audience: '主旺男', summary: '', description: '', dates: ['2027-02-25'] }
+    const payload = payloadOf({ schedule: { title: '丁未年', note: '', groups: [group], annualSignup: '' } })
+    expect(render()).toContain('加入節日與日期表')
+    const html = render({ payload })
+    expect(html).not.toContain('加入節日與日期表')
+    expect(html).toContain('value="麒麟日"')
+    expect(html).toContain('>2/25</textarea>')
+    expect(editableControls(render({ readOnly: true, payload }))).toEqual([])
+    expect(render({ readOnly: true })).not.toContain('加入節日與日期表')
+  })
+
+  it('項目格子：沒有時只有加入按鈕，有時顯示各格的欄位；唯讀不顯示按鈕', () => {
+    const item = { name: '造庫法事', description: '', when: '每月初一', fee: '', image: null }
+    const payload = payloadOf({ offerings: { title: '其他補財庫法事', placement: 'BOTTOM', items: [item, { ...item, name: '' }] } })
+    expect(render()).toContain('加入項目格子')
+    const html = render({ payload })
+    expect(html).not.toContain('加入項目格子')
+    expect(html).toContain('value="造庫法事"')
+    expect(html.split('沒有名稱，官網不顯示')).toHaveLength(2)
+    expect(editableControls(render({ readOnly: true, payload }))).toEqual([])
+    expect(render({ readOnly: true })).not.toContain('加入項目格子')
   })
 
   it('預約開關不在表單內，只顯示摘要並連到服務預約設定', () => {

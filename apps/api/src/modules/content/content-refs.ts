@@ -34,10 +34,16 @@ function imageFields(payload: ContentPayload): ImageField[] {
         { path: 'seo.ogImage', image: payload.seo.ogImage },
       ]
     case 'SITE_SETTINGS':
-      return [{ path: 'seo.ogImage', image: payload.seo.ogImage }]
+      return [
+        { path: 'seo.ogImage', image: payload.seo.ogImage },
+        // Cloudflare 預覽站直接讀保存的 JSON，之前保存的網站資訊沒有 servicesBanner
+        { path: 'servicesBanner.image', image: payload.servicesBanner?.image ?? null },
+      ]
     case 'SERVICE':
       return [
         { path: 'image', image: payload.image },
+        // Cloudflare 預覽站直接讀保存的 JSON，之前保存的服務沒有 offerings
+        ...(payload.offerings?.items ?? []).map((item, index) => ({ path: `offerings.items.${index}.image`, image: item.image })),
         { path: 'seo.ogImage', image: payload.seo.ogImage },
       ]
     case 'EVENT':

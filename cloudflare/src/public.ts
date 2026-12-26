@@ -4,6 +4,7 @@ import { PublicMapper, bySortOrder } from '../../apps/api/src/modules/content/co
 import { type PublicMediaInfo, parseHeroVariant } from '../../apps/api/src/modules/content/public-image'
 import { taipeiToday } from '../../apps/api/src/common/time/taipei-time'
 import { notFound, ok } from './common'
+import heroStatic from '../hero-static/manifest.json'
 
 type PublicRow = { id: string; slug: string; payload: string; booking: string | null }
 type Item = Omit<PublicRow, 'payload'> & { payload: ContentPayload }
@@ -41,6 +42,12 @@ export async function publicData(db: D1Database) {
     const [h, w] = parsed.focalKey === 'full' && info.width && info.height ? [info.height, info.width] : [3, 4]
     const height = Math.round((width * h) / w)
     info.heroVariants = [...(info.heroVariants ?? []), { variant: row.variant, width, height }]
+  }
+  // 首頁主視覺的 AVIF 與模糊預覽隨網站部署；換了照片時對不上 mediaId，自動改用上面的 hero-*
+  const heroInfo = images.get(heroStatic.mediaId)
+  if (heroInfo) {
+    const { focalKey, placeholder, files } = heroStatic
+    heroInfo.heroStatic = { focalKey, placeholder, avif: files.map(({ name, width }) => ({ url: '/assets/' + name, width })) }
   }
   const now = new Date()
   const mapper = new PublicMapper(images, now)

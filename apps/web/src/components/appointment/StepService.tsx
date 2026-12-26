@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react'
+import { markSize } from '../../lib/markSize'
 import type { BookableService } from './api'
 import ContactFallback from './ContactFallback'
 import FieldError from './FieldError'
@@ -50,7 +51,7 @@ export default function StepService({ services, value, preselected, error, onCha
             />
             <span
               aria-hidden="true"
-              className="grid size-10 shrink-0 place-items-center bg-paper-2 font-serif text-xl transition-colors peer-checked:bg-vermilion peer-checked:text-paper"
+              className={`grid size-10 shrink-0 place-items-center bg-paper-2 font-serif transition-colors peer-checked:bg-vermilion peer-checked:text-paper ${markSize(s.mark, 'text-xl', 'text-[0.9375rem]')}`}
             >
               {s.mark || s.name.slice(0, 1)}
             </span>

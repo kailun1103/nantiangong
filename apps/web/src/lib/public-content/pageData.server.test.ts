@@ -164,6 +164,7 @@ function site(patch: { home?: Partial<SiteDto['home']>; temple?: Partial<SiteDto
     bookingNotice: null,
     bookingWindow: { startOffsetDays: 1, days: 30 },
     headerTheme: { preset: 'PAPER', customColor: null },
+    servicesBanner: { image: null, text: null },
   }
 }
 

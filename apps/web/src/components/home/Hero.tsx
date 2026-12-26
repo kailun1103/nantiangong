@@ -82,23 +82,25 @@ function ScrollCue({ section }: { section: RefObject<HTMLElement | null> }) {
 
 /** 兩種版面的 class；內容相同，只有排法不同 */
 const LAYOUT = {
-  // 有照片：各尺寸都是照片滿版打底，白字直書宮名在右上，標語、說明與連結在左下（壓在深色漸層上）
+  // 有照片：各尺寸都是照片滿版打底，象牙白字直書宮名在右上，標語、說明與連結在左下（壓在深色漸層上）；
+  // 宮名左側以細金線隔開副標，桌機副標下方落款宮名印。字級與顏色的變數見 index.css 的 .hero-full
   full: {
     section: 'hero-full relative isolate flex flex-col',
     grid: 'flex flex-1 flex-col',
-    copy: 'relative z-10 flex flex-1 flex-col text-white',
-    head: 'wrap flex items-end justify-end gap-4 pt-8 md:pt-12 lg:pt-14',
-    // 宮名放大，但不超過螢幕高度的 9%（手機橫拿、矮的筆電螢幕都放得下）
-    name: 'text-[length:clamp(3.25rem,min(14vw,9svh),5.75rem)]',
-    sub: 'text-white/85',
+    copy: 'relative z-10 flex flex-1 flex-col text-(color:--hero-ivory)',
+    head: 'hero-head wrap flex items-end justify-end gap-4 pt-8 md:pt-12 lg:pt-14',
+    title: 'gap-3 lg:gap-4.5',
+    name: 'text-(length:--hero-name)',
+    // 副標隨宮名縮放：矮螢幕上「副標＋印章」仍不超過宮名的高度
+    sub: 'text-[length:clamp(1rem,calc(var(--hero-name)*0.232),1.3125rem)] tracking-[0.3em] text-(color:--hero-gold)',
     // 手機下方留白要放得下左下角的往下提示（約 4.7rem 高），也避開右下角固定的 LINE 按鈕（離底 1rem、高 3rem）；
     // 平板以上提示在正中間、沒有 LINE 按鈕，留白照一般間距
     body: 'hero-scrim mt-auto pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-14 lg:pb-16',
     rule: 'hero-rise mb-5 block h-px w-10 bg-gold lg:mb-6 lg:w-12',
-    tagline: 'hero-tagline',
-    lead: 'mt-3 max-w-[34rem] text-pretty text-white/85 lg:mt-4',
+    tagline: 'hero-tagline text-[clamp(1.375rem,3.8vw,1.875rem)] leading-[1.75] tracking-[0.14em]',
+    lead: 'hero-lead mt-3 max-w-[34rem] text-pretty tracking-[0.06em] text-(color:--hero-ivory-soft) lg:mt-4',
     cta: 'mt-6 lg:mt-8',
-    link: 'text-white',
+    link: 'tracking-[0.16em] text-(color:--hero-ivory)',
     media: 'absolute inset-0 -z-10 overflow-hidden',
     frame: 'h-full',
     image: 'h-full',
@@ -109,11 +111,12 @@ const LAYOUT = {
     grid: 'grid gap-10 lg:grid-cols-12 lg:gap-14',
     copy: 'flex flex-col items-center text-center lg:order-2 lg:col-span-4 lg:items-start lg:text-left',
     head: 'flex shrink-0 items-end gap-4',
+    title: 'gap-3 lg:gap-4',
     name: 'text-[clamp(2.75rem,10vw,5.75rem)]',
-    sub: 'text-ink-soft',
+    sub: 'text-[clamp(1.0625rem,2.8vw,1.375rem)] tracking-[0.32em] text-ink-soft',
     body: 'max-w-[22rem] lg:mt-10 lg:max-w-none',
     rule: 'hero-rise my-7 block h-px w-12 bg-gold lg:hidden',
-    tagline: '',
+    tagline: 'text-[clamp(1.25rem,3.6vw,1.625rem)] leading-relaxed tracking-[0.08em]',
     lead: 'mt-4 text-balance text-ink-soft lg:text-pretty',
     cta: 'mt-6 justify-center lg:mt-10 lg:justify-start',
     link: '',
@@ -125,7 +128,7 @@ const LAYOUT = {
 
 /**
  * 主視覺：宮名直書如匾額。
- * 有照片：照片滿版填滿第一屏（扣掉頁首），宮名白字直書在右上（桌機旁邊落款宮名印），標語、說明與連結在左下。
+ * 有照片：照片滿版填滿第一屏（扣掉頁首），四周壓暗、神像維持亮；宮名直書在右上（桌機副標下方落款宮名印），標語、說明與連結在左下。
  * 尚無照片：維持紙色底，讓「照片待提供」佔位圖照常顯示（白字壓在淺色佔位圖上會看不清楚）。
  */
 export default function Hero({ home }: { home: HomeView }) {
@@ -134,12 +137,13 @@ export default function Hero({ home }: { home: HomeView }) {
   const full = Boolean(home.heroImage)
   const layout = full ? LAYOUT.full : LAYOUT.plain
 
+  const subName = site.subName && <span className={`vertical leading-none font-medium ${layout.sub}`}>{site.subName}</span>
   const rule = <span aria-hidden="true" className={layout.rule} style={delay(600)} />
   const text: ReactNode = (
     <>
       {full && rule}
       {home.tagline && (
-        <p className={`hero-rise font-serif text-[clamp(1.25rem,3.6vw,1.625rem)] leading-relaxed tracking-[0.08em] ${layout.tagline}`} style={delay(700)}>
+        <p className={`hero-rise font-serif ${layout.tagline}`} style={delay(700)}>
           <Lines text={home.tagline} />
         </p>
       )}
@@ -162,13 +166,17 @@ export default function Hero({ home }: { home: HomeView }) {
       <div className={layout.grid}>
         <div className={layout.copy}>
           <div className={layout.head}>
-            <Seal className="hero-rise hidden size-14 p-1.5 text-lg lg:grid" />
-            <h1 id="hero-title" className="hero-ink flex flex-row-reverse items-start gap-3 font-serif lg:gap-4" style={delay(100)}>
+            {!full && <Seal className="hero-rise hidden size-14 p-1.5 text-lg lg:grid" />}
+            <h1 id="hero-title" className={`hero-ink flex flex-row-reverse items-start font-serif ${layout.title}`} style={delay(100)}>
               <span className={`vertical ${layout.name} leading-none font-semibold tracking-[0.16em]`}>{site.shortName || site.templeName}</span>
-              {site.subName && (
-                <span className={`vertical text-[clamp(1.0625rem,2.8vw,1.375rem)] leading-none font-medium tracking-[0.32em] ${layout.sub}`}>
-                  {site.subName}
+              {full ? (
+                // 沒有副標時手機這一欄是空的（印章只在桌機），整欄連同金線一起不顯示
+                <span className={`hero-side flex-col items-center justify-between self-stretch ${subName ? 'flex' : 'hidden lg:flex'}`}>
+                  {subName}
+                  <Seal className="hidden lg:grid" />
                 </span>
+              ) : (
+                subName
               )}
             </h1>
           </div>
@@ -191,6 +199,7 @@ export default function Hero({ home }: { home: HomeView }) {
               priority
             />
           </div>
+          {full && <div aria-hidden="true" className="hero-vignette pointer-events-none absolute inset-0" />}
           {full && <div aria-hidden="true" className="hero-shade-top pointer-events-none absolute inset-x-0 top-0 h-96 md:h-[30rem]" />}
         </div>
       </div>

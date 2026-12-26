@@ -418,6 +418,116 @@
         ]
       }
     },
+    "/api/v1/admin/appointments/{id}/erase": {
+      "patch": {
+        "description": "清除姓名、電話、LINE ID、備註與操作原因，保留服務、時間與狀態供統計。待確認或已確認的預約回 409 INVALID_TRANSITION，需先取消、不受理或完成。",
+        "operationId": "adminAppointmentsErase",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseAppointmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AppointmentDetailDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "輸入資料有誤（VALIDATION_ERROR）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登入或登入已失效（UNAUTHENTICATED）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到資料（NOT_FOUND）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "與目前狀態衝突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "錯誤（格式見 ErrorResponseDto）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "刪除個人資料（限管理員，無法復原）",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
     "/api/v1/admin/appointments/{id}/logs": {
       "get": {
         "operationId": "adminAppointmentsLogs",
@@ -7932,6 +8042,12 @@
             "type": "boolean",
             "description": "待確認且申請已超過 24 小時（不會自動失效）"
           },
+          "erasedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "個人資料刪除時間（滿三年自動清除或管理員提前刪除）；有值時姓名為替代文字、電話為空字串，且不能再處理"
+          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -7993,6 +8109,7 @@
           "slotCount",
           "serviceNameSnapshot",
           "waitingOverdue",
+          "erasedAt",
           "version",
           "createdAt",
           "updatedAt",
@@ -8067,6 +8184,12 @@
             "type": "boolean",
             "description": "待確認且申請已超過 24 小時（不會自動失效）"
           },
+          "erasedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "個人資料刪除時間（滿三年自動清除或管理員提前刪除）；有值時姓名為替代文字、電話為空字串，且不能再處理"
+          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -8094,6 +8217,7 @@
           "slotCount",
           "serviceNameSnapshot",
           "waitingOverdue",
+          "erasedAt",
           "version",
           "createdAt",
           "updatedAt"
@@ -8105,7 +8229,8 @@
           "CREATED",
           "STATUS_CHANGED",
           "RESCHEDULED",
-          "NOTE_UPDATED"
+          "NOTE_UPDATED",
+          "DATA_ERASED"
         ]
       },
       "AppointmentLogDto": {
@@ -10191,6 +10316,18 @@
           "sortOrder"
         ]
       },
+      "EraseAppointmentDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
       "ErrorBodyDto": {
         "type": "object",
         "properties": {
@@ -11981,6 +12118,17 @@
             "items": {
               "$ref": "#/components/schemas/PublicImageSourceDto"
             }
+          },
+          "wideAvifSrcSet": {
+            "description": "只有首頁主視覺：與 wideSrcSet 相同裁切的 AVIF 橫幅，依寬度由小到大；瀏覽器不支援 AVIF 時改用 wideSrcSet。沒有時不提供",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicImageSourceDto"
+            }
+          },
+          "placeholder": {
+            "type": "string",
+            "description": "只有首頁主視覺：整張圖的極小模糊預覽（data:image/webp;base64），照片下載完之前墊在底下。沒有時不提供"
           }
         },
         "required": [
@@ -12209,6 +12357,26 @@
               }
             ]
           },
+          "schedule": {
+            "nullable": true,
+            "description": "節日與日期表；沒有內容時為 null",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicServiceScheduleDto"
+              }
+            ]
+          },
+          "offerings": {
+            "nullable": true,
+            "description": "一格一項的辦理項目；沒有內容時為 null",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicServiceOfferingsDto"
+              }
+            ]
+          },
           "suitableFor": {
             "type": "array",
             "items": {
@@ -12243,11 +12411,149 @@
           "sortOrder",
           "booking",
           "intro",
+          "schedule",
+          "offerings",
           "suitableFor",
           "preparation",
           "duration",
           "fee",
           "seo"
+        ]
+      },
+      "PublicServiceOfferingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "項目說明，可含換行"
+          },
+          "when": {
+            "type": "string",
+            "nullable": true,
+            "description": "辦理日期（文字）"
+          },
+          "fee": {
+            "type": "string",
+            "nullable": true
+          },
+          "image": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "when",
+          "fee",
+          "image"
+        ]
+      },
+      "PublicServiceOfferingsDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "placement": {
+            "description": "在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceOfferingsPlacement"
+              }
+            ]
+          },
+          "items": {
+            "description": "一格一項；沒有名稱的格子不會出現在這裡",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicServiceOfferingDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "placement",
+          "items"
+        ]
+      },
+      "PublicServiceScheduleDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "可含換行"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicServiceScheduleGroupDto"
+            }
+          },
+          "annualSignup": {
+            "type": "string",
+            "nullable": true,
+            "description": "全年報名說明，可含換行；null 時不顯示"
+          }
+        },
+        "required": [
+          "title",
+          "note",
+          "groups",
+          "annualSignup"
+        ]
+      },
+      "PublicServiceScheduleGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "string",
+            "nullable": true,
+            "description": "對象，例如「主旺男」"
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true,
+            "description": "祈求項目，例如「補文昌工作運」"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "節日說明，可含換行"
+          },
+          "dates": {
+            "description": "辦理日期（台北曆日 YYYY-MM-DD），由早到晚",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "audience",
+          "summary",
+          "description",
+          "dates"
         ]
       },
       "PublicServiceSummaryDto": {
@@ -12298,6 +12604,30 @@
           "booking"
         ]
       },
+      "PublicServicesBannerDto": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "nullable": true,
+            "description": "沒有照片時不顯示橫幅，維持一般標題",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageDto"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "nullable": true,
+            "description": "可含換行；null 時官網顯示預設說明"
+          }
+        },
+        "required": [
+          "image",
+          "text"
+        ]
+      },
       "PublicSiteDto": {
         "type": "object",
         "properties": {
@@ -12315,7 +12645,7 @@
           },
           "privacyNotice": {
             "nullable": true,
-            "description": "隱私告知；未設定時為 null",
+            "description": "隱私告知；未設定時為 null，官網顯示內建全文",
             "type": "object",
             "allOf": [
               {
@@ -12337,6 +12667,14 @@
                 "$ref": "#/components/schemas/PublicHeaderThemeDto"
               }
             ]
+          },
+          "servicesBanner": {
+            "description": "服務項目頁最上方的橫幅",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicServicesBannerDto"
+              }
+            ]
           }
         },
         "required": [
@@ -12347,7 +12685,8 @@
           "privacyNotice",
           "bookingNotice",
           "bookingWindow",
-          "headerTheme"
+          "headerTheme",
+          "servicesBanner"
         ]
       },
       "PublicSiteInfoDto": {
@@ -12988,6 +13327,87 @@
           "ogImage"
         ]
       },
+      "ServiceOfferingDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "例如「造庫法事」；空白時官網不顯示這一格"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "可含換行；可為空字串"
+          },
+          "when": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "文字，例如「農曆每月初一、十五」；可為空字串"
+          },
+          "fee": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "只是介紹文字；可為空字串"
+          },
+          "image": {
+            "nullable": true,
+            "description": "項目照片",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "when",
+          "fee",
+          "image"
+        ]
+      },
+      "ServiceOfferingsDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "例如「其他補財庫法事」；空白時官網顯示「辦理項目」"
+          },
+          "placement": {
+            "description": "在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceOfferingsPlacement"
+              }
+            ]
+          },
+          "items": {
+            "maxItems": 12,
+            "description": "一格一項，依陣列順序",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceOfferingDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "placement",
+          "items"
+        ]
+      },
+      "ServiceOfferingsPlacement": {
+        "type": "string",
+        "enum": [
+          "TOP",
+          "BOTTOM"
+        ],
+        "description": "在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後"
+      },
       "ServicePayloadDto": {
         "type": "object",
         "properties": {
@@ -13018,6 +13438,26 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/RichTextDocDto"
+              }
+            ]
+          },
+          "schedule": {
+            "nullable": true,
+            "description": "節日與日期表；null 時官網不顯示",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceScheduleDto"
+              }
+            ]
+          },
+          "offerings": {
+            "nullable": true,
+            "description": "一格一項的辦理項目；null 時官網不顯示",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServiceOfferingsDto"
               }
             ]
           },
@@ -13073,6 +13513,8 @@
           "mark",
           "tagline",
           "intro",
+          "schedule",
+          "offerings",
           "suitableFor",
           "preparation",
           "duration",
@@ -13080,6 +13522,81 @@
           "image",
           "sortOrder",
           "seo"
+        ]
+      },
+      "ServiceScheduleDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "例如「丁未年 十個吉日」；可為空字串"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "可含換行；可為空字串"
+          },
+          "groups": {
+            "maxItems": 4,
+            "description": "並排顯示的節日，依陣列順序",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceScheduleGroupDto"
+            }
+          },
+          "annualSignup": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "可含換行；空字串時官網不顯示全年報名"
+          }
+        },
+        "required": [
+          "title",
+          "note",
+          "groups",
+          "annualSignup"
+        ]
+      },
+      "ServiceScheduleGroupDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "例如「麒麟日」"
+          },
+          "audience": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "例如「主旺男」；可為空字串"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "例如「補文昌工作運」；可為空字串"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "可含換行；可為空字串"
+          },
+          "dates": {
+            "maxItems": 40,
+            "description": "辦理日期（台北曆日 YYYY-MM-DD）；官網依日期先後顯示",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "audience",
+          "summary",
+          "description",
+          "dates"
         ]
       },
       "SiteAddressDto": {
@@ -13220,6 +13737,30 @@
           "ogImage"
         ]
       },
+      "SiteServicesBannerDto": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "nullable": true,
+            "description": "橫幅照片；null 時服務項目頁不顯示橫幅，維持一般標題",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefDto"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "可含換行；空字串時官網顯示預設說明"
+          }
+        },
+        "required": [
+          "image",
+          "text"
+        ]
+      },
       "SiteSettingsPayloadDto": {
         "type": "object",
         "properties": {
@@ -13290,7 +13831,7 @@
           },
           "privacyNotice": {
             "nullable": true,
-            "description": "隱私告知（待宮方確認，不宣稱已完成法律審閱）",
+            "description": "隱私告知；留空時官網顯示內建全文",
             "type": "object",
             "allOf": [
               {
@@ -13318,6 +13859,14 @@
                 "$ref": "#/components/schemas/SiteHeaderThemeDto"
               }
             ]
+          },
+          "servicesBanner": {
+            "description": "服務項目頁最上方的橫幅",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SiteServicesBannerDto"
+              }
+            ]
           }
         },
         "required": [
@@ -13336,7 +13885,8 @@
           "privacyNotice",
           "bookingNotice",
           "bookingWindow",
-          "headerTheme"
+          "headerTheme",
+          "servicesBanner"
         ]
       },
       "SlotActiveAppointmentDto": {

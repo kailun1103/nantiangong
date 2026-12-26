@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -49,4 +49,12 @@ for (const f of db.prepare('SELECT * FROM files').iterate()) {
 db.close()
 const sha256 = createHash('sha256').update(data).digest('hex')
 writeFileSync(resolve(dir, 'verified.json'), JSON.stringify({ sha256, counts }, null, 2), { mode: 0o600 })
+// 備份含預約個資，最多保留 90 天（隱私權告知第四項）；資料夾名稱就是建立時間
+for (const entry of readdirSync(root, { withFileTypes: true })) {
+  const stamp = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2}\.\d{3}Z)$/.exec(entry.name)
+  if (!entry.isDirectory() || !stamp) continue
+  if (Date.now() - Date.parse(`${stamp[1]}T${stamp[2]}:${stamp[3]}:${stamp[4]}`) <= 90 * 86400e3) continue
+  rmSync(resolve(root, entry.name), { recursive: true })
+  console.log('已刪除超過 90 天的備份', entry.name)
+}
 console.log('還原、關聯與所有縮圖核對通過', dir, counts)

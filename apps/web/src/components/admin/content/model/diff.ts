@@ -59,6 +59,7 @@ function labelFor(path: string, labels: FieldLabels): string {
 // 以代碼保存的值改顯示名稱（例如頂端列配色 INK →「深墨」）；key 為欄位路徑
 const VALUE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'headerTheme.preset': HEADER_THEME_LABELS,
+  'offerings.placement': { TOP: '頁面上方', BOTTOM: '頁面下方' },
 }
 
 function scalarText(value: unknown): string {

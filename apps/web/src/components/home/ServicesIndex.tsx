@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { markSize } from '../../lib/markSize'
 import type { ServiceSummary } from '../../lib/public-content/types'
 import { SpecialDateNote } from '../ui/Labels'
 import SectionTitle from '../ui/SectionTitle'
@@ -34,7 +35,7 @@ export default function ServicesIndex({ services }: { services: ServiceSummary[]
               <Link to={`/services/${s.slug}`} className="group flex items-start gap-5.5 py-4.5">
                 <span
                   aria-hidden="true"
-                  className="grid size-16 shrink-0 place-items-center border border-vermilion-soft bg-vermilion-soft font-serif text-[1.875rem] text-paper transition-colors duration-300 group-hover:border-vermilion group-hover:bg-vermilion"
+                  className={`grid size-16 shrink-0 place-items-center border border-vermilion-soft bg-vermilion-soft font-serif text-paper transition-colors duration-300 group-hover:border-vermilion group-hover:bg-vermilion ${markSize(s.mark, 'text-[1.875rem]', 'text-[1.5rem]')}`}
                 >
                   {s.mark}
                 </span>

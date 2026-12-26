@@ -1,11 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   changeAppointmentStatus,
+  eraseAppointment,
   fetchAppointment,
   fetchAppointmentLogs,
   fetchAppointments,
   rescheduleAppointment,
   updateAppointmentNotes,
+  type ErasePayload,
   type ReschedulePayload,
   type StatusChangePayload,
   type NotesPayload,
@@ -60,6 +62,10 @@ export function useChangeAppointmentStatus(id: string) {
 
 export function useRescheduleAppointment(id: string) {
   return useAppointmentMutation<ReschedulePayload>(id, rescheduleAppointment)
+}
+
+export function useEraseAppointment(id: string) {
+  return useAppointmentMutation<ErasePayload>(id, eraseAppointment)
 }
 
 export function useUpdateAppointmentNotes(id: string) {

@@ -105,7 +105,9 @@ export default function AppointmentActions({ appointment, onReschedule, reschedu
 
   return (
     <div ref={regionRef} tabIndex={-1} className="flex flex-col gap-3 outline-none">
-      {actions.length === 0 ? (
+      {appointment.erasedAt ? (
+        <p className="text-ink-soft">個人資料已刪除，這筆預約只留作統計，不能再變更。</p>
+      ) : actions.length === 0 ? (
         <p className="text-ink-soft">
           這筆預約已是「{APPOINTMENT_STATUS_LABELS[appointment.status]}」，不能再變更狀態。如需再次服務，請建立新的預約申請。
         </p>

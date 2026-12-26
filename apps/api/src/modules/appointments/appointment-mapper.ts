@@ -2,7 +2,7 @@ import type { Prisma } from '../../generated/prisma/client'
 import type { AppointmentStatus } from '../../generated/prisma/enums'
 import { AppError } from '../../common/errors/app-error'
 import { taipeiStartOfDay, addDays } from '../../common/time/taipei-time'
-import type { BookingServiceSummary } from '../booking-services/booking-rules'
+import { type BookingServiceSummary, isActiveStatus } from '../booking-services/booking-rules'
 import { toSlotClock } from '../slots/slot-time'
 import { normalizePhoneDigits } from './phone'
 import type {
@@ -40,8 +40,11 @@ export function toServiceRef(services: ReadonlyMap<string, BookingServiceSummary
   return { id, code: service?.code ?? '', name: service?.name ?? '' }
 }
 
-export function isWaitingOverdue(appointment: { status: AppointmentStatus; createdAt: Date }, now: Date): boolean {
-  return appointment.status === 'PENDING' && now.getTime() - appointment.createdAt.getTime() >= OVERDUE_MS
+export function isWaitingOverdue(
+  appointment: { status: AppointmentStatus; createdAt: Date; personalDataErasedAt: Date | null },
+  now: Date,
+): boolean {
+  return appointment.personalDataErasedAt === null && appointment.status === 'PENDING' && now.getTime() - appointment.createdAt.getTime() >= OVERDUE_MS
 }
 
 // 狀態機（implementation-plan §7.2）；完成只能對已開始的時段操作
@@ -73,6 +76,7 @@ export function toListItem(
     slotCount: Math.max(1, appointment._count.slotHolds),
     serviceNameSnapshot: appointment.serviceNameSnapshot,
     waitingOverdue: isWaitingOverdue(appointment, now),
+    erasedAt: appointment.personalDataErasedAt?.toISOString() ?? null,
     version: appointment.version,
     createdAt: appointment.createdAt.toISOString(),
     updatedAt: appointment.updatedAt.toISOString(),
@@ -96,8 +100,10 @@ export function toDetail(
       startsAt: appointment.slotStartsAtSnapshot.toISOString(),
       endsAt: appointment.slotEndsAtSnapshot.toISOString(),
     },
-    allowedStatuses: allowedTargetStatuses(appointment.status, appointment.slot.startsAt, now),
-    canReschedule: appointment.status === 'PENDING' || appointment.status === 'CONFIRMED',
+    // 個資已刪除的預約只供統計，不能再處理
+    allowedStatuses:
+      appointment.personalDataErasedAt === null ? allowedTargetStatuses(appointment.status, appointment.slot.startsAt, now) : [],
+    canReschedule: appointment.personalDataErasedAt === null && isActiveStatus(appointment.status),
   }
 }
 
@@ -121,7 +127,7 @@ export function buildAppointmentWhere(query: AppointmentFilterQueryDto, now: Dat
   if (query.status !== undefined) conditions.push({ status: query.status })
   if (query.serviceId !== undefined) conditions.push({ serviceId: query.serviceId.toLowerCase() })
   if (query.overdue === true) {
-    conditions.push({ status: 'PENDING', createdAt: { lte: new Date(now.getTime() - OVERDUE_MS) } })
+    conditions.push({ status: 'PENDING', personalDataErasedAt: null, createdAt: { lte: new Date(now.getTime() - OVERDUE_MS) } })
   }
   const keyword = query.q?.trim()
   if (keyword !== undefined && keyword !== '') {

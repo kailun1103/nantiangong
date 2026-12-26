@@ -197,6 +197,17 @@ function ContentList({ kind }: { kind: ContentKind }) {
     <>
       <AdminPageHeader
         title={kindLabel}
+        meta={
+          kind === 'services' && (
+            <>
+              服務項目頁最上方的橫幅照片與文字，在
+              <Link to="/admin/content/site-settings" className="text-vermilion underline underline-offset-4">
+                網站資訊與 SEO
+              </Link>
+              修改。
+            </>
+          )
+        }
         description={
           import.meta.env.VITE_PRIVATE_PREVIEW
             ? '編輯內容會先存成草稿。發布後，只有私人預覽站會更新。'

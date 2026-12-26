@@ -5,6 +5,7 @@ import RouteErrorContent from '../ui/RouteErrorContent'
 import Header from './Header'
 import Footer from './Footer'
 import FloatingLine from './FloatingLine'
+import BackToTop from './BackToTop'
 
 /**
  * 換頁時暫時關閉平滑捲動：全站 CSS 讓頁內錨點平滑捲動，
@@ -26,7 +27,7 @@ function useInstantScrollOnNavigation() {
   }, [pathname])
 }
 
-/** 官網外框：頁首、頁尾、手機 LINE 按鈕；錯誤畫面也沿用，訪客仍可導覽 */
+/** 官網外框：頁首、頁尾、回頂端與手機 LINE 按鈕；錯誤畫面也沿用，訪客仍可導覽 */
 function PublicChrome({ children }: { children: ReactNode }) {
   useInstantScrollOnNavigation()
   return (
@@ -47,6 +48,7 @@ function PublicChrome({ children }: { children: ReactNode }) {
         {children}
       </main>
       <Footer />
+      <BackToTop />
       <FloatingLine />
     </>
   )

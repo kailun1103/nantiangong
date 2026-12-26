@@ -4,7 +4,9 @@ import {
   hasHeroVariant,
   isSafeImageUrl,
   toImageStyle,
+  toPlaceholderStyle,
   toSrcSet,
+  toWideAvifSrcSet,
   toWideSrcSet,
   withoutHeroVariants,
   type PublicImage,
@@ -95,10 +97,29 @@ export default function ImageSlot({
   if (usable && !failed) {
     const srcSet = toSrcSet(heroFailed ? withoutHeroVariants(usable) : usable)
     const wideSrcSet = wide && !heroFailed ? toWideSrcSet(usable) : ''
-    const source = wide && wideSrcSet ? { media: wide.media, srcSet: wideSrcSet, sizes: wide.sizes } : null
+    const avifSrcSet = wide && !heroFailed ? toWideAvifSrcSet(usable) : ''
+    // 瀏覽器依序挑第一個可用的 <source>：AVIF 在前，不支援時用 WebP
+    const sources = wide
+      ? [
+          { type: 'image/avif', srcSet: avifSrcSet },
+          { type: undefined, srcSet: wideSrcSet },
+        ]
+          .filter((item) => item.srcSet)
+          .map((item) => ({ ...item, media: wide.media, sizes: wide.sizes }))
+      : []
+    const source = sources[0]
+    const placeholder = toPlaceholderStyle(usable)
     if (source && priority) {
       // React 只會替單獨的 <img> 自動加上預先載入，<picture> 裡的不會；依版面各預先載入一組，與 <source>／<img> 挑到的圖相同
-      preload(usable.src, { as: 'image', imageSrcSet: source.srcSet, imageSizes: source.sizes, media: source.media, fetchPriority: 'high' })
+      // 只預先載入第一種格式，支援 AVIF 的瀏覽器才不會連 WebP 也下載；不支援的會依 type 略過
+      preload(usable.src, {
+        as: 'image',
+        type: source.type,
+        imageSrcSet: source.srcSet,
+        imageSizes: source.sizes,
+        media: source.media,
+        fetchPriority: 'high',
+      })
       preload(usable.src, {
         as: 'image',
         imageSrcSet: srcSet || undefined,
@@ -133,9 +154,12 @@ export default function ImageSlot({
     )
     return (
       <div className={`relative overflow-hidden bg-paper-3 ${className}`}>
+        {placeholder && <div aria-hidden="true" data-placeholder className="absolute inset-0" style={placeholder} />}
         {source ? (
           <picture>
-            <source media={source.media} srcSet={source.srcSet} sizes={source.sizes} />
+            {sources.map((item) => (
+              <source key={item.type ?? 'webp'} type={item.type} media={item.media} srcSet={item.srcSet} sizes={item.sizes} />
+            ))}
             {img}
           </picture>
         ) : (

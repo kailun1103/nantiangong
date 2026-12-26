@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, writeFile, unlink, rmdir } from 'node:fs/promises'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +15,9 @@ import yauzl from 'yauzl'
 // 預設只試跑：產生的 WebP、SQL 與摘要寫到系統暫存資料夾，遠端只讀取。加 --apply 才寫入遠端（須先套用 0007 migration，
 // 並先執行 npm run cf:backup：以最新一份已驗證的匯出當副本試跑並逐檔核對，寫入前後都比對遠端與副本一致）。
 // 用法：node cloudflare/hero-images.mjs [原檔資料夾] [--apply] [--prune]
+//       node cloudflare/hero-images.mjs [原檔資料夾] --static
+//   --static 只重做 cloudflare/hero-static/（寬螢幕用的 AVIF 橫幅與模糊預覽圖，隨網站部署），不寫入遠端。
+//            首頁換照片或焦點後要重做並重新部署；沒重做時網站自動改用 D1 裡的 hero-*
 //   --prune  一併刪除這張照片不在本次清單中的 hero-*（例如換了 focalY 後舊焦點的橫幅）
 // 原檔資料夾是唯一一份原始檔：只以唯讀方式開啟 ZIP，把需要的那一張解壓到記憶體，絕不寫入、移動或刪除其中任何檔案。
 
@@ -61,6 +64,52 @@ export function planHero({ width: W, height: H, focalY, largest }) {
   }
 }
 
+/*
+ * 照片裡看得到信眾手寫姓名、出生年的位置（紅色牌位下半部、供桌上的紙條），以原檔轉正後的像素標示 [左, 上, 寬, 高]。
+ * 高解析版放大後讀得出來，產生前先把這幾小塊的字柔化；原始檔只讀不改。換主視覺照片時要重新檢查並補上位置。
+ */
+export const HERO_REDACT = {
+  'F4X50109.jpg': {
+    width: 5046,
+    height: 7572,
+    areas: [
+      [4512, 3428, 172, 216],
+      [4918, 3466, 128, 232],
+      [4184, 3402, 48, 50],
+      [602, 3044, 192, 182],
+      [862, 4678, 88, 90],
+    ],
+  },
+}
+const REDACT_CELL = 42
+const REDACT_FEATHER = 7
+
+/** 把指定範圍的字柔化：先縮到比筆畫還粗的格子再放大（讀不回原字），邊緣羽化融入原圖。範圍以外的像素不變 */
+export async function redactNames(input, plan) {
+  if (!plan) return input
+  const image = sharp(input, { failOn: 'error', limitInputPixels: false, autoOrient: true })
+  const { data, info } = await image.removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  assert.deepEqual([info.width, info.height], [plan.width, plan.height], '柔化姓名的位置與這張原檔的尺寸不符')
+  const raw = { width: info.width, height: info.height, channels: info.channels }
+  const patches = await Promise.all(
+    plan.areas.map(async ([left, top, width, height]) => {
+      const small = await sharp(data, { raw, limitInputPixels: false })
+        .extract({ left, top, width, height })
+        .resize({ width: Math.max(2, Math.round(width / REDACT_CELL)), height: Math.max(2, Math.round(height / REDACT_CELL)), fit: 'fill' })
+        .png()
+        .toBuffer()
+      const inset = REDACT_FEATHER * 1.5
+      const mask = Buffer.from(
+        `<svg width="${width}" height="${height}"><defs><filter id="f" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${REDACT_FEATHER / 2}"/></filter></defs>` +
+          `<rect x="${inset}" y="${inset}" width="${width - inset * 2}" height="${height - inset * 2}" rx="${REDACT_FEATHER}" fill="#fff" filter="url(#f)"/></svg>`,
+      )
+      const patch = await sharp(small).resize({ width, height, fit: 'fill', kernel: 'cubic' }).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer()
+      return { input: patch, left, top }
+    }),
+  )
+  return sharp(data, { raw, limitInputPixels: false }).composite(patches).removeAlpha().png({ compressionLevel: 1 }).toBuffer()
+}
+
 /** 依清單產生一張 WebP：先依 EXIF 轉正（同 sharp .rotate()），再裁切、縮小；不保留中繼資料，輸出 sRGB */
 export async function renderHero(input, item) {
   let image = sharp(input, { failOn: 'error', limitInputPixels: false, autoOrient: true })
@@ -71,6 +120,27 @@ export async function renderHero(input, item) {
     .toBuffer({ resolveWithObject: true })
   assert.deepEqual([info.width, info.height], [item.width, item.height], item.variant + ' 尺寸不符')
   return data
+}
+
+// 隨網站部署的 AVIF 橫幅：一般電腦螢幕也用 2880（縮小顯示，細節比 1920 清楚），4K 螢幕用 3840
+export const HERO_STATIC_WIDTHS = [2880, 3840]
+export const HERO_AVIF_QUALITY = 50
+
+/** 產生靜態檔與 manifest 內容（不寫檔）；橫式照片不裁切，沒有橫幅可做 */
+export async function renderStatic(input, { mediaId, key, items }) {
+  const bands = items.filter((item) => item.crop && HERO_STATIC_WIDTHS.includes(item.width))
+  const files = await Promise.all(
+    bands.map(async (item) => {
+      const data = await sharp(input, { failOn: 'error', limitInputPixels: false, autoOrient: true })
+        .extract(item.crop)
+        .resize({ width: item.width, height: item.height, fit: 'fill', withoutEnlargement: true })
+        .avif({ quality: HERO_AVIF_QUALITY, effort: 4 })
+        .toBuffer()
+      return { name: `${item.variant}.${sha(data).slice(0, 12)}.avif`, width: item.width, data }
+    }),
+  )
+  const tiny = await sharp(input, { failOn: 'error', limitInputPixels: false, autoOrient: true }).resize({ width: 40 }).blur(0.8).webp({ quality: 50 }).toBuffer()
+  return { mediaId, focalKey: key, placeholder: 'data:image/webp;base64,' + tiny.toString('base64'), files }
 }
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex')
@@ -144,8 +214,9 @@ async function main() {
   const args = process.argv.slice(2)
   const flags = new Set(args.filter((a) => a.startsWith('--')))
   const dirs = args.filter((a) => !a.startsWith('--'))
-  for (const flag of flags) assert.ok(['--apply', '--prune'].includes(flag), '不支援的參數 ' + flag)
+  for (const flag of flags) assert.ok(['--apply', '--prune', '--static'].includes(flag), '不支援的參數 ' + flag)
   assert.ok(dirs.length <= 1, '只能指定一個原檔資料夾')
+  assert.ok(!flags.has('--static') || flags.size === 1, '--static 不能與其他參數一起使用')
   const apply = flags.has('--apply')
   sharp.cache(false)
   const assets = resolve(dirs[0] ?? join(homedir(), 'nantiangong-original-assets'))
@@ -207,6 +278,21 @@ async function main() {
   })
 
   const { key, items } = planHero({ width, height, focalY: hero.focalY, largest })
+  const redact = HERO_REDACT[filename]
+  if (!redact) console.warn('這張照片沒有設定要柔化的姓名位置（HERO_REDACT）。請放大檢查牌位、紙條上是否看得到信眾姓名')
+  const source = await redactNames(original.buffer, redact)
+  if (flags.has('--static')) {
+    const result = await renderStatic(source, { mediaId: hero.mediaId, key, items })
+    const dir = resolve(root, 'cloudflare/hero-static')
+    mkdirSync(dir, { recursive: true })
+    // 只清除這個腳本自己產生的舊檔
+    for (const old of readdirSync(dir)) if (/^hero-\d{4}-\d+\.[0-9a-f]{12}\.avif$/.test(old)) unlinkSync(join(dir, old))
+    for (const file of result.files) writeFileSync(join(dir, file.name), file.data)
+    const manifest = { ...result, files: result.files.map(({ name, width }) => ({ name, width })) }
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+    console.table(result.files.map(({ name, data }) => ({ name, bytes: data.length })))
+    return console.log('已更新 cloudflare/hero-static，模糊預覽', result.placeholder.length, 'bytes；未寫入遠端')
+  }
   const out = join(tmpdir(), 'ntg-hero-' + new Date().toISOString().replaceAll(':', '-'))
   mkdirSync(out, { recursive: true })
   const have = new Map(remote.files.map((f) => [f.variant, f]))
@@ -214,7 +300,7 @@ async function main() {
   const groups = []
   const summary = []
   for (const item of items) {
-    const buffer = await renderHero(original.buffer, item)
+    const buffer = await renderHero(source, item)
     const hash = sha(buffer)
     writeFileSync(join(out, item.variant + '.webp'), buffer)
     const existing = have.get(item.variant)

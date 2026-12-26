@@ -49,6 +49,30 @@ describe('requiredFieldIssues：各類內容發布前的必填欄位', () => {
     expect(paths(requiredFieldIssues(filled, null, false))).toEqual([])
   })
 
+  it('服務項目的日期表：每個節日都要有名稱；沒有日期表或舊草稿沒有這個欄位時不檢查', () => {
+    const filled = { name: '麒麟日・鳳凰日', mark: '麟鳳', tagline: '祈福' }
+    const group = { audience: '', summary: '', description: '', dates: [] }
+    const schedule = { title: '', note: '', annualSignup: '', groups: [{ ...group, name: '麒麟日' }, { ...group, name: ' ' }] }
+    expect(requiredFieldIssues(payload('SERVICE', { ...filled, schedule }), 'x', true)).toEqual([
+      issue('schedule.groups.1.name', '第 2 個節日沒有名稱，請填寫或刪除這個節日'),
+    ])
+    expect(requiredFieldIssues(payload('SERVICE', filled), 'x', true)).toEqual([])
+    const legacy = { ...payload('SERVICE', filled), schedule: undefined } as unknown as ContentPayload
+    expect(requiredFieldIssues(legacy, 'x', true)).toEqual([])
+  })
+
+  it('服務項目的格子：整格空白不擋發布；填了內容卻沒有名稱才提醒', () => {
+    const filled = { name: '專項吉事', mark: '吉', tagline: '依需求專項辦理' }
+    const box = { name: '', description: '', when: '', fee: '', image: null }
+    const image = { mediaId: '3f1c2b9e-8d7a-4c6b-9e5f-1a2b3c4d5e6f', alt: '', focalX: 0.5, focalY: 0.5, zoom: 1 }
+    const check = (items: unknown[]) => requiredFieldIssues(payload('SERVICE', { ...filled, offerings: { title: '', placement: 'TOP', items } }), 'x', true)
+    expect(check([box, { ...box, name: '造庫法事' }, { ...box, description: ' ' }])).toEqual([])
+    expect(check([box, { ...box, fee: '洽詢' }, { ...box, image }])).toEqual([
+      issue('offerings.items.1.name', '第 2 格沒有名稱，請填寫或刪除這一格'),
+      issue('offerings.items.2.name', '第 3 格沒有名稱，請填寫或刪除這一格'),
+    ])
+  })
+
   it('網站資訊：選了自訂配色就要有底色；其他配色不需要', () => {
     const custom = (customColor: string) => payload('SITE_SETTINGS', { headerTheme: { preset: 'CUSTOM', customColor } })
     expect(requiredFieldIssues(custom(''), null, false)).toContainEqual(issue('headerTheme.customColor', '請選擇自訂底色，或改用其他配色'))

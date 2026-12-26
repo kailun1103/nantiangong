@@ -221,6 +221,14 @@ export class AppointmentListItemDto {
   @ApiProperty({ description: '待確認且申請已超過 24 小時（不會自動失效）' })
   waitingOverdue!: boolean
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: '個人資料刪除時間（滿三年自動清除或管理員提前刪除）；有值時姓名為替代文字、電話為空字串，且不能再處理',
+  })
+  erasedAt!: string | null
+
   @ApiProperty({ type: 'integer', minimum: 1, description: '樂觀鎖版本；操作時帶 expectedVersion' })
   version!: number
 
@@ -383,6 +391,13 @@ export class RescheduleAppointmentDto {
   @MinLength(1, { message: '請填寫改期原因' })
   @MaxLength(REASON_MAX, { message: `原因不可超過 ${REASON_MAX} 字` })
   reason!: string
+}
+
+export class EraseAppointmentDto {
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  @IsInt({ message: '版本必須是整數' })
+  @Min(1, { message: '版本必須是正整數' })
+  expectedVersion!: number
 }
 
 export class UpdateAppointmentNotesDto {

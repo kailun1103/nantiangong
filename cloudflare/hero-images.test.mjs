@@ -101,3 +101,28 @@ test('先依 EXIF 方向轉正再裁切，輸出 WebP 不含中繼資料', async
   const [r, g, b] = (await sharp(webp).stats()).channels.map((c) => c.mean)
   assert.ok(g > 200 && r < 40 && b < 40, `裁切位置錯誤：${[r, g, b].map(Math.round)}`)
 })
+
+test('柔化照片裡的信眾姓名：只改指定範圍，範圍內的筆畫讀不出來；尺寸不符時停止', async () => {
+  const width = 400
+  const height = 300
+  const stripes = `<svg width="${width}" height="${height}"><rect width="100%" height="100%" fill="#c33"/>${Array.from({ length: 40 }, (_, i) => `<rect x="${i * 10}" width="4" height="${height}" fill="#111"/>`).join('')}</svg>`
+  const source = await sharp(Buffer.from(stripes)).removeAlpha().png().toBuffer()
+  const area = [100, 80, 160, 120]
+  const output = await hero.redactNames(source, { width, height, areas: [area] })
+  const [before, after] = await Promise.all([source, output].map((image) => sharp(image).raw().toBuffer()))
+  assert.equal(after.length, before.length)
+  const inside = []
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 3
+      const [left, top, w, h] = area
+      if (x < left || x >= left + w || y < top || y >= top + h) assert.equal(after[at], before[at], `範圍外 ${x},${y} 被改動`)
+      else if (x > left + 25 && x < left + w - 25 && y > top + 25 && y < top + h - 25) inside.push(after[at])
+    }
+  // 原本的條紋相差 187；柔化後幾乎是同一個顏色
+  assert.ok(Math.max(...inside) - Math.min(...inside) < 25, '範圍內仍看得出筆畫')
+  await assert.rejects(hero.redactNames(source, { width: 401, height, areas: [area] }), /尺寸不符/)
+  assert.equal(await hero.redactNames(source, undefined), source)
+  for (const { width: w, height: h, areas } of Object.values(hero.HERO_REDACT))
+    for (const [left, top, areaWidth, areaHeight] of areas) assert.ok(left >= 0 && top >= 0 && left + areaWidth <= w && top + areaHeight <= h)
+})

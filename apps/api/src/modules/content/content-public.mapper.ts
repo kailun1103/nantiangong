@@ -9,8 +9,11 @@ import type {
   EventPayloadDto,
   HomePayloadDto,
   PriestPayloadDto,
+  ServiceOfferingsDto,
   ServicePayloadDto,
+  ServiceScheduleDto,
   SiteHeaderThemeDto,
+  SiteServicesBannerDto,
   SiteSettingsPayloadDto,
   TemplePayloadDto,
 } from './dto/payloads.dto'
@@ -24,7 +27,10 @@ import type {
   PublicSeoDto,
   PublicServiceBookingDto,
   PublicServiceDetailDto,
+  PublicServiceOfferingsDto,
+  PublicServiceScheduleDto,
   PublicServiceSummaryDto,
+  PublicServicesBannerDto,
   PublicSiteDto,
   PublicSiteInfoDto,
   PublicTempleDto,
@@ -54,9 +60,58 @@ export function publicHeaderTheme(theme: SiteHeaderThemeDto | undefined): Public
     : paper
 }
 
+/** 服務項目頁的橫幅。之前保存的網站資訊沒有這個欄位（Cloudflare 預覽站直接讀保存的 JSON，不補預設值），視為沒有 */
+export function publicServicesBanner(
+  banner: SiteServicesBannerDto | undefined,
+  media: Map<string, PublicMediaInfo>,
+): PublicServicesBannerDto {
+  return { image: toPublicImage(banner?.image ?? null, media), text: nullIfBlank(banner?.text ?? '') }
+}
+
 function nullIfBlank(value: string): string | null {
   const trimmed = value.trim()
   return trimmed === '' ? null : trimmed
+}
+
+/**
+ * 節日與日期表：沒有名稱的節日不公開，日期由早到晚。
+ * 之前保存的服務沒有這個欄位（Cloudflare 預覽站直接讀保存的 JSON，不補預設值），視為沒有。
+ */
+export function publicSchedule(schedule: ServiceScheduleDto | null | undefined): PublicServiceScheduleDto | null {
+  if (!schedule) return null
+  const groups = schedule.groups
+    .filter((group) => group.name.trim() !== '')
+    .map((group) => ({
+      name: group.name.trim(),
+      audience: nullIfBlank(group.audience),
+      summary: nullIfBlank(group.summary),
+      description: nullIfBlank(group.description),
+      dates: [...group.dates].sort(),
+    }))
+  const annualSignup = nullIfBlank(schedule.annualSignup)
+  if (groups.length === 0 && annualSignup === null) return null
+  return { title: nullIfBlank(schedule.title), note: nullIfBlank(schedule.note), groups, annualSignup }
+}
+
+/**
+ * 服務頁一格一項的辦理項目。沒有名稱的格子還沒填好，不公開；全部都沒填就整塊不顯示。
+ * 之前保存的服務沒有這個欄位（Cloudflare 預覽站直接讀保存的 JSON，不補預設值），視為沒有。
+ */
+export function publicOfferings(
+  offerings: ServiceOfferingsDto | null | undefined,
+  media: Map<string, PublicMediaInfo>,
+): PublicServiceOfferingsDto | null {
+  const items = (offerings?.items ?? [])
+    .filter((item) => item.name.trim() !== '')
+    .map((item) => ({
+      name: item.name.trim(),
+      description: nullIfBlank(item.description),
+      when: nullIfBlank(item.when),
+      fee: nullIfBlank(item.fee),
+      image: toPublicImage(item.image, media),
+    }))
+  if (!offerings || items.length === 0) return null
+  return { title: nullIfBlank(offerings.title), placement: offerings.placement, items }
 }
 
 function richTextOrNull(doc: RichTextDocDto | null): RichTextDocDto | null {
@@ -105,6 +160,8 @@ export class PublicMapper {
     return {
       ...this.serviceSummary(entry, booking),
       intro: richTextOrNull(payload.intro),
+      schedule: publicSchedule(payload.schedule),
+      offerings: publicOfferings(payload.offerings, this.media),
       suitableFor: payload.suitableFor.filter((item) => item.trim() !== ''),
       preparation: payload.preparation.filter((item) => item.trim() !== ''),
       duration: nullIfBlank(payload.duration),
@@ -253,6 +310,7 @@ export class PublicMapper {
       bookingNotice: nullIfBlank(settings.bookingNotice),
       bookingWindow: { startOffsetDays: settings.bookingWindow.startOffsetDays, days: settings.bookingWindow.days },
       headerTheme: publicHeaderTheme(settings.headerTheme as SiteHeaderThemeDto | undefined),
+      servicesBanner: publicServicesBanner(settings.servicesBanner as SiteServicesBannerDto | undefined, this.media),
     }
   }
 }

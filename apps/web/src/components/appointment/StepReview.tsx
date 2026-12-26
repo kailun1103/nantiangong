@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { formatDate } from '../../lib/date'
 import { formatPhone } from '../../lib/phone'
 import type { BookableService, SlotOption } from './api'
+import NewWindowHint from '../ui/NewWindowHint'
 import { formatTimeSpan, spanOf, type AppointmentDraft } from './form'
 
 interface Props {
@@ -79,6 +80,15 @@ export default function StepReview({ data, service, slots, locked, onEdit }: Pro
           <Row label="備註" value={data.note.trim()} />
         </Group>
       </div>
+      <p className="mt-6 text-ink-soft">
+        送出前請閱讀
+        {/* 另開視窗，避免離開後已填的資料消失 */}
+        <a href="/privacy" target="_blank" className="underline decoration-gold underline-offset-4 hover:text-vermilion">
+          《隱私權告知》
+          <NewWindowHint />
+        </a>
+        ，了解本宮如何使用您的資料。
+      </p>
     </div>
   )
 }

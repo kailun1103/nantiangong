@@ -8,11 +8,13 @@ import { type DataResponse, type PaginatedResponse, ok, paginated } from '../../
 import { ApiDataResponse, ApiErrorResponses, ApiPaginatedResponse } from '../../common/openapi/api-responses'
 import { uuidParamPipe } from '../booking-services/booking-validators'
 import { AppointmentAdminService } from './appointment-admin.service'
+import { AppointmentRetentionService } from './appointment-retention.service'
 import {
   AppointmentDetailDto,
   AppointmentFilterQueryDto,
   AppointmentListItemDto,
   AppointmentLogDto,
+  EraseAppointmentDto,
   EXPORT_ROW_LIMIT,
   RescheduleAppointmentDto,
   UpdateAppointmentNotesDto,
@@ -24,7 +26,10 @@ const NOT_FOUND_MESSAGE = '找不到此預約'
 @ApiTags('appointments')
 @Controller('admin/appointments')
 export class AdminAppointmentsController {
-  constructor(private readonly admin: AppointmentAdminService) {}
+  constructor(
+    private readonly admin: AppointmentAdminService,
+    private readonly retention: AppointmentRetentionService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: '預約列表（日期區間、狀態、服務、關鍵字、等待逾 24 小時、排序、分頁）' })
@@ -103,6 +108,24 @@ export class AdminAppointmentsController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<DataResponse<AppointmentDetailDto>> {
     return ok(await this.admin.reschedule(id, dto, user.id))
+  }
+
+  @Patch(':id/erase')
+  @Roles('SUPERVISOR')
+  @ApiOperation({
+    summary: '刪除個人資料（限管理員，無法復原）',
+    description:
+      '清除姓名、電話、LINE ID、備註與操作原因，保留服務、時間與狀態供統計。待確認或已確認的預約回 409 INVALID_TRANSITION，需先取消、不受理或完成。',
+  })
+  @ApiDataResponse(AppointmentDetailDto)
+  @ApiErrorResponses(400, 401, 403, 404, 409)
+  async erase(
+    @Param('id', uuidParamPipe(NOT_FOUND_MESSAGE)) id: string,
+    @Body() dto: EraseAppointmentDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<DataResponse<AppointmentDetailDto>> {
+    await this.retention.erase(id, dto.expectedVersion, user.id)
+    return ok(await this.admin.get(id))
   }
 
   @Patch(':id/notes')

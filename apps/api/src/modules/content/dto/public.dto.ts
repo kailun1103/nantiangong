@@ -1,5 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger'
-import { HOME_SECTION_TYPES, DEITY_CATEGORIES, type DeityCategory, type HomeSectionType } from './payloads.dto'
+import {
+  DEITY_CATEGORIES,
+  HOME_SECTION_TYPES,
+  SERVICE_OFFERINGS_PLACEMENTS,
+  type DeityCategory,
+  type HomeSectionType,
+  type ServiceOfferingsPlacement,
+} from './payloads.dto'
 import { RichTextDocDto } from './common.dto'
 import { CONTENT_LIMITS, HEADER_THEME_PRESETS, type HeaderThemePreset } from '../content-limits'
 
@@ -55,6 +62,16 @@ export class PublicImageDto {
       '以同一個 focalY 當 object-position 時，版面框寬高比 ≥ 4:3 的可見範圍與用 srcSet 相同；版面框比 4:3 窄時不可使用。還沒產生時不提供',
   })
   wideSrcSet?: PublicImageSourceDto[]
+
+  @ApiProperty({
+    type: () => [PublicImageSourceDto],
+    required: false,
+    description: '只有首頁主視覺：與 wideSrcSet 相同裁切的 AVIF 橫幅，依寬度由小到大；瀏覽器不支援 AVIF 時改用 wideSrcSet。沒有時不提供',
+  })
+  wideAvifSrcSet?: PublicImageSourceDto[]
+
+  @ApiProperty({ required: false, description: '只有首頁主視覺：整張圖的極小模糊預覽（data:image/webp;base64），照片下載完之前墊在底下。沒有時不提供' })
+  placeholder?: string
 }
 
 export class PublicSeoDto {
@@ -254,9 +271,78 @@ export class PublicServiceSummaryDto {
   booking!: PublicServiceBookingDto
 }
 
+export class PublicServiceScheduleGroupDto {
+  @ApiProperty()
+  name!: string
+
+  @ApiProperty({ type: 'string', nullable: true, description: '對象，例如「主旺男」' })
+  audience!: string | null
+
+  @ApiProperty({ type: 'string', nullable: true, description: '祈求項目，例如「補文昌工作運」' })
+  summary!: string | null
+
+  @ApiProperty({ type: 'string', nullable: true, description: '節日說明，可含換行' })
+  description!: string | null
+
+  @ApiProperty({ type: [String], format: 'date', description: '辦理日期（台北曆日 YYYY-MM-DD），由早到晚' })
+  dates!: string[]
+}
+
+export class PublicServiceScheduleDto {
+  @ApiProperty({ type: 'string', nullable: true })
+  title!: string | null
+
+  @ApiProperty({ type: 'string', nullable: true, description: '可含換行' })
+  note!: string | null
+
+  @ApiProperty({ type: () => [PublicServiceScheduleGroupDto] })
+  groups!: PublicServiceScheduleGroupDto[]
+
+  @ApiProperty({ type: 'string', nullable: true, description: '全年報名說明，可含換行；null 時不顯示' })
+  annualSignup!: string | null
+}
+
+export class PublicServiceOfferingDto {
+  @ApiProperty()
+  name!: string
+
+  @ApiProperty({ type: 'string', nullable: true, description: '項目說明，可含換行' })
+  description!: string | null
+
+  @ApiProperty({ type: 'string', nullable: true, description: '辦理日期（文字）' })
+  when!: string | null
+
+  @ApiProperty({ type: 'string', nullable: true })
+  fee!: string | null
+
+  @ApiProperty({ type: () => PublicImageDto, nullable: true })
+  image!: PublicImageDto | null
+}
+
+export class PublicServiceOfferingsDto {
+  @ApiProperty({ type: 'string', nullable: true })
+  title!: string | null
+
+  @ApiProperty({
+    enum: SERVICE_OFFERINGS_PLACEMENTS,
+    enumName: 'ServiceOfferingsPlacement',
+    description: '在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後',
+  })
+  placement!: ServiceOfferingsPlacement
+
+  @ApiProperty({ type: () => [PublicServiceOfferingDto], description: '一格一項；沒有名稱的格子不會出現在這裡' })
+  items!: PublicServiceOfferingDto[]
+}
+
 export class PublicServiceDetailDto extends PublicServiceSummaryDto {
   @ApiProperty({ type: () => RichTextDocDto, nullable: true })
   intro!: RichTextDocDto | null
+
+  @ApiProperty({ type: () => PublicServiceScheduleDto, nullable: true, description: '節日與日期表；沒有內容時為 null' })
+  schedule!: PublicServiceScheduleDto | null
+
+  @ApiProperty({ type: () => PublicServiceOfferingsDto, nullable: true, description: '一格一項的辦理項目；沒有內容時為 null' })
+  offerings!: PublicServiceOfferingsDto | null
 
   @ApiProperty({ type: [String] })
   suitableFor!: string[]
@@ -419,6 +505,14 @@ export class PublicHeaderThemeDto {
   customColor!: string | null
 }
 
+export class PublicServicesBannerDto {
+  @ApiProperty({ type: () => PublicImageDto, nullable: true, description: '沒有照片時不顯示橫幅，維持一般標題' })
+  image!: PublicImageDto | null
+
+  @ApiProperty({ type: 'string', nullable: true, description: '可含換行；null 時官網顯示預設說明' })
+  text!: string | null
+}
+
 export class PublicSiteDto {
   @ApiProperty({ type: () => PublicSiteInfoDto })
   info!: PublicSiteInfoDto
@@ -432,7 +526,7 @@ export class PublicSiteDto {
   @ApiProperty({ type: () => PublicSeoDefaultsDto })
   seo!: PublicSeoDefaultsDto
 
-  @ApiProperty({ type: () => RichTextDocDto, nullable: true, description: '隱私告知；未設定時為 null' })
+  @ApiProperty({ type: () => RichTextDocDto, nullable: true, description: '隱私告知；未設定時為 null，官網顯示內建全文' })
   privacyNotice!: RichTextDocDto | null
 
   @ApiProperty({ type: 'string', nullable: true })
@@ -443,4 +537,7 @@ export class PublicSiteDto {
 
   @ApiProperty({ type: () => PublicHeaderThemeDto, description: '頂端列配色；字與按鈕顏色由官網依底色搭配' })
   headerTheme!: PublicHeaderThemeDto
+
+  @ApiProperty({ type: () => PublicServicesBannerDto, description: '服務項目頁最上方的橫幅' })
+  servicesBanner!: PublicServicesBannerDto
 }

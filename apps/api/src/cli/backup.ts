@@ -1,5 +1,7 @@
 import { BackupService } from '../modules/ops/backup.service'
 import { cliInitiator, formatBytes, parseCliOptions } from '../modules/ops/cli-args'
+import { AppConfig } from '../config/app-config'
+import { BACKUP_RETENTION_DAYS, pruneExpiredBackups } from '../modules/ops/backup-retention'
 import { runCli } from './cli-runner'
 
 // npm run backup -- --output storage/backups/NAME
@@ -28,4 +30,9 @@ runCli('backup', async ({ app, args, invocationCwd }) => {
   )
   console.log(`耗時：${(result.durationMs / 1000).toFixed(1)} 秒`)
   console.log(`還原指令：npm run restore -- --input ${result.displayPath}`)
+  const { removed, needsReview } = await pruneExpiredBackups(app.get(AppConfig).storage.backupRoot)
+  if (removed.length > 0) console.log(`已刪除超過 ${BACKUP_RETENTION_DAYS} 天的備份：${removed.join('、')}`)
+  if (needsReview.length > 0) {
+    console.warn(`注意：自行命名的備份已超過 ${BACKUP_RETENTION_DAYS} 天，內含預約個資，請確認後手動刪除：${needsReview.join('、')}`)
+  }
 })

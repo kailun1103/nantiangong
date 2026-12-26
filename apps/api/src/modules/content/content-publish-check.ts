@@ -48,6 +48,15 @@ export function requiredFieldIssues(payload: ContentPayload, slug: string | null
       if (blank(payload.name)) issues.push(missing('name', '請填寫服務名稱'))
       if (blank(payload.mark)) issues.push(missing('mark', '請填寫代表字'))
       if (blank(payload.tagline)) issues.push(missing('tagline', '請填寫一句說明'))
+      // Cloudflare 預覽站直接檢查保存的草稿 JSON，之前存的草稿可能沒有 schedule（視為沒有日期表）
+      payload.schedule?.groups.forEach((group, index) => {
+        if (blank(group.name)) issues.push(missing(`schedule.groups.${index}.name`, `第 ${index + 1} 個節日沒有名稱，請填寫或刪除這個節日`))
+      })
+      // 整格空白的項目只是還沒填，官網不顯示、也不擋發布；填了其他內容卻沒有名稱才提醒
+      payload.offerings?.items.forEach((item, index) => {
+        const filled = item.image !== null || [item.description, item.when, item.fee].some((text) => !blank(text))
+        if (blank(item.name) && filled) issues.push(missing(`offerings.items.${index}.name`, `第 ${index + 1} 格沒有名稱，請填寫或刪除這一格`))
+      })
       break
     case 'EVENT':
       if (blank(payload.title)) issues.push(missing('title', '請填寫活動標題'))

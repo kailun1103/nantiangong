@@ -99,6 +99,13 @@ export interface PublicSite {
   headerTheme: HeaderThemeSetting
 }
 
+/** 服務項目頁最上方的橫幅；沒有照片時頁面維持一般標題 */
+export interface ServicesBanner {
+  image: PublicImage | null
+  /** 說明文字，可含換行；沒有時顯示預設說明 */
+  text: string | null
+}
+
 /** 單頁 SEO 覆寫；未填的欄位由頁面內容衍生 */
 export interface SeoOverride {
   title: string | null
@@ -117,8 +124,50 @@ export interface ServiceSummary {
   image: PublicImage | null
 }
 
+/** 服務頁的節日（例如麒麟日、鳳凰日）與它一年的辦理日期 */
+export interface ServiceScheduleGroup {
+  name: string
+  /** 對象，例如「主旺男」 */
+  audience: string | null
+  /** 祈求項目，例如「補文昌工作運」 */
+  summary: string | null
+  description: string | null
+  /** YYYY-MM-DD（台北曆日），由早到晚 */
+  dates: string[]
+}
+
+export interface ServiceSchedule {
+  /** 日期表標題，例如「丁未年 十個吉日」 */
+  title: string | null
+  note: string | null
+  groups: ServiceScheduleGroup[]
+  /** 全年報名說明；沒有時不顯示全年報名 */
+  annualSignup: string | null
+}
+
+/** 服務頁一格一項的辦理項目，例如「造庫法事」 */
+export interface ServiceOffering {
+  name: string
+  description: string | null
+  /** 辦理日期（文字） */
+  when: string | null
+  fee: string | null
+  image: PublicImage | null
+}
+
+export interface ServiceOfferings {
+  title: string | null
+  /** TOP 在服務資訊之前、BOTTOM 在服務資訊之後 */
+  placement: 'TOP' | 'BOTTOM'
+  items: ServiceOffering[]
+}
+
 export interface ServiceDetail extends ServiceSummary {
   intro: RichTextDoc | null
+  /** 節日與日期表；多數服務沒有 */
+  schedule: ServiceSchedule | null
+  /** 一格一項的辦理項目；多數服務沒有 */
+  offerings: ServiceOfferings | null
   suitableFor: string[]
   preparation: string[]
   duration: string | null

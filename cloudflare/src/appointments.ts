@@ -4,6 +4,7 @@ import { addDays, formatTaipeiDateTime, taipeiStartOfDay, taipeiToday, toTaipeiD
 import { toSlotClock } from '../../apps/api/src/modules/slots/slot-time'
 import { normalizePhone, normalizePhoneDigits } from '../../apps/api/src/modules/appointments/phone'
 import { buildCsv } from '../../apps/api/src/modules/appointments/csv'
+import { ERASED_HASH, ERASED_NAME, retentionCutoff } from '../../apps/api/src/modules/appointments/retention'
 import { type Actor, digest, forbidden, notFound, ok, pagination } from './common'
 import {
   ACTIVE,
@@ -306,6 +307,7 @@ interface AppointmentRow {
   snapshot_ends_at: string
   created: string
   updated: string
+  erased_at: string | null
   f_start: string
   f_end: string
   l_start: string
@@ -345,7 +347,8 @@ function listItem(a: AppointmentRow, services: Map<string, Service>, now: Date) 
     endSlot: slotRef(a.end_slot_id, a.l_start, a.l_end),
     slotCount: Math.max(1, a.held),
     serviceNameSnapshot: a.service_name,
-    waitingOverdue: a.status === 'PENDING' && now.getTime() - Date.parse(a.created) >= OVERDUE_MS,
+    waitingOverdue: !a.erased_at && a.status === 'PENDING' && now.getTime() - Date.parse(a.created) >= OVERDUE_MS,
+    erasedAt: a.erased_at,
     version: a.version,
     createdAt: a.created,
     updatedAt: a.updated,
@@ -364,8 +367,9 @@ function detailOf(a: AppointmentRow, services: Map<string, Service>, now: Date) 
       startsAt: a.snapshot_starts_at,
       endsAt: a.snapshot_ends_at,
     },
-    allowedStatuses: allowed(a.status, a.f_start, now),
-    canReschedule: isActive(a.status),
+    // 個資已刪除的預約只供統計，不能再處理
+    allowedStatuses: a.erased_at ? [] : allowed(a.status, a.f_start, now),
+    canReschedule: !a.erased_at && isActive(a.status),
   }
 }
 const loadOne = (db: D1Database, id: string) => db.prepare(appointmentSql + ' WHERE a.id=?').bind(id).first<AppointmentRow>()
@@ -399,7 +403,7 @@ function filterSql(f: Filters, now: Date) {
   if (f.to) add('f.starts_at<?', taipeiStartOfDay(addDays(f.to, 1)).toISOString())
   if (f.status) add('a.status=?', f.status)
   if (f.serviceId) add('a.service_id=?', f.serviceId)
-  if (f.overdue === 'true') add("a.status='PENDING' AND a.created<=?", new Date(now.getTime() - OVERDUE_MS).toISOString())
+  if (f.overdue === 'true') add("a.status='PENDING' AND a.erased_at IS NULL AND a.created<=?", new Date(now.getTime() - OVERDUE_MS).toISOString())
   if (f.q) {
     // 姓名、申請編號不分大小寫比對；電話以正規化後的數字比對（至少 3 碼）
     const digits = normalizePhoneDigits(f.q)
@@ -563,7 +567,10 @@ const rescheduleSchema = z.object({
     .min(1, '請填寫改期原因')
     .refine((s) => [...s].length <= 500, '原因不可超過 500 字'),
 })
+const eraseSchema = z.object({ expectedVersion: version })
 const notesSchema = z.object({ expectedVersion: version, internalNote: optionalText(1000, '內部備註') })
+
+const erasedConflict = () => fail(409, 'INVALID_TRANSITION', '這筆預約的個人資料已刪除，不能再變更')
 
 // 操作紀錄頁的預約項目：只含狀態、時段、服務差異與原因，不含姓名電話
 function auditRow(db: D1Database, actor: Actor, action: string, id: string, details: Record<string, unknown>, guard: string, ...args: unknown[]) {
@@ -581,6 +588,7 @@ async function updateStatus(request: Request, db: D1Database, actor: Actor, id: 
   const current = await loadOne(db, id)
   if (!current) return fail(404, 'NOT_FOUND', NOT_FOUND)
   if (current.version !== dto.expectedVersion) return editConflict()
+  if (current.erased_at) return erasedConflict()
   const now = new Date()
   if (!allowed(current.status, current.f_start, now).includes(dto.status)) {
     const message =
@@ -618,6 +626,7 @@ async function reschedule(request: Request, db: D1Database, actor: Actor, id: st
   const count = dto.slotCount ?? held
   const multi = count > 1
   if (current.version !== dto.expectedVersion) return editConflict()
+  if (current.erased_at) return erasedConflict()
   if (!isActive(current.status)) return fail(409, 'INVALID_TRANSITION', '只有待確認或已確認的預約可以改期')
   const sameService = dto.serviceId === current.service_id
   if (dto.slotId === current.slot_id && count === held && sameService) return fieldError('slotId', '新的安排與目前相同')
@@ -716,6 +725,7 @@ async function updateNotes(request: Request, db: D1Database, actor: Actor, id: s
   const current = await loadOne(db, id)
   if (!current) return fail(404, 'NOT_FOUND', NOT_FOUND)
   if (current.version !== dto.expectedVersion) return editConflict()
+  if (current.erased_at) return erasedConflict()
   if (current.internal_note === dto.internalNote) return detailResponse(db, id)
   const at = new Date().toISOString()
   const statements: D1PreparedStatement[] = [
@@ -732,6 +742,67 @@ async function updateNotes(request: Request, db: D1Database, actor: Actor, id: s
   return detailResponse(db, id)
 }
 
+// ---- 個資清除 ----
+
+// 清除可識別個人的內容，只留服務、時間與狀態供統計。
+// 符合 where 的預約一次處理完（固定 5 個 statement），後面各步以這次的 erased_at 辨識剛清除的預約
+function eraseStatements(db: D1Database, actorId: string | null, at: string, where: string, ...args: unknown[]) {
+  const erased = '(SELECT id FROM appointments WHERE erased_at=?)'
+  return [
+    db
+      .prepare(
+        `UPDATE appointments SET participant_name=?,phone='',line_id=NULL,note=NULL,internal_note=NULL,request_hash=?,
+        erased_at=?,version=version+1,updated=? WHERE erased_at IS NULL AND ${where}`,
+      )
+      .bind(ERASED_NAME, ERASED_HASH, at, at, ...args),
+    db
+      .prepare(
+        `INSERT INTO appointment_logs(appointment_id,action,actor,created) SELECT id,'DATA_ERASED',?,? FROM appointments a
+        WHERE erased_at=? AND NOT EXISTS(SELECT 1 FROM appointment_logs WHERE appointment_id=a.id AND action='DATA_ERASED')`,
+      )
+      .bind(actorId, at, at),
+    db
+      .prepare(
+        `INSERT INTO changes(actor,action,target,created) SELECT ?,'appointment.data_erased',id,? FROM appointments a
+        WHERE erased_at=? AND NOT EXISTS(SELECT 1 FROM changes WHERE target=a.id AND action='appointment.data_erased')`,
+      )
+      .bind(actorId ?? 'system', at, at),
+    // 取消、改期原因是自由填寫的文字，可能提到個人情況
+    db.prepare(`UPDATE appointment_logs SET reason=NULL WHERE reason IS NOT NULL AND appointment_id IN ${erased}`).bind(at),
+    db
+      .prepare(
+        `UPDATE changes SET details=json_remove(details,'$.reason')
+        WHERE details IS NOT NULL AND action GLOB 'appointment.*' AND target IN ${erased}`,
+      )
+      .bind(at),
+  ]
+}
+
+// 應民眾要求提前刪除；進行中的預約要先取消或完成，避免刪掉後無法聯繫
+async function erase(request: Request, db: D1Database, actor: Actor, id: string) {
+  if (actor.role !== 'SUPERVISOR') return forbidden()
+  const input = parse(eraseSchema, await request.json())
+  if ('error' in input) return input.error
+  const dto = input.data
+  const current = await loadOne(db, id)
+  if (!current) return fail(404, 'NOT_FOUND', NOT_FOUND)
+  if (current.version !== dto.expectedVersion) return editConflict()
+  if (current.erased_at) return erasedConflict()
+  if (isActive(current.status)) return fail(409, 'INVALID_TRANSITION', '請先取消、不受理或完成這筆預約，再刪除個人資料')
+  const at = new Date().toISOString()
+  const [updated] = await db.batch(eraseStatements(db, actor.id, at, `id=? AND version=? AND status NOT IN ${ACTIVE}`, id, current.version))
+  if (!updated.meta.changes) return editConflict()
+  return detailResponse(db, id)
+}
+
+// 每天由 Cron Trigger 執行：清除保存滿三年的預約（不論狀態），回傳筆數
+export async function eraseExpiredAppointments(db: D1Database, now = new Date()) {
+  const [updated] = await db.batch(
+    eraseStatements(db, null, now.toISOString(), 'end_slot_id IN (SELECT id FROM slots WHERE ends_at<?)', retentionCutoff(now).toISOString()),
+  )
+  return updated.meta.changes
+}
+
 export async function adminAppointments(request: Request, db: D1Database, actor: Actor, parts: string[], q: URLSearchParams) {
   const [id, action] = parts
   if (parts.length > 2) return notFound()
@@ -744,6 +815,7 @@ export async function adminAppointments(request: Request, db: D1Database, actor:
   if (method !== 'PATCH') return notFound()
   if (action === 'status') return updateStatus(request, db, actor, key)
   if (action === 'reschedule') return reschedule(request, db, actor, key)
+  if (action === 'erase') return erase(request, db, actor, key)
   if (action === 'notes') return updateNotes(request, db, actor, key)
   return notFound()
 }

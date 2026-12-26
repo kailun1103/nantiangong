@@ -47,7 +47,7 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
             ASSETS: async (req) => {
               const path = new URL(req.url).pathname
               if (!/^\/(assets\/[\w.-]+|favicon.svg)$/.test(path)) return new MFResponse(null, { status: 404 })
-              const type = path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'image/svg+xml'
+              const type = path.endsWith('.avif') ? 'image/avif' : path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'image/svg+xml'
               return new MFResponse(await readFile('apps/web/build-cloudflare/client' + path), {
                 headers: { 'content-type': type },
               })
@@ -388,10 +388,32 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     assert.deepEqual(await theme(), { preset: 'PAPER', customColor: null })
     assert.equal((await post(path + '/publish', { expectedVersion: version })).status, 200)
     assert.deepEqual(await theme(), { preset: 'CUSTOM', customColor: '#1f4d3a' })
+
+    // 服務項目頁橫幅：加入前的資料沒有這個欄位；存檔、發布後官網的服務項目頁更新
+    const banner = async () => (await read('/api/v1/public/site')).servicesBanner
+    assert.deepEqual(await banner(), { image: null, text: null })
+    draft = { ...draft, headerTheme: { preset: 'CUSTOM', customColor: '#1f4d3a' } }
+    version = (await read(path)).draftVersion
+    const saveBanner = async (servicesBanner) => {
+      const res = await write(path + '/draft', { expectedVersion: version, payload: { ...draft, servicesBanner } })
+      if (res.status === 200) version += 1
+      return res.status
+    }
+    assert.equal(await saveBanner({ image: null, text: '字'.repeat(201) }), 400)
+    assert.equal(await saveBanner({ image: { mediaId: crypto.randomUUID(), alt: '', focalX: 0.5, focalY: 0.5, zoom: 1 }, text: '' }), 400)
+    assert.equal(await saveBanner({ image: null, text: '橫幅說明測試' }), 200)
+    assert.deepEqual(await banner(), { image: null, text: null })
+    version = (await read(path)).draftVersion
+    assert.equal((await post(path + '/publish', { expectedVersion: version })).status, 200)
+    assert.deepEqual(await banner(), { image: null, text: '橫幅說明測試' })
+    assert.match(await (await send('/services')).text(), /橫幅說明測試/)
   })
   await t.test('首頁主視覺高解析版：讀取、缺少時 404、公開資料與草稿預覽、永久刪除一併清除', async () => {
     // 與預覽站實際首頁照片相同的 1599×2400 直式照片；一般衍生圖只存 w960，其餘只列在照片資訊
-    const id = crypto.randomUUID()
+    // 照片編號與隨網站部署的靜態檔（AVIF、模糊預覽）相同
+    const manifest = JSON.parse(await readFile('cloudflare/hero-static/manifest.json', 'utf8'))
+    const id = manifest.mediaId
+    const focal = Number(manifest.focalKey) / 1000
     const now = new Date().toISOString()
     const variants = [
       ['w400', 266, 400],
@@ -458,6 +480,16 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     assert.equal(res.headers.get('content-length'), String(band.length))
     assert.equal(res.headers.get('etag'), '"' + sha(band) + '"')
     assert.equal(sha(Buffer.from(await res.arrayBuffer())), sha(band))
+    // 瀏覽器可留著圖片，但每次先回來確認權限；內容沒變時回 304、不重傳
+    assert.equal(res.headers.get('cache-control'), 'private, no-cache')
+    for (const tag of ['"' + sha(band) + '"', 'W/"' + sha(band) + '"', '"x", "' + sha(band) + '"']) {
+      const same = await send(media + 'hero-0380-1920', token, { headers: { 'if-none-match': tag } })
+      assert.equal(same.status, 304)
+      assert.equal(same.headers.get('cache-control'), 'private, no-cache')
+      assert.equal((await same.arrayBuffer()).byteLength, 0)
+    }
+    assert.equal((await send(media + 'hero-0380-1920', token, { headers: { 'if-none-match': '"x"' } })).status, 200)
+    assert.equal((await send(media + 'hero-0380-1920', '', { headers: { 'if-none-match': '"' + sha(band) + '"' } })).status, 403)
     const head = await send(media + 'hero-0380-1920', token, { method: 'HEAD' })
     assert.equal(head.status, 200)
     assert.equal(head.headers.get('content-length'), String(band.length))
@@ -490,6 +522,39 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     assert.deepEqual(names(site.interiorImage.srcSet), normal)
     assert.equal(site.interiorImage.wideSrcSet, undefined)
 
+    // 靜態檔：未登入 403；檔名含內容雜湊，瀏覽器可長期保存
+    assert.equal(site.heroImage.placeholder, manifest.placeholder)
+    assert.equal(site.interiorImage.placeholder, undefined)
+    for (const file of manifest.files) {
+      const path = '/assets/' + file.name
+      assert.equal((await send(path, '')).status, 403)
+      const res = await send(path)
+      assert.equal(res.status, 200)
+      assert.equal(res.headers.get('cache-control'), 'private, max-age=31536000, immutable')
+      assert.ok(file.name.includes('.' + sha(Buffer.from(await res.arrayBuffer())).slice(0, 12) + '.'))
+    }
+    assert.match((await send('/assets/hero-0380-2880.000000000000.avif')).headers.get('cache-control'), /no-store/)
+
+    // 實際用瀏覽器打開：一般電腦螢幕只下載 2880 的 AVIF，不會另外下載 WebP
+    if (focal === 0.38) {
+      const browser = await chromium.launch()
+      try {
+        const page = await openPage(browser)
+        await page.setViewportSize({ width: 1920, height: 1080 })
+        const loaded = []
+        page.on('request', (r) => /hero-|\/media\//.test(r.url()) && loaded.push(new URL(r.url()).pathname))
+        await page.goto(origin + '/')
+        const img = page.locator('.hero-image img')
+        await page.waitForFunction(() => document.querySelector('.hero-image img')?.naturalWidth > 0)
+        const wanted = '/assets/' + manifest.files[0].name
+        assert.equal(await img.evaluate((el) => new URL(el.currentSrc).pathname), wanted)
+        assert.equal(await page.locator('[data-placeholder]').count(), 1)
+        assert.deepEqual([...new Set(loaded.filter((path) => /hero-/.test(path)))], [wanted])
+      } finally {
+        await browser.close()
+      }
+    }
+
     // 草稿預覽用同一份照片資訊：焦點相同時列出該焦點的橫幅，沒有時只有整張圖
     const preview = async (focalY) => {
       await db
@@ -498,7 +563,10 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
         .run()
       return (await read('/api/v1/admin/content/HOME/' + homeId + '/preview')).site.home.heroImage
     }
-    assert.deepEqual(names((await preview(0.5)).wideSrcSet), [['hero-0500-1920', 1920]])
+    const moved = await preview(0.5)
+    assert.deepEqual(names(moved.wideSrcSet), [['hero-0500-1920', 1920]])
+    // 焦點改了、靜態檔還沒重做：不用舊裁切的 AVIF
+    assert.ok(!('wideAvifSrcSet' in moved))
     const other = await preview(0.6)
     assert.equal(other.wideSrcSet, undefined)
     assert.deepEqual(names(other.srcSet), [...normal, ['hero-full-2400', 2400]])
@@ -530,6 +598,81 @@ test('私人 Worker 與獨立 D1', { timeout: 150000 }, async (t) => {
     assert.equal(await count(), 0)
     assert.equal((await send(media + 'hero-0380-1920')).status, 404)
     assert.equal((await send(media + 'w960')).status, 404)
+  })
+  await t.test('預約個資：管理員提前刪除、滿三年由排程清除，操作紀錄也不留原因', async () => {
+    const insert = async (status, endsAt) => {
+      const [id, slot] = [crypto.randomUUID(), crypto.randomUUID()]
+      const startsAt = new Date(Date.parse(endsAt) - 3600e3).toISOString()
+      await db.batch([
+        db.prepare('INSERT INTO slots(id,starts_at,ends_at,capacity,is_open,created,updated) VALUES(?,?,?,1,1,?,?)').bind(slot, startsAt, endsAt, startsAt, startsAt),
+        db
+          .prepare(
+            `INSERT INTO appointments(id,reference,service_id,slot_id,end_slot_id,participant_name,phone,line_id,note,internal_note,status,service_code,
+            service_name,snapshot_starts_at,snapshot_ends_at,idempotency_key,request_hash,receipt,created,updated)
+            VALUES(?,?,?,?,?,'私密姓名','0987654321','私密LINE','私密備註','私密內部',?,'X','服務',?,?,?,'私密雜湊','{}',?,?)`,
+          )
+          .bind(id, id, fixtureServiceId, slot, slot, status, startsAt, endsAt, crypto.randomUUID(), startsAt, startsAt),
+        db.prepare("INSERT INTO appointment_logs(appointment_id,action,reason,created) VALUES(?,'STATUS_CHANGED','私密原因',?)").bind(id, startsAt),
+        db
+          .prepare("INSERT INTO changes(actor,action,target,created,details) VALUES(?,'appointment.status_changed',?,?,?)")
+          .bind(editor, id, startsAt, JSON.stringify({ status: { from: 'PENDING', to: status }, reason: '私密原因' })),
+      ])
+      return id
+    }
+    const stored = async (id) =>
+      JSON.stringify([
+        await db.prepare('SELECT * FROM appointments WHERE id=?').bind(id).first(),
+        (await db.prepare('SELECT * FROM appointment_logs WHERE appointment_id=?').bind(id).all()).results,
+        (await db.prepare('SELECT * FROM changes WHERE target=?').bind(id).all()).results,
+      ])
+    const erase = (id, expectedVersion, auth = token) =>
+      send('/api/v1/admin/appointments/' + id + '/erase', auth, { method: 'PATCH', headers, body: JSON.stringify({ expectedVersion }) })
+    const ago = (years, days = 0) => {
+      const date = new Date(Date.now() - days * 86400e3)
+      date.setUTCFullYear(date.getUTCFullYear() - years)
+      return date.toISOString()
+    }
+
+    const pending = await insert('PENDING', ago(1, 1))
+    const cancelled = await insert('CANCELLED', ago(1, 2))
+    const expired = await insert('CONFIRMED', ago(3, 2))
+    const almost = await insert('COMPLETED', ago(3, -2))
+    assert.equal((await erase(pending, 1)).status, 409)
+    assert.equal((await erase(cancelled, 9)).status, 409)
+    const response = await erase(cancelled, 1)
+    assert.equal(response.status, 200)
+    const { data } = await response.json()
+    assert.ok(data.erasedAt)
+    assert.deepEqual(data.allowedStatuses, [])
+    assert.doesNotMatch(await stored(cancelled), /私密|0987654321/)
+    assert.equal((await erase(cancelled, 2)).status, 409)
+
+    const worker = await mf.getWorker()
+    assert.equal((await worker.scheduled({ cron: '0 19 * * *' })).outcome, 'ok')
+    assert.doesNotMatch(await stored(expired), /私密|0987654321/)
+    assert.match(await stored(expired), /DATA_ERASED/)
+    for (const id of [pending, almost]) assert.match(await stored(id), /私密姓名/)
+    const audit = await read(logs + '?category=appointment&pageSize=100')
+    assert.ok(audit.some((l) => l.action === 'appointment.data_erased' && l.resourceId === expired && l.actor === null))
+
+    const ids = JSON.stringify([pending, cancelled, expired, almost])
+    const mine = 'IN (SELECT value FROM json_each(?))'
+    const slots = (await db.prepare('SELECT slot_id FROM appointments WHERE id ' + mine).bind(ids).all()).results.map((r) => r.slot_id)
+    await db.batch([
+      db.prepare('DELETE FROM appointment_logs WHERE appointment_id ' + mine).bind(ids),
+      db.prepare('DELETE FROM changes WHERE target ' + mine).bind(ids),
+      db.prepare('DELETE FROM appointments WHERE id ' + mine).bind(ids),
+      db.prepare('DELETE FROM slots WHERE id ' + mine).bind(JSON.stringify(slots)),
+    ])
+  })
+  await t.test('隱私權告知與網站字型都由本站提供，不連到 Google Fonts', async () => {
+    const html = await (await send('/privacy')).text()
+    assert.match(html, /自預約日期起保存三年/)
+    assert.doesNotMatch(html, /待宮方確認|fonts\.googleapis|fonts\.gstatic/)
+    const css = await (await send(/href="(\/assets\/fonts-[\w-]+\.css)"/.exec(html)[1])).text()
+    const font = await send(/url\((\/assets\/[\w-]+\.woff2)\)/.exec(css)[1])
+    assert.equal(font.status, 200)
+    assert.match(font.headers.get('cache-control'), /immutable/)
   })
   await t.test('預約：服務設定、時段、名額、重送保護、狀態、改期、複製、匯出與權限', async (st) => {
     const serviceEntry = rows.entries.find((e) => e.kind === 'SERVICE' && e.booking && rows.published.some(([, id]) => id === e.id))

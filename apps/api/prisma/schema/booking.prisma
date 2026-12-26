@@ -18,6 +18,8 @@ enum AppointmentLogAction {
   STATUS_CHANGED
   RESCHEDULED
   NOTE_UPDATED
+  // 個資已刪除（滿三年自動清除時沒有操作者）
+  DATA_ERASED
 
   @@map("appointment_log_action")
 }
@@ -114,6 +116,8 @@ model Appointment {
   requestHash          String            @map("request_hash")
   // 建立成功時回給申請人的回執，重送相同請求時原樣回覆
   createReceipt        Json              @map("create_receipt")
+  // 個資清除時間；有值時姓名、電話等欄位已清空，不能再變更
+  personalDataErasedAt DateTime?         @map("personal_data_erased_at") @db.Timestamptz(3)
   createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 

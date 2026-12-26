@@ -205,6 +205,46 @@ describe('ImageSlot：寬版面的高解析橫幅', () => {
     expect(wholeLink).toContain(`media="not all and ${wide.media}"`)
   })
 
+  describe('AVIF 橫幅與模糊預覽', () => {
+    const avif = '/assets/hero-0380-2880.2e86ac9d9a0b.avif'
+    const fast: PublicImage = { ...heroImage, wideAvifSrcSet: [{ url: avif, width: 2880 }], placeholder: 'data:image/webp;base64,AAAA' }
+
+    it('AVIF 排在 WebP 前面；寬版面只預先載入 AVIF，不會兩種都下載', () => {
+      const html = renderToString(<ImageSlot image={fast} alt="宮廟外觀" label="宮廟外觀" sizes={sizes} wide={wide} priority />)
+      const sources = [...html.matchAll(/<source [^>]*>/g)].map((match) => match[0])
+      expect(sources).toHaveLength(2)
+      expect(sources[0]).toContain('type="image/avif"')
+      expect(sources[0]).toContain(`${avif} 2880w`)
+      expect(sources[1]).toContain(wideSrcSet)
+      expect(sources[1]).not.toContain('type=')
+      const links = [...html.matchAll(/<link [^>]*>/g)].map((match) => match[0])
+      expect(links).toHaveLength(2)
+      expect(links[0]).toContain('type="image/avif"')
+      expect(links[0]).toContain(avif)
+      expect(links[1]).toContain(`media="not all and ${wide.media}"`)
+    })
+
+    it('模糊預覽墊在照片底下，焦點與倍率和照片相同；格式不對的不輸出', () => {
+      const { container, rerender } = render(<ImageSlot image={{ ...fast, zoom: 1.5 }} alt="宮廟外觀" label="宮廟外觀" wide={wide} />)
+      const placeholder = container.querySelector<HTMLElement>('[data-placeholder]')
+      expect(placeholder?.nextElementSibling?.tagName).toBe('PICTURE')
+      expect(placeholder?.style.backgroundImage).toContain('data:image/webp;base64,AAAA')
+      expect(placeholder?.style.backgroundPosition).toBe('50% 38%')
+      expect(placeholder?.style.scale).toBe('1.5')
+      rerender(<ImageSlot image={{ ...fast, placeholder: 'https://evil.example/x.webp' }} alt="宮廟外觀" label="宮廟外觀" wide={wide} />)
+      expect(container.querySelector('[data-placeholder]')).toBeNull()
+    })
+
+    it('AVIF 載入失敗：改用一般衍生圖', () => {
+      render(<ImageSlot image={fast} alt="宮廟外觀" label="宮廟外觀" wide={wide} priority />)
+      act(() => {
+        fireEvent.error(screen.getByRole('img', { name: '宮廟外觀照片' }))
+      })
+      expect(document.querySelector('picture, source')).toBeNull()
+      expect(screen.getByRole('img', { name: '宮廟外觀照片' }).getAttribute('srcset')).toBe(basicSrcSet)
+    })
+  })
+
   it('不是首屏主圖（沒有 priority）時不預先載入', () => {
     const html = renderToString(<ImageSlot image={heroImage} alt="宮廟外觀" label="宮廟外觀" wide={wide} />)
     expect(html).not.toContain('<link')

@@ -253,6 +253,8 @@ npm run restore -- --input storage/backups/NAME
   1. 停止 API。
   2. 執行 `docker compose restart postgres` 重新啟動資料庫容器。
   3. 如果 `docker compose ps` 仍顯示 unhealthy，改用 `docker compose up -d --force-recreate postgres` 重建容器。資料存在 volume 裡，不會因此消失。
+- **備份含預約個資，最多保留 90 天**（官網隱私權告知第四項）。API 啟動時、之後每 24 小時，以及每次 `npm run backup` 完成後，會刪除超過 90 天、由系統自動命名的 `backup-…` 與 `pre-restore-…`。用 `--output` 自行命名的備份不會自動刪除，只會在紀錄或畫面上提醒，請確認後手動刪除。
+- **還原後要重新刪除個資**：還原會帶回備份之後才由管理員提前刪除的個資，請對照後再刪除一次。滿三年的預約會在 API 啟動時自動清除。
 - 每次備份、還原與素材匯入的結果都會記錄在維護紀錄，管理員可在後台「維護與備份」查看。備份還原只能從本機指令執行，網頁上沒有對應的操作。
 
 ## 10. 專案結構與產生流程

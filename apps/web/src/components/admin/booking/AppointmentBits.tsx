@@ -13,6 +13,8 @@ export function AppointmentStatusBadge({ status }: { status: AppointmentStatus }
 
 /** 可點擊撥打的電話；格式不正確時顯示原文字 */
 export function PhoneLink({ phone, className = '' }: { phone: string; className?: string }) {
+  // 個資已刪除的預約沒有電話
+  if (!phone) return null
   const href = phoneHref(phone)
   if (!href) return <span className={className}>{phone}</span>
   return (

@@ -41,6 +41,44 @@ const time = z.string().regex(TIME_PATTERN).nullable()
 const social = z.array(z.strictObject({ label: text(20), url: https(500) })).max(4)
 const sections = z.enum(['hero', 'intro', 'services', 'events', 'priest', 'contact'])
 const list = z.array(text(l.service.listItem)).max(l.service.listItems)
+const schedule = z
+  .strictObject({
+    title: text(l.serviceSchedule.title),
+    note: text(l.serviceSchedule.note),
+    groups: z
+      .array(
+        z.strictObject({
+          name: text(l.serviceSchedule.groupName),
+          audience: text(l.serviceSchedule.audience),
+          summary: text(l.serviceSchedule.summary),
+          description: text(l.serviceSchedule.description),
+          dates: z
+            .array(z.string().refine(isDateString))
+            .max(l.serviceSchedule.dates)
+            .refine((dates) => new Set(dates).size === dates.length),
+        }),
+      )
+      .max(l.serviceSchedule.groups),
+    annualSignup: text(l.serviceSchedule.annualSignup),
+  })
+  .nullable()
+const offerings = z
+  .strictObject({
+    title: text(l.serviceOfferings.title),
+    placement: z.enum(['TOP', 'BOTTOM']),
+    items: z
+      .array(
+        z.strictObject({
+          name: text(l.serviceOfferings.name),
+          description: text(l.serviceOfferings.description),
+          when: text(l.serviceOfferings.when),
+          fee: text(l.serviceOfferings.fee),
+          image,
+        }),
+      )
+      .max(l.serviceOfferings.items),
+  })
+  .nullable()
 export const payloadSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('EVENT'),
@@ -83,6 +121,10 @@ export const payloadSchema = z.discriminatedUnion('kind', [
     mark: text(l.service.mark),
     tagline: text(l.service.tagline),
     intro: rich,
+    // 後來加的欄位：之前保存的服務沒有它，視為沒有節日與日期表
+    schedule: schedule.default(null),
+    // 同上：之前保存的服務沒有一格一項的辦理項目
+    offerings: offerings.default(null),
     suitableFor: list,
     preparation: list,
     duration: text(l.service.duration),
@@ -142,6 +184,8 @@ export const payloadSchema = z.discriminatedUnion('kind', [
         customColor: z.union([z.literal(''), z.string().regex(HEX_COLOR_PATTERN)]),
       })
       .default({ ...DEFAULT_HEADER_THEME }),
+    // 同上：之前保存的網站資訊沒有它，視為沒有橫幅
+    servicesBanner: z.strictObject({ image, text: text(l.site.servicesBannerText) }).default({ image: null, text: '' }),
   }),
 ])
 const slug = z.string().max(l.slug).regex(SLUG_PATTERN).optional()

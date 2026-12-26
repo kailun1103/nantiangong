@@ -27,9 +27,12 @@ describe('allowedTargetStatuses（狀態機）', () => {
 describe('isWaitingOverdue（待確認超過 24 小時提醒）', () => {
   it('剛好 24 小時起提醒，未滿不提醒；只看待確認', () => {
     const createdAt = new Date(NOW.getTime() - OVERDUE_MS)
-    expect(isWaitingOverdue({ status: 'PENDING', createdAt }, NOW)).toBe(true)
-    expect(isWaitingOverdue({ status: 'PENDING', createdAt: new Date(createdAt.getTime() + 1) }, NOW)).toBe(false)
-    expect(isWaitingOverdue({ status: 'CONFIRMED', createdAt }, NOW)).toBe(false)
+    const personalDataErasedAt = null
+    expect(isWaitingOverdue({ status: 'PENDING', createdAt, personalDataErasedAt }, NOW)).toBe(true)
+    expect(isWaitingOverdue({ status: 'PENDING', createdAt: new Date(createdAt.getTime() + 1), personalDataErasedAt }, NOW)).toBe(false)
+    expect(isWaitingOverdue({ status: 'CONFIRMED', createdAt, personalDataErasedAt }, NOW)).toBe(false)
+    // 個資已清除的舊預約不再提醒
+    expect(isWaitingOverdue({ status: 'PENDING', createdAt, personalDataErasedAt: NOW }, NOW)).toBe(false)
   })
 })
 
@@ -56,7 +59,7 @@ describe('buildAppointmentWhere（列表與匯出共用的篩選）', () => {
 
   it('逾時篩選只找 24 小時前建立的待確認', () => {
     expect(buildAppointmentWhere({ page: 1, pageSize: 20, overdue: true }, NOW)).toEqual({
-      AND: [{ status: 'PENDING', createdAt: { lte: new Date(NOW.getTime() - OVERDUE_MS) } }],
+      AND: [{ status: 'PENDING', personalDataErasedAt: null, createdAt: { lte: new Date(NOW.getTime() - OVERDUE_MS) } }],
     })
   })
 

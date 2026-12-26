@@ -13,6 +13,7 @@ import type {
   PublicSite,
   SeoOverride,
   ServiceDetail,
+  ServicesBanner,
   ServiceSummary,
   SiteInfo,
   TempleDetail,
@@ -56,6 +57,8 @@ export function toImage(dto: ImageDto | null | undefined): PublicImage | null {
   }
   // 只有首頁主視覺有 4:3 高解析橫幅；沒有時不加這個欄位（其他圖片的資料形狀不變）
   if (dto.wideSrcSet && dto.wideSrcSet.length > 0) image.wideSrcSet = dto.wideSrcSet.map((source) => ({ url: source.url, width: source.width }))
+  if (dto.wideAvifSrcSet && dto.wideAvifSrcSet.length > 0) image.wideAvifSrcSet = dto.wideAvifSrcSet.map((source) => ({ url: source.url, width: source.width }))
+  if (dto.placeholder) image.placeholder = dto.placeholder
   return image
 }
 
@@ -115,6 +118,11 @@ export function toPublicSite(dto: SiteDto): PublicSite {
   }
 }
 
+/** 服務項目頁的橫幅（只有該頁使用，不放進每頁都有的全站資料） */
+export function toServicesBanner(dto: SiteDto): ServicesBanner {
+  return { image: toImage(dto.servicesBanner?.image), text: text(dto.servicesBanner?.text ?? null) }
+}
+
 export function toTempleDetail(dto: SiteDto['temple']): TempleDetail {
   return { ...toTempleSummary(dto), history: dto.history, image: toImage(dto.image), seo: toSeo(dto.seo) }
 }
@@ -135,6 +143,8 @@ export function toServiceDetail(dto: ServiceDetailDto): ServiceDetail {
   return {
     ...toServiceSummary(dto),
     intro: dto.intro,
+    schedule: dto.schedule ?? null,
+    offerings: dto.offerings ? { ...dto.offerings, items: dto.offerings.items.map((item) => ({ ...item, image: toImage(item.image) })) } : null,
     suitableFor: dto.suitableFor.map((item) => item.trim()).filter(Boolean),
     preparation: dto.preparation.map((item) => item.trim()).filter(Boolean),
     duration: text(dto.duration),

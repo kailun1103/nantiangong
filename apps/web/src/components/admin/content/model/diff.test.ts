@@ -55,6 +55,12 @@ describe('diffPayloads', () => {
     ])
   })
 
+  it('項目格子的位置顯示名稱，不顯示代碼', () => {
+    expect(diffPayloads({ offerings: { placement: 'TOP' } }, { offerings: { placement: 'BOTTOM' } })).toEqual([
+      { path: 'offerings.placement', label: 'offerings.placement', before: '頁面上方', after: '頁面下方' },
+    ])
+  })
+
   it('圖片清單逐張比對；清單被清空時顯示為空白', () => {
     const photo = (mediaId: string, alt: string) => ({ mediaId, alt, focalX: 0.5, focalY: 0.5 })
     expect(

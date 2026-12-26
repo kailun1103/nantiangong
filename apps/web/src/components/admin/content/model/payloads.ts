@@ -81,6 +81,12 @@ export interface SiteHeaderTheme {
   customColor: string
 }
 
+/** 服務項目頁最上方的橫幅 */
+export interface SiteServicesBanner {
+  image: ContentMediaRef | null
+  text: string
+}
+
 export interface SiteSettingsPayload {
   kind: 'SITE_SETTINGS'
   phoneDisplay: string
@@ -98,6 +104,42 @@ export interface SiteSettingsPayload {
   bookingNotice: string
   bookingWindow: BookingWindow
   headerTheme: SiteHeaderTheme
+  servicesBanner: SiteServicesBanner
+}
+
+/** 服務頁的一個節日（例如麒麟日）與它的辦理日期 */
+export interface ServiceScheduleGroupInput {
+  name: string
+  audience: string
+  summary: string
+  description: string
+  /** YYYY-MM-DD，由早到晚 */
+  dates: string[]
+}
+
+/** 服務頁的節日說明、日期表與全年報名 */
+export interface ServiceScheduleInput {
+  title: string
+  note: string
+  groups: ServiceScheduleGroupInput[]
+  annualSignup: string
+}
+
+/** 服務頁一格一項的辦理項目；沒有名稱的格子官網不顯示 */
+export interface ServiceOfferingInput {
+  name: string
+  description: string
+  /** 辦理日期（文字） */
+  when: string
+  fee: string
+  image: ContentMediaRef | null
+}
+
+export interface ServiceOfferingsInput {
+  title: string
+  /** TOP 在服務資訊（適用情況、費用等）之前、BOTTOM 在之後 */
+  placement: 'TOP' | 'BOTTOM'
+  items: ServiceOfferingInput[]
 }
 
 export interface ServicePayload {
@@ -106,6 +148,10 @@ export interface ServicePayload {
   mark: string
   tagline: string
   intro: RichTextDoc | null
+  /** 沒有節日與日期表時為 null */
+  schedule: ServiceScheduleInput | null
+  /** 沒有項目格子時為 null */
+  offerings: ServiceOfferingsInput | null
   suitableFor: string[]
   preparation: string[]
   duration: string

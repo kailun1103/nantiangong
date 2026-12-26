@@ -1,3 +1,4 @@
+import { parseDateLines } from '../../../components/admin/content/model/dateLines'
 import { InvalidResponseError } from '../../../lib/api/errors'
 import { isHexColor } from '../../../lib/headerTheme'
 import { normalizeRichTextDoc } from '../../../lib/rich-text-editor/normalize'
@@ -18,7 +19,9 @@ import {
   type PayloadByApiKind,
   type PriestPayload,
   type SeoPayload,
+  type ServiceOfferingsInput,
   type ServicePayload,
+  type ServiceScheduleInput,
   type SiteHeaderTheme,
   type SiteSettingsPayload,
   type TemplePayload,
@@ -96,6 +99,41 @@ function socialAccounts(value: unknown): SocialAccountInput[] {
   return value.filter(isRecord).map((item) => ({ label: str(item.label), url: str(item.url) }))
 }
 
+/** 節日與日期表：舊資料沒有此欄位時為 null */
+function serviceSchedule(value: unknown): ServiceScheduleInput | null {
+  if (!isRecord(value)) return null
+  const groups = Array.isArray(value.groups) ? value.groups.filter(isRecord) : []
+  return {
+    title: str(value.title),
+    note: str(value.note),
+    groups: groups.map((group) => ({
+      name: str(group.name),
+      audience: str(group.audience),
+      summary: str(group.summary),
+      description: str(group.description),
+      // 只留有效日期並排序（各日期都帶年份，預設年份用不到）
+      dates: parseDateLines(strList(group.dates).join('\n'), 0).dates,
+    })),
+    annualSignup: str(value.annualSignup),
+  }
+}
+
+function serviceOfferings(value: unknown): ServiceOfferingsInput | null {
+  if (!isRecord(value)) return null
+  const items = Array.isArray(value.items) ? value.items.filter(isRecord) : []
+  return {
+    title: str(value.title),
+    placement: value.placement === 'BOTTOM' ? 'BOTTOM' : 'TOP',
+    items: items.map((item) => ({
+      name: str(item.name),
+      description: str(item.description),
+      when: str(item.when),
+      fee: str(item.fee),
+      image: parseMediaRef(item.image),
+    })),
+  }
+}
+
 function deityCategory(value: unknown): DeityCategory {
   return DEITY_CATEGORIES.find((category) => category === value) ?? 'MAIN'
 }
@@ -157,6 +195,7 @@ const PARSERS: { [K in ApiContentKind]: (raw: JsonRecord) => PayloadByApiKind[K]
     const address = record(raw.address)
     const siteSeo = record(raw.seo)
     const windowRaw = record(raw.bookingWindow)
+    const banner = record(raw.servicesBanner)
     return {
       kind: 'SITE_SETTINGS',
       phoneDisplay: str(raw.phoneDisplay),
@@ -174,6 +213,7 @@ const PARSERS: { [K in ApiContentKind]: (raw: JsonRecord) => PayloadByApiKind[K]
       bookingNotice: str(raw.bookingNotice),
       bookingWindow: { startOffsetDays: int(windowRaw.startOffsetDays), days: int(windowRaw.days) },
       headerTheme: headerTheme(raw.headerTheme),
+      servicesBanner: { image: parseMediaRef(banner.image), text: str(banner.text) },
     }
   },
   SERVICE: (raw): ServicePayload => ({
@@ -182,6 +222,8 @@ const PARSERS: { [K in ApiContentKind]: (raw: JsonRecord) => PayloadByApiKind[K]
     mark: str(raw.mark),
     tagline: str(raw.tagline),
     intro: richText(raw.intro),
+    schedule: serviceSchedule(raw.schedule),
+    offerings: serviceOfferings(raw.offerings),
     suitableFor: strList(raw.suitableFor),
     preparation: strList(raw.preparation),
     duration: str(raw.duration),

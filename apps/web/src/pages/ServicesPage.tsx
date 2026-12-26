@@ -2,18 +2,19 @@ import { Link } from 'react-router'
 import type { Route } from './+types/ServicesPage'
 import { MessageCircle } from 'lucide-react'
 import { useSiteInfo } from '../hooks/useSiteInfo'
-import { fetchServices } from '../lib/public-content/api.server'
-import { joinNames, toChineseNumber } from '../lib/public-content/format'
+import { fetchServicesPageData } from '../lib/public-content/api.server'
+import { joinNames } from '../lib/public-content/format'
+import { markSize } from '../lib/markSize'
 import { loadOrThrow } from '../lib/routeErrors'
 import { findRootData, pageMeta } from '../lib/seo'
 import { SpecialDateNote } from '../components/ui/Labels'
 import EmptyState from '../components/ui/EmptyState'
-import PageHeader from '../components/ui/PageHeader'
+import ServicesHeader from '../components/ui/ServicesHeader'
 import NewWindowHint from '../components/ui/NewWindowHint'
 
-/** 已發布的服務清單（依後台設定的順序） */
+/** 已發布的服務清單（依後台設定的順序）與頁首橫幅 */
 export function loader() {
-  return loadOrThrow(async () => ({ services: await fetchServices() }))
+  return loadOrThrow(fetchServicesPageData)
 }
 
 export function meta({ loaderData, location, matches }: Route.MetaArgs) {
@@ -28,33 +29,26 @@ export function meta({ loaderData, location, matches }: Route.MetaArgs) {
 }
 
 export default function ServicesPage({ loaderData }: Route.ComponentProps) {
-  const { services } = loaderData
+  const { services, banner } = loaderData
   const contact = useSiteInfo()
   const count = services.length
 
   return (
     <>
-      <PageHeader
-        title="服務項目"
-        description={
-          count
-            ? `以下${toChineseNumber(count)}項服務的辦理方式、日期與費用，都可以先透過官方 LINE 或電話詢問。`
-            : '服務的辦理方式、日期與費用，都可以先透過官方 LINE 或電話詢問。'
-        }
-      />
+      <ServicesHeader banner={banner} count={count} />
 
-      <section aria-label="服務列表" className="wrap pb-20 md:pb-28">
+      <section aria-label="服務列表" className={`wrap pb-20 md:pb-28 ${banner.image ? 'pt-10 md:pt-16' : ''}`}>
         {count === 0 && <EmptyState title="服務資訊整理中" text="服務項目公布前，歡迎直接透過官方 LINE 或電話詢問。" />}
         <ul className="border-t border-line md:grid md:grid-cols-2">
           {services.map((s) => (
-            <li key={s.slug} className="border-b border-line md:odd:border-r md:odd:[&>a]:pl-0 md:even:[&>a]:pr-0">
+            <li key={s.slug} className="border-b border-line md:odd:border-r md:last:odd:col-span-2 md:last:odd:border-r-0 md:odd:[&>a]:pl-0 md:even:[&>a]:pr-0">
               <Link
                 to={`/services/${s.slug}`}
                 className="group flex h-full gap-6 py-8 md:px-8 md:py-10 lg:gap-8 lg:px-10"
               >
                 <span
                   aria-hidden="true"
-                  className="grid size-20 shrink-0 place-items-center bg-paper-2 font-serif text-[2.5rem] transition-colors duration-300 group-hover:bg-vermilion group-hover:text-paper lg:size-24 lg:text-5xl"
+                  className={`grid size-20 shrink-0 place-items-center bg-paper-2 font-serif transition-colors duration-300 group-hover:bg-vermilion group-hover:text-paper lg:size-24 ${markSize(s.mark, 'text-[2.5rem] lg:text-5xl', 'text-[1.75rem] lg:text-[2.125rem]')}`}
                 >
                   {s.mark}
                 </span>

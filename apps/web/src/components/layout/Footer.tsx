@@ -72,9 +72,9 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-line">
-        <div className="wrap flex flex-col gap-1 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] text-[0.9375rem] text-ink-muted md:flex-row md:justify-between md:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="wrap flex flex-col gap-1 pt-6 pb-[calc(var(--footer-clearance,6rem)+env(safe-area-inset-bottom,0px))] text-[0.9375rem] text-ink-muted md:flex-row md:justify-between md:max-xl:pr-[var(--footer-end-clearance,2.5rem)] md:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
           <p>
-            © {year} {info.templeName}
+            © {year} {info.templeName} 版權所有
           </p>
           <p className="flex flex-wrap gap-x-5">
             <span>網站內容如有疑問，請洽本宮。</span>

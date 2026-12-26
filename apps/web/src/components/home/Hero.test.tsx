@@ -106,9 +106,32 @@ describe('Hero 照片', () => {
     expect(img.getAttribute('srcset')).toBe(`${url('w400')} 400w, ${url('w960')} 960w, ${url('w1600')} 1599w`)
   })
 
-  it('深色漸層：宮名一帶與文字區塊各一層', async () => {
+  it('宮名旁：副標與印章同一欄（印章在副標之後、只在桌機），標題念出來仍是宮名與副標', async () => {
+    renderWithProviders(<Hero home={home(heroImage)} />, { admin: null })
+    const title = await screen.findByRole('heading', { level: 1 })
+    const side = title.querySelector('.hero-side')
+    const [sub, seal] = Array.from(side?.children ?? [])
+    expect(sub?.textContent).toBeTruthy()
+    expect(seal?.classList.contains('seal')).toBe(true)
+    expect(seal?.getAttribute('aria-hidden')).toBe('true')
+    expect(seal?.classList.contains('hidden')).toBe(true)
+    expect(seal?.classList.contains('lg:grid')).toBe(true)
+    // 整個主視覺只有這一枚印章，不再另外疊一枚在照片上
+    expect(document.querySelectorAll('.seal')).toHaveLength(1)
+  })
+
+  it('尚無照片：維持原本排法，印章在標題外，沒有金線欄與深色漸層', async () => {
+    renderWithProviders(<Hero home={home(null)} />, { admin: null })
+    const title = await screen.findByRole('heading', { level: 1 })
+    expect(title.querySelector('.seal')).toBeNull()
+    expect(document.querySelectorAll('.seal')).toHaveLength(1)
+    expect(document.querySelector('.hero-side, .hero-vignette, .hero-shade-top, .hero-scrim')).toBeNull()
+  })
+
+  it('深色漸層：四周與宮名後方、宮名一帶、文字區塊各一層', async () => {
     renderWithProviders(<Hero home={home(heroImage)} />, { admin: null })
     await screen.findByRole('img', { name: '南天宮外觀' })
+    expect(document.querySelector('.hero-vignette')?.getAttribute('aria-hidden')).toBe('true')
     expect(document.querySelector('.hero-shade-top')).not.toBeNull()
     expect(document.querySelector('.hero-scrim')).not.toBeNull()
   })

@@ -9,6 +9,7 @@ import AboutView from '../../../components/ui/AboutView'
 import ContactView from '../../../components/ui/ContactView'
 import EventDetailView from '../../../components/ui/EventDetailView'
 import ServiceDetailView from '../../../components/ui/ServiceDetailView'
+import ServicesHeader from '../../../components/ui/ServicesHeader'
 import SectionTitle from '../../../components/ui/SectionTitle'
 
 function Body({ preview }: { preview: PreviewData }) {
@@ -26,6 +27,7 @@ function Body({ preview }: { preview: PreviewData }) {
     case 'SITE_SETTINGS':
       return (
         <>
+          <ServicesHeader banner={preview.servicesBanner} level={2} />
           <ContactView />
           <section aria-labelledby="preview-privacy" className="border-t border-line">
             <div className="wrap py-16 md:py-20">
@@ -33,7 +35,7 @@ function Body({ preview }: { preview: PreviewData }) {
               {hasRichTextContent(preview.privacy) ? (
                 <RichText doc={preview.privacy} className="mt-8 max-w-3xl" />
               ) : (
-                <p className="mt-8 text-ink-muted">尚未填寫隱私權告知文字。</p>
+                <p className="mt-8 text-ink-muted">未填寫；官網會顯示內建的隱私權告知全文。</p>
               )}
             </div>
           </section>

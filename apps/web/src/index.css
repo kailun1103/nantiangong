@@ -46,6 +46,21 @@
     }
   }
   /*
+   * 右下角的「回頂端」小牌（.back-to-top，手機疊在 LINE 按鈕上方，頂緣離底約 11rem）：
+   * - 頁尾最下方（手機）留白加高；平板與小筆電改讓右側（小牌寬＋離邊緣＋間隔），捲到底時不蓋住版權與隱私權連結
+   * - 小牌出現時，Tab 聚焦的目標停在小牌上方。寬螢幕的小牌在內容右側空白處、不需要；
+   *   很矮的畫面（例如放大 400%）也不加，否則上下留白會占滿整個畫面
+   */
+  html:has(.back-to-top) {
+    --footer-clearance: 11.75rem;
+    --footer-end-clearance: 5.25rem;
+  }
+  @media (max-width: 79.99rem) and (min-height: 40rem) {
+    html:has(.back-to-top[data-visible='true']) {
+      scroll-padding-bottom: calc(11.75rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
+  /*
    * 頂端黏住的列：Shift+Tab 往回移動焦點、或瀏覽器把目標捲進畫面時，目標停在這些列下方（另留 0.75rem），
    * 不被蓋住（WCAG 2.4.11）。--scroll-top-offset 記這些列的總高度＋間隔：
    * - 官網頁首：sticky，高 4rem（lg 以上 5rem）＋下框線 1px＋瀏海安全區
@@ -340,6 +355,85 @@
     animation: fade 0.6s 0.8s both;
   }
 
+  /*
+   * 回頂端：米白底金框的直書小牌。手機疊在 LINE 按鈕上方（離底 1rem＋高 3rem＋間隔 0.75rem）；
+   * md 以上沒有 LINE 按鈕，放在右下角。隱藏時用 visibility，鍵盤與讀屏軟體也不會碰到。
+   */
+  .back-to-top {
+    position: fixed;
+    z-index: 30;
+    right: max(1rem, env(safe-area-inset-right, 0px));
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    width: 3rem;
+    min-height: 3rem;
+    padding-block: 0.8rem 0.7rem;
+    border: 1px solid var(--color-gold);
+    border-radius: 2px;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    box-shadow: 0 8px 20px -10px rgb(43 43 43 / 0.55);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.3s var(--ease-soft),
+      visibility 0s linear 0.3s,
+      color 0.2s,
+      border-color 0.2s;
+  }
+  .back-to-top[data-visible='true'] {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .back-to-top svg {
+    width: 1.25rem;
+    height: 0.6875rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .back-to-top-text {
+    writing-mode: vertical-rl;
+    font-family: var(--font-serif);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.22em;
+  }
+  @media (hover: hover) {
+    .back-to-top:hover {
+      border-color: var(--color-vermilion);
+      color: var(--color-vermilion);
+    }
+  }
+  @media (min-width: 48rem) {
+    .back-to-top {
+      right: max(1.25rem, env(safe-area-inset-right, 0px));
+      bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+      width: 3.25rem;
+    }
+  }
+  /* 這個寬度以上，內容右側的空白放得下小牌，離邊緣遠一點 */
+  @media (min-width: 85rem) {
+    .back-to-top {
+      right: 2rem;
+    }
+  }
+  /* 很矮的畫面（手機橫拿、放大網頁）只留箭頭，少擋內容 */
+  @media (max-height: 30rem) {
+    .back-to-top-text {
+      display: none;
+    }
+  }
+
   /* 展開內容：grid-rows 0fr → 1fr */
   .expand {
     display: grid;
@@ -463,14 +557,22 @@
   animation: settle 1.6s var(--ease-soft) both;
 }
 /*
- * 首頁主視覺（有照片時，各尺寸）：照片滿版填滿第一屏（扣掉頁首：手機、平板 4rem，桌面 5rem），白字壓在照片上。
- * 深色漸層分兩層：上層蓋住宮名一帶；下層是文字區塊自己的底色，跟著文字區塊走，
- * 照片再亮、螢幕再矮，文字底下都夠暗（不透明度 ≥ 0.78：純白照片上的 85% 白字對比仍 > 4.5:1）；
- * 底色往上淡出的一段以 ::before 疊在照片上、不佔版面高度；照片中段不加深，保留原本色彩。
+ * 首頁主視覺（有照片時，各尺寸）：照片滿版填滿第一屏（扣掉頁首：手機、平板 4rem，桌面 5rem），象牙白字壓在照片上。
+ * 深色漸層分三層：上層蓋住宮名一帶；下層是文字區塊自己的底色，跟著文字區塊走，
+ * 照片再亮、螢幕再矮，文字底下都夠暗（不透明度 ≥ 0.78：純白照片上的 82% 象牙白字對比仍 > 4.5:1）；
+ * 底色往上淡出的一段以 ::before 疊在照片上、不佔版面高度；
+ * .hero-vignette 壓暗四周與宮名正後方，像燭光照著中間的神像，中段神像不加深。
  * 螢幕很矮（手機橫拿）時至少 34rem，內容放不下時區塊跟著長高，宮名與文字不會重疊。
  */
 .hero-full {
   --hero-header: 4rem;
+  --hero-ivory: #f8eedb;
+  --hero-ivory-soft: rgb(248 238 219 / 0.82);
+  --hero-gold: #e6d2a6;
+  /* 宮名字級：不超過螢幕高度的 9%（手機橫拿、矮的筆電螢幕都放得下）；副標、印章與宮名後的暗處都依它縮放 */
+  --hero-name: clamp(3.25rem, min(14vw, 9svh), 5.75rem);
+  /* 宮名右緣離畫面中線的距離：平常是內容區的一半（35rem）；超過約 1900px 寬時照片跟著放大，宮名隨之右移，不壓在神像臉上 */
+  --hero-half: max(35rem, 20.5vw + 11rem);
   min-height: max(34rem, calc(100vh - var(--hero-header) - env(safe-area-inset-top, 0px) - var(--site-header-top, 0px)));
   min-height: max(34rem, calc(100svh - var(--hero-header) - env(safe-area-inset-top, 0px) - var(--site-header-top, 0px)));
 }
@@ -482,6 +584,71 @@
 .hero-full h1,
 .hero-full .hero-tagline {
   text-shadow: 0 2px 14px rgb(0 0 0 / 0.5);
+}
+.hero-full .hero-image img {
+  filter: saturate(0.94) contrast(1.03);
+}
+/* 宮名所在列：一般寬度與內容區（@utility wrap）同寬，寬螢幕依 --hero-half 放寬 */
+.hero-head {
+  max-width: calc(2 * var(--hero-half) + 6rem);
+}
+/*
+ * 暗角（em＝宮名字級）：
+ * - 第一層在宮名正後方，圓心對齊宮名（離右緣＝宮名列右側留白＋約半個字），範圍只到副標，不蓋到旁邊神像的臉；
+ *   手機的宮名在神像上方、後面是布幔上的大字，所以更暗一點
+ * - 第二層壓暗四周；手機、平板直拿時照片是直的，亮的範圍改成扁一點的橢圓
+ */
+.hero-vignette {
+  --hero-gutter: 1.25rem;
+  --hero-name-x: calc(100% - max(var(--hero-gutter), 50% - var(--hero-half)) - 0.6em);
+  --hero-behind-name: radial-gradient(ellipse 3.2em 3.95em at var(--hero-name-x) 1.9em, rgb(14 8 5 / 0.88), rgb(14 8 5 / 0.68) 55%, transparent);
+  --hero-edges: radial-gradient(ellipse 88% 54% at 52% 50%, transparent 46%, rgb(14 8 5 / 0.48));
+  font-size: var(--hero-name);
+  background: var(--hero-behind-name), var(--hero-edges);
+}
+@media (min-width: 48rem) {
+  .hero-vignette {
+    --hero-gutter: 2.5rem;
+    --hero-behind-name: radial-gradient(ellipse 2.65em 3.7em at var(--hero-name-x) 2.25em, rgb(14 8 5 / 0.7), rgb(14 8 5 / 0.5) 50%, transparent);
+  }
+}
+@media (min-width: 64rem) {
+  .hero-vignette {
+    --hero-edges: radial-gradient(ellipse 60% 92% at 51% 42%, transparent 48%, rgb(14 8 5 / 0.4) 72%, rgb(14 8 5 / 0.8));
+  }
+}
+/* 宮名左側一欄：副標、印章，右緣是上下淡出的細金線 */
+.hero-side {
+  padding: 0.3rem 0.75rem 0.1rem 0;
+  border-right: 1px solid;
+  border-image: linear-gradient(to bottom, transparent, rgb(216 191 140 / 0.75) 14%, rgb(216 191 140 / 0.75) 86%, transparent) 1;
+}
+.hero-side .seal {
+  width: calc(var(--hero-name) * 0.536);
+  height: calc(var(--hero-name) * 0.536);
+  padding: calc(var(--hero-name) * 0.058);
+  font-size: calc(var(--hero-name) * 0.183);
+}
+@media (min-width: 64rem) {
+  .hero-side {
+    padding-right: 1.125rem;
+  }
+}
+/*
+ * 矮螢幕（例如 768 高的筆電扣掉瀏覽器工具列）：放不下「副標＋印章」時只留副標（頁首已有同一枚印章）；
+ * 標語縮小、說明排成一行，讓往下提示留在第一屏內
+ */
+@media (max-height: 43.99rem) {
+  .hero-side .seal {
+    display: none;
+  }
+  .hero-full .hero-tagline {
+    font-size: clamp(1.375rem, 3.8vw, 1.5rem);
+    line-height: 1.6;
+  }
+  .hero-full .hero-lead {
+    max-width: none;
+  }
 }
 .hero-shade-top {
   background: linear-gradient(to bottom, rgb(20 12 8 / 0.72), rgb(20 12 8 / 0.5) 65%, rgb(20 12 8 / 0));
@@ -684,6 +851,14 @@
     animation-duration: 0.6s !important;
     animation-delay: 0.8s !important;
   }
+  /* 回頂端：淡入淡出照舊；隱藏時等淡出結束 */
+  .back-to-top {
+    transition-duration: 0.3s, 0s, 0.2s, 0.2s !important;
+    transition-delay: 0s, 0.3s, 0s, 0s !important;
+  }
+  .back-to-top[data-visible='true'] {
+    transition-delay: 0s !important;
+  }
   .mobile-menu[data-open='true'] .menu-item {
     animation-name: fade !important;
     animation-duration: 0.5s !important;
@@ -726,6 +901,174 @@
   }
   50% {
     opacity: 1;
+  }
+}
+
+/* ============ 聯絡交通 ============ */
+/*
+ * 頁首：深色底，右側是側光的神壇照，地址壓在左側深色漸層上；手機改成照片在上、文字在下。
+ * 漸層以文字左緣（內容區左緣）為準、用 rem 計算，視窗再窄，地址與「2樓」底下都夠暗。
+ */
+.contact-hero {
+  --contact-ground: 27 18 14;
+  --contact-gold: #e2c893;
+  position: relative;
+  overflow: hidden;
+  background: rgb(var(--contact-ground));
+  color: var(--color-paper);
+}
+.contact-hero :focus-visible {
+  outline-color: var(--color-paper);
+}
+.contact-hero-photo {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+}
+/* 照片進場：下載完（data-loaded）才開始，從深色底慢慢亮起，同時由略大收到定位；還沒下載完時只看到深色底 */
+.contact-photo {
+  opacity: 0;
+}
+.contact-photo[data-loaded='true'] {
+  opacity: 1;
+  animation:
+    fade 1.4s ease-out both,
+    contact-settle 2.6s var(--ease-soft) both;
+}
+@keyframes contact-settle {
+  from {
+    transform: scale(1.07);
+  }
+  to {
+    transform: none;
+  }
+}
+/* 停用 JavaScript 時沒有觸發的時機，直接顯示 */
+@media (scripting: none) {
+  .contact-photo {
+    opacity: 1;
+  }
+}
+/* 減少動態效果：只淡入，不縮放 */
+@media (prefers-reduced-motion: reduce) {
+  .contact-photo[data-loaded='true'] {
+    animation-name: fade, none !important;
+    animation-duration: 1.4s !important;
+  }
+}
+.contact-hero-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(var(--contact-ground)), rgb(var(--contact-ground) / 0) 35%);
+}
+@media (min-width: 48rem) {
+  .contact-hero {
+    display: flex;
+    align-items: center;
+    min-height: clamp(32rem, 35.55vw, 42rem);
+  }
+  .contact-hero-photo {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 70%;
+    aspect-ratio: auto;
+  }
+  .contact-hero::before {
+    --text-left: max(2.5rem, 50% - 35rem);
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      rgb(var(--contact-ground)) max(30%, var(--text-left) + 15rem),
+      rgb(var(--contact-ground) / 0.78) calc(var(--text-left) + 28rem),
+      rgb(var(--contact-ground) / 0.12) calc(var(--text-left) + 43rem),
+      rgb(var(--contact-ground) / 0)
+    );
+  }
+  .contact-hero-photo::after {
+    display: none;
+  }
+  .contact-hero > .wrap {
+    z-index: 2;
+  }
+}
+
+/* ============ 內頁橫幅（服務項目頁） ============ */
+/* 手機：照片在上、文字在下方深色底；平板以上：照片在右側七成，左側由深色底漸層到照片，文字不蓋住照片主體 */
+.page-banner {
+  --banner-ground: 27 18 14;
+  position: relative;
+  overflow: hidden;
+  background: rgb(var(--banner-ground));
+  color: var(--color-paper);
+}
+.page-banner :focus-visible {
+  outline-color: var(--color-paper);
+}
+.page-banner-photo {
+  position: relative;
+  aspect-ratio: 16 / 10;
+}
+/* 照片下載完之前、或下載失敗時維持深色底，不閃出淺色 */
+.page-banner-photo > div,
+.page-banner-photo .placeholder {
+  background: transparent;
+}
+.page-banner-photo .placeholder::after {
+  display: none;
+}
+/*
+ * 照片進場與聯絡頁相同：下載完（data-loaded）才開始，從深色底慢慢亮起，同時由略大收到定位。
+ * 後台設定的照片放大是行內 scale 屬性，這裡動的是 transform，兩者不互相蓋掉。
+ */
+.page-banner-photo img {
+  opacity: 0;
+}
+.page-banner-photo img[data-loaded='true'] {
+  opacity: 1;
+  animation:
+    fade 1.4s ease-out backwards,
+    contact-settle 2.6s var(--ease-soft) backwards;
+}
+/* 停用 JavaScript 時沒有觸發的時機，直接顯示 */
+@media (scripting: none) {
+  .page-banner-photo img {
+    opacity: 1;
+  }
+}
+/* 減少動態效果：只淡入，不縮放 */
+@media (prefers-reduced-motion: reduce) {
+  .page-banner-photo img[data-loaded='true'] {
+    animation-name: fade, none !important;
+    animation-duration: 1.4s !important;
+  }
+}
+.page-banner-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(var(--banner-ground)), rgb(var(--banner-ground) / 0) 35%);
+}
+@media (min-width: 48rem) {
+  .page-banner {
+    display: flex;
+    align-items: center;
+    min-height: clamp(26rem, 31vw, 38rem);
+  }
+  .page-banner-photo {
+    position: absolute;
+    /* 照片從文字欄右緣附近開始，漸層只蓋交界處，不壓到神像的臉；平板直拿時往右讓，照片再亮也不影響說明文字 */
+    inset: 0 0 0 max(50% - 8rem, 19rem);
+    aspect-ratio: auto;
+  }
+  .page-banner-photo::after {
+    inset: 0 0 0 -1px;
+    background:
+      linear-gradient(rgb(14 8 5 / 0.12), rgb(14 8 5 / 0.12)),
+      linear-gradient(to right, rgb(var(--banner-ground)), rgb(var(--banner-ground) / 0.7) 10%, rgb(var(--banner-ground) / 0.2) 22%, rgb(var(--banner-ground) / 0) 32%);
   }
 }
 

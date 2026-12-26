@@ -121,6 +121,16 @@ export async function rescheduleAppointment(id: string, payload: ReschedulePaylo
   return result.data
 }
 
+export interface ErasePayload {
+  expectedVersion: number
+}
+
+/** 刪除個人資料（限管理員，無法復原） */
+export async function eraseAppointment(id: string, body: ErasePayload): Promise<AppointmentDetail> {
+  const result = await unwrap(apiClient.PATCH('/api/v1/admin/appointments/{id}/erase', { params: { path: { id } }, body }))
+  return result.data
+}
+
 export interface NotesPayload {
   expectedVersion: number
   internalNote: string

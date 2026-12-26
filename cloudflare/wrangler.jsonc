@@ -7,6 +7,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "minify": true,
+  "triggers": { "crons": ["0 19 * * *"] },
   "assets": {
     "directory": "../apps/web/build-cloudflare/client",
     "binding": "ASSETS",

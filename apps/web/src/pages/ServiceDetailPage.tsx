@@ -1,14 +1,29 @@
+import { data, redirect } from 'react-router'
 import type { Route } from './+types/ServiceDetailPage'
+import { ApiError } from '../lib/api/errors'
 import { fetchService, fetchServices } from '../lib/public-content/api.server'
+import { movedServiceSlug } from '../lib/movedServices'
 import { loadOrThrow } from '../lib/routeErrors'
 import { pageMeta } from '../lib/seo'
 import RouteErrorContent from '../components/ui/RouteErrorContent'
 import ServiceDetailView from '../components/ui/ServiceDetailView'
 
-/** 已發布服務；未知、未發布或下架的 slug 由 API 回 404，這裡轉成真正的 404 */
+/** 已發布服務；未知、未發布或下架的 slug 由 API 回 404，這裡轉成真正的 404（已併入其他服務的舊網址則轉到新頁） */
 export function loader({ params }: Route.LoaderArgs) {
   return loadOrThrow(async () => {
-    const [service, services] = await Promise.all([fetchService(params.slug), fetchServices()])
+    const movedTo = movedServiceSlug(params.slug)
+    const [service, services] = await Promise.all([
+      fetchService(params.slug).catch((error: unknown) => {
+        if (movedTo && error instanceof ApiError && error.status === 404) return null
+        throw error
+      }),
+      fetchServices(),
+    ])
+    if (!service) {
+      // 新頁還沒發布時不轉址，避免轉到另一個找不到的頁面
+      if (services.some((s) => s.slug === movedTo)) throw redirect(`/services/${movedTo}`, 301)
+      throw data(null, { status: 404 })
+    }
     return { service, others: services.filter((s) => s.slug !== service.slug) }
   })
 }

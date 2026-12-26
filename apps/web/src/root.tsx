@@ -25,16 +25,11 @@ import Footer from './components/layout/Footer'
 import Header from './components/layout/Header'
 import RouteErrorContent from './components/ui/RouteErrorContent'
 import Seal from './components/ui/Seal'
+import builtFontStylesheet from './fonts.css?url'
 import './index.css'
 
-/*
- * Google Fonts（Noto Sans TC／Noto Serif TC）只載入實際用到的字重：
- * - Sans 400：內文；500：按鈕、連結、font-medium；600：font-semibold 與長文粗體（strong 為 font-semibold）。
- * - Serif 500：font-medium，以及未指定字重的襯線字（沒有 400 時取最接近的 500，與先前顯示一致）；600：標題、印章、font-semibold。
- * 全站沒有使用 700（font-bold），因此不載入。
- */
-const FONT_STYLESHEET =
-  'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@500;600&display=swap'
+/** 開發模式用固定網址：Windows 以小寫磁碟代號啟動時，伺服器端算出的 ?url 會是錯的（/@fs/fonts.css），造成 hydration 不一致 */
+const fontStylesheet = import.meta.env.DEV ? '/src/fonts.css' : builtFontStylesheet
 
 /**
  * 字型 CSS 不擋首次繪製：先以 media="print" 下載（不阻擋繪製），載入完成才切成 all；
@@ -50,18 +45,11 @@ function isAdminPath(pathname: string): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/admin.')
 }
 
-/** 網址帶 token 的頁面（重設密碼、接受邀請）不可載入第三方資源，避免 token 經 Referer 外流 */
-const TOKEN_PAGE_PATHS = new Set(['/admin/reset-password', '/admin/accept-invite'])
-
-function isTokenPage(pathname: string): boolean {
-  return TOKEN_PAGE_PATHS.has(pathname.replace(/\/+$/, ''))
-}
-
-/** Google Fonts；在 Layout 依路徑輸出，token 頁略過（改用系統字型） */
+/** 網站字型（fonts.css，由本站提供，不連到 Google） */
 function FontLinks() {
   const linkRef = useRef<HTMLLinkElement>(null)
 
-  // 在瀏覽器端才掛上的情況（例如從 token 頁換到其他頁）行內 script 不會執行，由這裡補做切換
+  // 在瀏覽器端才掛上的情況（例如錯誤畫面重新渲染）行內 script 不會執行，由這裡補做切換
   useEffect(() => {
     const link = linkRef.current
     if (!link || link.media === 'all') return
@@ -78,13 +66,11 @@ function FontLinks() {
 
   return (
     <>
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       {/* media 會在載入後由 script 改成 all，hydration 時屬性不同是預期的 */}
-      <link ref={linkRef} id={FONT_LINK_ID} rel="stylesheet" href={FONT_STYLESHEET} media="print" suppressHydrationWarning />
+      <link ref={linkRef} id={FONT_LINK_ID} rel="stylesheet" href={fontStylesheet} media="print" suppressHydrationWarning />
       <script dangerouslySetInnerHTML={{ __html: FONT_SWAP_SCRIPT }} />
       <noscript>
-        <link rel="stylesheet" href={FONT_STYLESHEET} />
+        <link rel="stylesheet" href={fontStylesheet} />
       </noscript>
     </>
   )
@@ -137,7 +123,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* 手機瀏覽器網址列顏色跟著頂端列；後台與錯誤畫面維持米白 */}
         <meta name="theme-color" content={isAdmin ? SITE_COLORS.paper : headerThemeColor(root?.site?.headerTheme)} />
         <Meta />
-        {!isTokenPage(pathname) && <FontLinks />}
+        <FontLinks />
         <Links />
         {!isAdmin && root?.site && (
           <script

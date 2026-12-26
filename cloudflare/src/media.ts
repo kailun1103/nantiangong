@@ -39,7 +39,7 @@ const PART = 45000
 
 // D1 回傳 BLOB 時會轉成數字陣列，大圖解析耗時接近免費版每次請求 10 ms 的 CPU 上限。
 // 讀寫一律改用十六進位字串（hex／unhex），由 Buffer 原生轉換，耗時約為十分之一。
-async function read(env: Env, id: string, variant: string, head: boolean) {
+async function read(env: Env, id: string, variant: string, request: Request) {
   // 尚未補上大圖的舊照片，改送 960 的版本；首頁主視覺高解析版（hero-*）沒有替代，缺少時 404
   const fallback = variant === 'w1600' || variant === 'w2400' ? 'w960' : variant
   const item = await env.DB.prepare(
@@ -48,8 +48,12 @@ async function read(env: Env, id: string, variant: string, head: boolean) {
     .bind(id, variant, fallback, variant)
     .first<{ variant: string; mime: string; bytes: number; sha256: string }>()
   if (!item) return notFound()
-  const headers = new Headers({ 'Content-Type': item.mime, 'Content-Length': String(item.bytes), ETag: '"' + item.sha256 + '"' })
-  if (head) return new Response(null, { headers })
+  const etag = '"' + item.sha256 + '"'
+  // 瀏覽器已有同一份檔案：不必再從 D1 組出整張圖
+  const known = (request.headers.get('If-None-Match') ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''))
+  if (known.includes(etag)) return new Response(null, { status: 304, headers: { ETag: etag } })
+  const headers = new Headers({ 'Content-Type': item.mime, 'Content-Length': String(item.bytes), ETag: etag })
+  if (request.method === 'HEAD') return new Response(null, { headers })
   const { results } = await env.DB.prepare('SELECT hex(data) AS data FROM thumbnails WHERE media_id=? AND variant=? ORDER BY part')
     .bind(id, item.variant)
     .all<{ data: string }>()
@@ -67,7 +71,7 @@ async function read(env: Env, id: string, variant: string, head: boolean) {
 export function serveImage(request: Request, env: Env) {
   const match = /^\/media\/([a-f0-9-]+)\/(w400|w960|w1600|w2400|hero-[a-z0-9-]+)$/.exec(new URL(request.url).pathname)
   if (!match || (match[2].startsWith('hero-') && !parseHeroVariant(match[2]))) return notFound()
-  return read(env, match[1], match[2], request.method === 'HEAD')
+  return read(env, match[1], match[2], request)
 }
 function identify(buffer: ArrayBuffer) {
   const view = new DataView(buffer)

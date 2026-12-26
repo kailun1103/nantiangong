@@ -42,6 +42,7 @@ export const LOG_ACTION_LABELS: Record<AppointmentLogAction, string> = {
   STATUS_CHANGED: '變更狀態',
   RESCHEDULED: '改期',
   NOTE_UPDATED: '更新內部備註',
+  DATA_ERASED: '刪除個人資料',
 }
 
 export const PUBLIC_STATUS_LABELS: Record<BookingServicePublicStatus, string> = {

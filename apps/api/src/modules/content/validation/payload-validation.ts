@@ -92,6 +92,7 @@ export function defaultPayload(kind: ContentKind): JsonRecord {
         bookingNotice: '',
         bookingWindow: { ...DEFAULT_BOOKING_WINDOW },
         headerTheme: { ...DEFAULT_HEADER_THEME },
+        servicesBanner: { image: null, text: '' },
       }
     case 'SERVICE':
       return {
@@ -100,6 +101,8 @@ export function defaultPayload(kind: ContentKind): JsonRecord {
         mark: '',
         tagline: '',
         intro: null,
+        schedule: null,
+        offerings: null,
         suitableFor: [],
         preparation: [],
         duration: '',
@@ -148,16 +151,22 @@ function instantiate(kind: ContentKind, value: JsonRecord): ContentPayload {
     case 'TEMPLE':
       return plainToInstance(TemplePayloadDto, value)
     case 'SITE_SETTINGS':
-      // instagramAccounts、facebookAccounts、headerTheme 是後來加的欄位：之前保存的版本沒有它們，
-      // 視為沒有帳號、頂端列維持米白
+      // instagramAccounts、facebookAccounts、headerTheme、servicesBanner 是後來加的欄位：之前保存的版本沒有它們，
+      // 視為沒有帳號、頂端列維持米白、服務項目頁沒有橫幅
       return plainToInstance(SiteSettingsPayloadDto, {
         ...value,
         instagramAccounts: value.instagramAccounts === undefined ? [] : value.instagramAccounts,
         facebookAccounts: value.facebookAccounts === undefined ? [] : value.facebookAccounts,
         headerTheme: value.headerTheme === undefined ? { ...DEFAULT_HEADER_THEME } : value.headerTheme,
+        servicesBanner: value.servicesBanner === undefined ? { image: null, text: '' } : value.servicesBanner,
       })
     case 'SERVICE':
-      return plainToInstance(ServicePayloadDto, value)
+      // schedule 與 offerings 是後來加的欄位：之前保存的版本沒有它們，視為沒有
+      return plainToInstance(ServicePayloadDto, {
+        ...value,
+        schedule: value.schedule === undefined ? null : value.schedule,
+        offerings: value.offerings === undefined ? null : value.offerings,
+      })
     case 'EVENT':
       return plainToInstance(EventPayloadDto, value)
     case 'DEITY':

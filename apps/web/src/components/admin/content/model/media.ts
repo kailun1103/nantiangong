@@ -16,7 +16,7 @@ export type MediaAspect = 'hero' | 'square' | 'portrait' | 'cover'
 
 /**
  * 各用途在官網的實際裁切比例，讓選圖時的裁切預覽與官網一致。標籤顯示在窄欄內，保持簡短。
- * 須與公開頁元件的 aspect class 同步：Hero、Intro、EventRow／EventDetailView、ServiceDetailView、AboutView、PriestFeature。
+ * 須與公開頁元件的 aspect class 同步：Hero、Intro、EventRow／EventDetailView、ServiceDetailView、ServiceOfferings、ServicesHeader、AboutView、PriestFeature。
  */
 export const USAGE_PREVIEWS = {
   // 各尺寸都是滿版照片，比例隨螢幕而變；取常見的手機直拿（9:16）、平板直拿（4:5）與桌面（16:9）
@@ -33,7 +33,15 @@ export const USAGE_PREVIEWS = {
     { label: '列表、手機', ratio: '16 / 10' },
     { label: '活動頁寬版', ratio: '21 / 9' },
   ],
-  service: [{ label: '服務頁', ratio: '16 / 10' }],
+  service: [
+    { label: '手機、平板', ratio: '16 / 10' },
+    { label: '桌面', ratio: '21 / 9' },
+  ],
+  serviceOffering: [{ label: '項目格子', ratio: '16 / 10' }],
+  servicesBanner: [
+    { label: '手機', ratio: '16 / 10' },
+    { label: '電腦', ratio: '1.95 / 1' },
+  ],
   temple: [{ label: '關於本宮', ratio: '4 / 3' }],
   priest: [{ label: '道長肖像', ratio: '4 / 5' }],
   deityMain: [{ label: '主祀', ratio: '4 / 5' }],

@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router'
 import { AlertTriangle } from 'lucide-react'
 import { adminMeta } from '../../../lib/seo'
 import { useAppointment, useAppointmentLogs } from '../../../hooks/admin/booking/useAppointments'
+import { useCurrentAdmin } from '../../../hooks/admin/useCurrentAdmin'
 import type { AppointmentDetail } from '../../../hooks/admin/booking/types'
 import AdminPageHeader from '../../../components/admin/ui/AdminPageHeader'
 import QueryState from '../../../components/admin/ui/QueryState'
@@ -10,6 +11,7 @@ import { formatAdminDateTime } from '../../../components/admin/ui/format'
 import AppointmentActions from '../../../components/admin/booking/AppointmentActions'
 import { focusRescheduleTrigger } from '../../../components/admin/booking/rescheduleTrigger'
 import { AppointmentStatusBadge, AppointmentTime, PhoneLink, SlotTime, WaitingHint } from '../../../components/admin/booking/AppointmentBits'
+import EraseDataPanel from '../../../components/admin/booking/EraseDataPanel'
 import AppointmentTimeline from '../../../components/admin/booking/AppointmentTimeline'
 import InternalNoteForm from '../../../components/admin/booking/InternalNoteForm'
 import ReschedulePanel from '../../../components/admin/booking/ReschedulePanel'
@@ -56,6 +58,7 @@ function Empty() {
 
 function AppointmentView({ appointment }: { appointment: AppointmentDetail }) {
   const [rescheduling, setRescheduling] = useState(false)
+  const isSupervisor = useCurrentAdmin().role === 'SUPERVISOR'
   const logs = useAppointmentLogs(appointment.id)
   const canReschedule = appointment.canReschedule
   // 申請時快照記的是整段時間（第一個時段開始 ～ 最後一個時段結束）
@@ -104,23 +107,29 @@ function AppointmentView({ appointment }: { appointment: AppointmentDetail }) {
 
         <Section title="申請內容">
           <Fields>
-            <Field label="服務對象">{appointment.participantName}</Field>
-            <Field label="聯絡電話">
-              <PhoneLink phone={appointment.phone} />
-            </Field>
-            <Field label="LINE ID">
-              {appointment.lineId ? (
-                <>
-                  {appointment.lineId}
-                  <span className="block text-sm text-ink-muted">供人工聯繫參考，系統不會自動傳送 LINE 訊息。</span>
-                </>
-              ) : (
-                <Empty />
-              )}
-            </Field>
-            <Field label="民眾備註">
-              {appointment.note ? <span className="whitespace-pre-wrap">{appointment.note}</span> : <Empty />}
-            </Field>
+            {appointment.erasedAt ? (
+              <Field label="個人資料">已於 {formatAdminDateTime(appointment.erasedAt)} 刪除</Field>
+            ) : (
+              <>
+                <Field label="服務對象">{appointment.participantName}</Field>
+                <Field label="聯絡電話">
+                  <PhoneLink phone={appointment.phone} />
+                </Field>
+                <Field label="LINE ID">
+                  {appointment.lineId ? (
+                    <>
+                      {appointment.lineId}
+                      <span className="block text-sm text-ink-muted">供人工聯繫參考，系統不會自動傳送 LINE 訊息。</span>
+                    </>
+                  ) : (
+                    <Empty />
+                  )}
+                </Field>
+                <Field label="民眾備註">
+                  {appointment.note ? <span className="whitespace-pre-wrap">{appointment.note}</span> : <Empty />}
+                </Field>
+              </>
+            )}
             <Field label="申請時間">{formatAdminDateTime(appointment.createdAt)}</Field>
             <Field label="申請時服務">{appointment.snapshot.serviceName}</Field>
             <Field label="申請時時段">
@@ -130,15 +139,23 @@ function AppointmentView({ appointment }: { appointment: AppointmentDetail }) {
           {changedSinceCreated && <p className="mt-2 text-[0.9375rem] text-ink-muted">目前安排與申請時不同（改期或服務改名），以「目前安排」為準。</p>}
         </Section>
 
-        <Section title="內部備註">
-          <InternalNoteForm appointment={appointment} />
-        </Section>
+        {!appointment.erasedAt && (
+          <Section title="內部備註">
+            <InternalNoteForm appointment={appointment} />
+          </Section>
+        )}
 
         <Section title="操作紀錄">
           <QueryState query={logs} loadingLabel="正在載入操作紀錄…">
             {(data) => <AppointmentTimeline logs={data} />}
           </QueryState>
         </Section>
+
+        {!appointment.erasedAt && isSupervisor && (
+          <Section title="刪除個人資料">
+            <EraseDataPanel appointment={appointment} />
+          </Section>
+        )}
       </div>
 
       <aside aria-label="預約操作" className="order-first flex flex-col gap-4 lg:order-none">

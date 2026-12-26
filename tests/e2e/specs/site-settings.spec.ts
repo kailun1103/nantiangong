@@ -9,7 +9,7 @@ import { canonicalHref, fetchPublicPage, jsonLdBlocks, metaContent } from '../su
  * 網站資訊（SITE_SETTINGS）：
  *   W02：草稿不影響公開資訊；SSR head、canonical、OG 由已發布資料產生。
  *   H02：發布新電話後 Header、Footer、首頁、聯絡頁、地圖與結構化資料一併更新，沒有硬編碼舊值。
- *   W01：更新 LINE 網址後連結與 QR Code 同步；更新地址後地圖連結與 JSON-LD 一致。
+ *   W01：更新 LINE 網址後每個 LINE 連結同步；更新地址後地圖連結與 JSON-LD 一致。
  * 改的是全站設定：取得 lockSiteSettings 鎖（兩個 project 依序執行），結束時把公開內容還原成測試前的版本。
  * 欄位名稱依 content-ui 回覆：顯示電話、撥號電話、官方 LINE 網址、地址（路街門牌）。
  */
@@ -21,7 +21,7 @@ function section(html: string, tag: 'header' | 'footer'): string {
   return new RegExp(`<${tag}[\\s>][\\s\\S]*?</${tag}>`, 'i').exec(html)?.[0] ?? ''
 }
 
-test('網站資訊：草稿不影響官網；發布後頁首、頁尾、聯絡頁、LINE QR、地圖與 JSON-LD 一併更新', async ({
+test('網站資訊：草稿不影響官網；發布後頁首、頁尾、聯絡頁、LINE 連結、地圖與 JSON-LD 一併更新', async ({
   page,
   db,
   request,
@@ -44,8 +44,10 @@ test('網站資訊：草稿不影響官網；發布後頁首、頁尾、聯絡�
     await loginAs('SUPERVISOR')
     const visitor = await openSession()
     await visitor.goto('/contact')
-    const qr = visitor.getByRole('img', { name: '官方 LINE QR Code' })
-    const qrBefore = await qr.innerHTML()
+    // 聯絡頁內文、頁首、頁尾與固定按鈕的 LINE 連結；手機版內文的按鈕隱藏，但仍在頁面上
+    const lineLinks = visitor.locator('a[href*="line.me"], a[href*="lin.ee"]')
+    expect(await lineLinks.count()).toBeGreaterThan(0)
+    await expect(visitor.locator(`a[href="${lineUrl}"]`)).toHaveCount(0)
 
     await page.goto('/admin/content/site-settings')
     await contentField(page, '顯示電話').fill(phoneDisplay)
@@ -93,10 +95,11 @@ test('網站資訊：草稿不影響官網；發布後頁首、頁尾、聯絡�
     const ogUrl = metaContent(contact.html, 'og:url')
     if (ogUrl !== undefined) expect(ogUrl).toBe(`${origin}/contact`)
 
-    // W01：畫面上的 LINE 連結與 QR Code 一起換成新網址
+    // W01：畫面上的 LINE 連結全部換成新網址，沒有留下舊的
     await visitor.goto('/contact')
-    await expect(visitor.locator(`a[href="${lineUrl}"]`).first()).toBeAttached()
-    await expect.poll(async () => qr.innerHTML()).not.toBe(qrBefore)
+    await expect(visitor.locator(`main a[href="${lineUrl}"]`)).toBeAttached()
+    const hrefs = await lineLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
+    expect(new Set(hrefs)).toEqual(new Set([lineUrl]))
   } finally {
     await restorePublishedPayload(supervisorRequest, db, original, original.publishedPayload)
   }

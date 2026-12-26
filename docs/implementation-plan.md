@@ -68,7 +68,7 @@
 | 部分 | 採用方式 |
 | --- | --- |
 | 執行環境 | Node.js 24 LTS、npm workspaces、單一根 package-lock.json |
-| 前端 | 現有 React、TypeScript strict、Vite、Tailwind、lucide-react、qrcode |
+| 前端 | 現有 React、TypeScript strict、Vite、Tailwind、lucide-react |
 | 路由與公開內容 | React Router 7 Framework Mode，SSR、route loader、route meta |
 | API 客戶端 | openapi-fetch |
 | 遠端狀態 | TanStack Query；公開 SSR 內容由 route loader 管理 |
@@ -481,7 +481,7 @@ Nest DTO／顯式回應 DTO → OpenAPI JSON → openapi-typescript → contract
 3. 經確認的既有內容可建立初始發布版本；deities.draft 等明確未審閱文字只進草稿，不能直接變正式介紹。
 4. 未確認的費用、時間、經歷保留空值，官網沿用適當的洽詢提示。
 5. officialEvents 目前為空；demoEvents 不當正式公告匯入。獨立 demo seed 可以在本機建立清楚標示的示範內容，禁止默認公開真實化。
-6. 首頁、Header、Footer、QR Code、地圖、JSON-LD、SEO 共同使用已發布設定，修改電話／LINE 不遺留舊值。
+6. 首頁、Header、Footer、地圖、JSON-LD、SEO 共同使用已發布設定，修改電話／LINE 不遺留舊值。
 7. seed 依穩定 key 做建立或補缺，不覆寫管理員已編輯資料；再次執行不產生重複版本、帳號或服務。
 8. import photos 只匯入清單實際存在且校驗成功的檔案，清楚回報成功、重複與失敗。人物與神明身分維持人工分類。
 9. 初始化不建立未經授權的主管帳密；透過 admin:bootstrap 完成。

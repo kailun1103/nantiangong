@@ -276,6 +276,14 @@ export class SiteHeaderThemeDto {
   customColor!: string
 }
 
+export class SiteServicesBannerDto {
+  @NullableImage('橫幅照片；null 時服務項目頁不顯示橫幅，維持一般標題')
+  image!: ImageRefDto | null
+
+  @Text(MAX.site.servicesBannerText, '橫幅說明文字', '可含換行；空字串時官網顯示預設說明')
+  text!: string
+}
+
 export class SiteSettingsPayloadDto {
   @KindLiteral('SITE_SETTINGS')
   kind!: 'SITE_SETTINGS'
@@ -344,7 +352,7 @@ export class SiteSettingsPayloadDto {
   @Type(() => SiteSeoDefaultsDto)
   seo!: SiteSeoDefaultsDto
 
-  @RichText('隱私告知（待宮方確認，不宣稱已完成法律審閱）')
+  @RichText('隱私告知；留空時官網顯示內建全文')
   privacyNotice!: RichTextDocDto | null
 
   @Text(MAX.site.bookingNotice, '預約告知', '預約表單顯示的告知文字')
@@ -361,9 +369,94 @@ export class SiteSettingsPayloadDto {
   @ValidateNested()
   @Type(() => SiteHeaderThemeDto)
   headerTheme!: SiteHeaderThemeDto
+
+  @ApiProperty({ type: () => SiteServicesBannerDto, description: '服務項目頁最上方的橫幅' })
+  @IsObject({ message: '服務項目橫幅格式不正確' })
+  @ValidateNested()
+  @Type(() => SiteServicesBannerDto)
+  servicesBanner!: SiteServicesBannerDto
 }
 
 // ---------- SERVICE ----------
+
+export class ServiceScheduleGroupDto {
+  @Text(MAX.serviceSchedule.groupName, '節日名稱', '例如「麒麟日」')
+  name!: string
+
+  @Text(MAX.serviceSchedule.audience, '對象', '例如「主旺男」；可為空字串')
+  audience!: string
+
+  @Text(MAX.serviceSchedule.summary, '祈求項目', '例如「補文昌工作運」；可為空字串')
+  summary!: string
+
+  @Text(MAX.serviceSchedule.description, '節日說明', '可含換行；可為空字串')
+  description!: string
+
+  @ApiProperty({ type: [String], format: 'date', maxItems: MAX.serviceSchedule.dates, description: '辦理日期（台北曆日 YYYY-MM-DD）；官網依日期先後顯示' })
+  @IsArray({ message: '日期格式不正確' })
+  @ArrayMaxSize(MAX.serviceSchedule.dates, { message: `每個節日最多 ${MAX.serviceSchedule.dates} 個日期` })
+  @ArrayUnique({ message: '同一個節日的日期不可重複' })
+  @IsCalendarDate({ each: true, message: '日期必須是有效的日期（YYYY-MM-DD）' })
+  dates!: string[]
+}
+
+export class ServiceScheduleDto {
+  @Text(MAX.serviceSchedule.title, '日期表標題', '例如「丁未年 十個吉日」；可為空字串')
+  title!: string
+
+  @Text(MAX.serviceSchedule.note, '日期表說明', '可含換行；可為空字串')
+  note!: string
+
+  @ApiProperty({ type: () => [ServiceScheduleGroupDto], maxItems: MAX.serviceSchedule.groups, description: '並排顯示的節日，依陣列順序' })
+  @IsArray({ message: '節日格式不正確' })
+  @ArrayMaxSize(MAX.serviceSchedule.groups, { message: `節日最多 ${MAX.serviceSchedule.groups} 個` })
+  @ValidateNested({ each: true })
+  @Type(() => ServiceScheduleGroupDto)
+  groups!: ServiceScheduleGroupDto[]
+
+  @Text(MAX.serviceSchedule.annualSignup, '全年報名說明', '可含換行；空字串時官網不顯示全年報名')
+  annualSignup!: string
+}
+
+export const SERVICE_OFFERINGS_PLACEMENTS = ['TOP', 'BOTTOM'] as const
+export type ServiceOfferingsPlacement = (typeof SERVICE_OFFERINGS_PLACEMENTS)[number]
+
+export class ServiceOfferingDto {
+  @Text(MAX.serviceOfferings.name, '項目名稱', '例如「造庫法事」；空白時官網不顯示這一格')
+  name!: string
+
+  @Text(MAX.serviceOfferings.description, '項目說明', '可含換行；可為空字串')
+  description!: string
+
+  @Text(MAX.serviceOfferings.when, '辦理日期', '文字，例如「農曆每月初一、十五」；可為空字串')
+  when!: string
+
+  @Text(MAX.serviceOfferings.fee, '項目費用', '只是介紹文字；可為空字串')
+  fee!: string
+
+  @NullableImage('項目照片')
+  image!: ImageRefDto | null
+}
+
+export class ServiceOfferingsDto {
+  @Text(MAX.serviceOfferings.title, '項目區塊標題', '例如「其他補財庫法事」；空白時官網顯示「辦理項目」')
+  title!: string
+
+  @ApiProperty({
+    enum: SERVICE_OFFERINGS_PLACEMENTS,
+    enumName: 'ServiceOfferingsPlacement',
+    description: '在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後',
+  })
+  @IsIn(SERVICE_OFFERINGS_PLACEMENTS, { message: '項目區塊的位置不正確' })
+  placement!: ServiceOfferingsPlacement
+
+  @ApiProperty({ type: () => [ServiceOfferingDto], maxItems: MAX.serviceOfferings.items, description: '一格一項，依陣列順序' })
+  @IsArray({ message: '項目格式不正確' })
+  @ArrayMaxSize(MAX.serviceOfferings.items, { message: `項目最多 ${MAX.serviceOfferings.items} 格` })
+  @ValidateNested({ each: true })
+  @Type(() => ServiceOfferingDto)
+  items!: ServiceOfferingDto[]
+}
 
 export class ServicePayloadDto {
   @KindLiteral('SERVICE')
@@ -380,6 +473,20 @@ export class ServicePayloadDto {
 
   @RichText('服務介紹長文')
   intro!: RichTextDocDto | null
+
+  @ApiProperty({ type: () => ServiceScheduleDto, nullable: true, description: '節日與日期表；null 時官網不顯示' })
+  @NullableNested()
+  @IsObject({ message: '節日與日期表格式不正確' })
+  @ValidateNested()
+  @Type(() => ServiceScheduleDto)
+  schedule!: ServiceScheduleDto | null
+
+  @ApiProperty({ type: () => ServiceOfferingsDto, nullable: true, description: '一格一項的辦理項目；null 時官網不顯示' })
+  @NullableNested()
+  @IsObject({ message: '辦理項目格式不正確' })
+  @ValidateNested()
+  @Type(() => ServiceOfferingsDto)
+  offerings!: ServiceOfferingsDto | null
 
   @TextList(MAX.service.listItems, MAX.service.listItem, '適用情況')
   suitableFor!: string[]

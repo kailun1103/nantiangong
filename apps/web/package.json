@@ -12,6 +12,8 @@
     "test:coverage": "node scripts/vitest.mjs run --coverage"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-tc": "6.0.0",
+    "@fontsource-variable/noto-serif-tc": "6.0.0",
     "@nantiangong/contracts": "*",
     "@react-router/express": "7.18.7",
     "@react-router/node": "7.18.7",
@@ -29,7 +31,6 @@
     "isbot": "^5.2.5",
     "lucide-react": "^1.79.0",
     "openapi-fetch": "^0.17.0",
-    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "7.18.7"
@@ -43,7 +44,6 @@
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.7",
-    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "4.1.12",

@@ -41,6 +41,7 @@ function payloadOf(patch: Partial<SiteSettingsPayload> = {}): SiteSettingsPayloa
     bookingNotice: '',
     bookingWindow: { startOffsetDays: 1, days: 30 },
     headerTheme: { preset: 'PAPER', customColor: '' },
+    servicesBanner: { image: null, text: '' },
     ...patch,
   }
 }
@@ -108,8 +109,9 @@ describe('SiteSettingsForm', () => {
     expect(html).toContain('data-rich="隱私告知"')
   })
 
-  it('隱私告知標示「待宮方確認」', () => {
-    expect(render()).toContain('待宮方確認')
+  it('隱私告知說明留空時使用內建全文，不再標示「待宮方確認」', () => {
+    expect(render()).toContain('留空時，官網顯示內建的隱私權告知全文')
+    expect(render()).not.toContain('待宮方確認')
   })
 
   it('地址由拆分欄位組成完整地址', () => {
@@ -219,6 +221,16 @@ describe('SiteSettingsForm', () => {
     const preset = render({ payload: payloadOf({ headerTheme: { preset: 'INK', customColor: '' } }), errors: { 'headerTheme.customColor': message } })
     expect(preset).toMatch(/<fieldset[^>]*aria-invalid="true"[^>]*tabindex="-1"/i)
     expect(preset).toContain(message)
+  })
+
+  it('服務項目頁橫幅：可選照片、填說明文字；錯誤標在說明文字', () => {
+    const html = render({ payload: payloadOf({ servicesBanner: { image: null, text: '每月都有科儀' } }) })
+    expect(html).toContain('服務項目頁橫幅')
+    expect(html).toContain('data-media="橫幅照片"')
+    expect(html).toContain('>每月都有科儀</textarea>')
+    const failed = render({ errors: { 'servicesBanner.text': '說明文字太長' } })
+    expect(inputFor(failed, '說明文字')).toContain('aria-invalid="true"')
+    expect(failed).toContain('說明文字太長')
   })
 
   it('巢狀欄位的伺服器錯誤標在對應欄位', () => {

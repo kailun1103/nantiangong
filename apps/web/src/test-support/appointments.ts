@@ -22,6 +22,7 @@ export function testAppointment(extra: Partial<AppointmentDetail> = {}): Appoint
     slotCount: 1,
     serviceNameSnapshot: '補運祭改',
     waitingOverdue: false,
+    erasedAt: null,
     version: 3,
     createdAt: '2026-12-10T00:00:00.000Z',
     updatedAt: '2026-12-10T00:00:00.000Z',

@@ -162,6 +162,7 @@ export class AppointmentAdminService {
       if (!(await lockRowForUpdate(tx, 'appointments', id))) throw new AppError('NOT_FOUND', NOT_FOUND_MESSAGE)
       const current = await tx.appointment.findUniqueOrThrow({ where: { id }, include: appointmentWithSlot })
       if (current.version !== dto.expectedVersion || !sameHeldSlots(current, before)) throw new AppError('EDIT_CONFLICT')
+      assertNotErased(current)
 
       const allowed = allowedTargetStatuses(current.status, current.slot.startsAt, now)
       if (!allowed.includes(dto.status)) {
@@ -209,6 +210,7 @@ export class AppointmentAdminService {
       if (!(await lockRowForUpdate(tx, 'appointments', id))) throw new AppError('NOT_FOUND', NOT_FOUND_MESSAGE)
       const current = await tx.appointment.findUniqueOrThrow({ where: { id }, include: appointmentWithSlot })
       if (current.version !== dto.expectedVersion || !sameHeldSlots(current, before)) throw new AppError('EDIT_CONFLICT')
+      assertNotErased(current)
       if (!isActiveStatus(current.status)) {
         throw new AppError('INVALID_TRANSITION', '只有待確認或已確認的預約可以改期')
       }
@@ -277,8 +279,9 @@ export class AppointmentAdminService {
   async updateNotes(id: string, dto: UpdateAppointmentNotesDto, actorId: string): Promise<AppointmentDetailDto> {
     return runInTransactionWithRetry(this.prisma, async (tx) => {
       if (!(await lockRowForUpdate(tx, 'appointments', id))) throw new AppError('NOT_FOUND', NOT_FOUND_MESSAGE)
-      const current = await tx.appointment.findUniqueOrThrow({ where: { id }, select: { version: true, internalNote: true } })
+      const current = await tx.appointment.findUniqueOrThrow({ where: { id }, select: { version: true, internalNote: true, personalDataErasedAt: true } })
       if (current.version !== dto.expectedVersion) throw new AppError('EDIT_CONFLICT')
+      assertNotErased(current)
       if (current.internalNote !== dto.internalNote) {
         await tx.appointment.update({
           where: { id },
@@ -358,6 +361,11 @@ export class AppointmentAdminService {
     })
     return { filename: `appointments-${taipeiToday(now).replaceAll('-', '')}.csv`, content }
   }
+}
+
+// 個資已刪除的預約只留作統計，不能再變更或加註
+function assertNotErased(appointment: { personalDataErasedAt: Date | null }): void {
+  if (appointment.personalDataErasedAt !== null) throw new AppError('INVALID_TRANSITION', '這筆預約的個人資料已刪除，不能再變更')
 }
 
 async function serviceMap(client: DbClient): Promise<Map<string, BookingServiceSummary>> {

@@ -93,7 +93,8 @@ export default function Header() {
         </Link>
 
         <nav aria-label="主要導覽" className="hidden lg:block">
-          <ul className="flex items-center gap-8 xl:gap-10">
+          {/* 剛換成完整選單的寬度（64rem 起，還要扣掉捲軸）放不下 gap-8，字會折成兩行，先用較小的間距 */}
+          <ul className="flex items-center gap-5 min-[70rem]:gap-8 xl:gap-10">
             {navItems.map((item) => (
               <li key={item.to}>
                 <NavLink to={item.to} end={item.to === '/'} className="nav-link">

@@ -54,6 +54,17 @@ export interface PublicMediaInfo {
   variants: Array<{ variant: string; width: number; height: number }>
   /** 已產生的首頁主視覺高解析版（hero-*）；沒有時省略或空陣列 */
   heroVariants?: Array<{ variant: string; width: number; height: number }>
+  /** 首頁主視覺的靜態檔（只有預覽站，由 cloudflare/hero-images.mjs --static 產生） */
+  heroStatic?: HeroStatic
+}
+
+export interface HeroStatic {
+  /** 橫幅裁切時的焦點；與首頁目前的焦點不同時不使用橫幅 */
+  focalKey: string
+  /** 4:3 橫幅 AVIF，依寬度由小到大 */
+  avif: Array<{ url: string; width: number }>
+  /** 整張圖縮到很小的 data URI；與焦點無關 */
+  placeholder: string
 }
 
 export interface PublicImageOptions {
@@ -75,16 +86,21 @@ function withHeroVariants(base: PublicImageDto, image: ImageRefDto, info: Public
   const hero = (info.heroVariants ?? [])
     .map((variant) => ({ variant, parsed: parseHeroVariant(variant.variant) }))
     .filter((item): item is { variant: { variant: string; width: number; height: number }; parsed: { focalKey: string; width: number } } => item.parsed !== null)
-  if (hero.length === 0) return base
+  const key = heroFocalKey(image.focalY)
+  const extra: Pick<PublicImageDto, 'wideAvifSrcSet' | 'placeholder'> = {}
+  if (info.heroStatic !== undefined) {
+    extra.placeholder = info.heroStatic.placeholder
+    if (info.heroStatic.focalKey === key && info.heroStatic.avif.length > 0) extra.wideAvifSrcSet = info.heroStatic.avif
+  }
+  if (hero.length === 0) return { ...base, ...extra }
   const url = (variant: string): string => `/media/${info.id}/${variant}`
   const full = hero.filter((item) => item.parsed.focalKey === 'full').map((item) => ({ url: url(item.variant.variant), width: item.variant.width }))
   const srcSet = uniqueByWidth([...base.srcSet, ...full].sort((a, b) => a.width - b.width))
-  const key = heroFocalKey(image.focalY)
   const wide = hero
     .filter((item) => item.parsed.focalKey === key)
     .map((item) => ({ url: url(item.variant.variant), width: item.variant.width }))
     .sort((a, b) => a.width - b.width)
-  const result: PublicImageDto = { ...base, srcSet }
+  const result: PublicImageDto = { ...base, ...extra, srcSet }
   if (wide.length > 0) result.wideSrcSet = uniqueByWidth(wide)
   return result
 }

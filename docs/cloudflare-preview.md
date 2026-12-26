@@ -64,4 +64,7 @@
 - 只在本機環境設定 `CF_DRILL_URL` 指向 `127.0.0.1:55433/cf_drill_…` 的 PostgreSQL 測試副本，`CF_BACKUP_PATH` 指向含 manifest.json 的備份資料夾。使用 `node cloudflare/seed.mjs --backup-copy` 測試轉換，並用 `npm run cf:test` 驗證此副本。完成後清除這兩個環境變數。
 - 初次匯入才加 `--remote`。程式會確認指定的 D1 沒有內容。已匯入的站台請勿重跑初始化，先另外備份兩邊並比對異動。
 - 雲端備份位於 `%LOCALAPPDATA%\nantiangong\d1-backups`。只有出現 `verified.json` 且雜湊與 `preview.sql` 一致的版本才算已驗證。檔案含編輯者資訊，須限制存取。要復原時，先將該 SQL 匯入獨立空白資料庫，核對筆數、圖文與授權名單，再決定是否切換綁定。
+- 備份含預約個資，最多保留 90 天。每次執行 `npm run cf:backup` 會順便刪除 `d1-backups` 內超過 90 天的備份；若之後不再執行，請自行刪除。`backups` 內的原站備份也含個資，不會自動刪除，確認不再需要後請手動刪除。
+- 保存滿三年的預約個資由 Cron Trigger 每天台北時間 03:00 清除（`wrangler.jsonc` 的 `triggers`）。**部署含此功能的版本前，必須先套用 migration `0008_appointment_erasure.sql`**。
+- `0009_service_optional_sections.sql` 替舊服務補上日期表與項目格子的空值，在含此功能的版本部署後再套用（舊版後台不認得這兩個欄位，會擋下服務的發布）。
 - 目前採手動備份。預覽站資料成為主要版本前，還需要安排定期備份、處理兩邊的資料差異，並確認原檔另有留存。

@@ -11,6 +11,7 @@ import {
   toPriest,
   toPublicSite,
   toServiceDetail,
+  toServicesBanner,
   toServiceSummary,
   toTempleDetail,
 } from './mappers'
@@ -25,6 +26,7 @@ import type {
   PublicSite,
   RichTextDoc,
   ServiceDetail,
+  ServicesBanner,
   ServiceSummary,
 } from './types'
 
@@ -173,6 +175,15 @@ export async function fetchAboutPageData(): Promise<AboutPageData> {
   return buildAboutPageData(site, deities, priests)
 }
 
+/** 服務項目頁：已發布的服務（依後台順序）與最上方的橫幅；網站資料暫時讀不到時仍列出服務，改用一般標題 */
+export async function fetchServicesPageData(): Promise<{ services: ServiceSummary[]; banner: ServicesBanner }> {
+  const [services, banner] = await Promise.all([
+    fetchServices(),
+    getSiteDto().then(toServicesBanner, (): ServicesBanner => ({ image: null, text: null })),
+  ])
+  return { services, banner }
+}
+
 /** 隱私權告知文字（網站設定）；未設定時為 null */
 export async function fetchPrivacyNotice(): Promise<RichTextDoc | null> {
   return (await getSiteDto()).privacyNotice
@@ -244,7 +255,7 @@ export async function fetchPreview(
     }
     case 'SITE_SETTINGS': {
       const site = preview.site ?? missing(kind)
-      return { kind, title: '網站資訊', site: toPublicSite(site), privacy: site.privacyNotice }
+      return { kind, title: '網站資訊', site: toPublicSite(site), privacy: site.privacyNotice, servicesBanner: toServicesBanner(site) }
     }
   }
 }

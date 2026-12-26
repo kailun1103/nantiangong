@@ -13,6 +13,7 @@ import { InternalSchedulesModule } from './modules/internal-schedules/internal-s
 import { MailModule } from './modules/mail/mail.module'
 import { MediaModule } from './modules/media/media.module'
 import { OpsModule } from './modules/ops/ops.module'
+import { RetentionModule } from './modules/retention/retention.module'
 import { SlotsModule } from './modules/slots/slots.module'
 
 @Module({
@@ -34,6 +35,7 @@ import { SlotsModule } from './modules/slots/slots.module'
     ContentModule,
     MediaModule,
     OpsModule,
+    RetentionModule,
   ],
 })
 export class AppModule {}

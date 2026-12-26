@@ -114,6 +114,20 @@ describe('toPublicImage 首頁主視覺高解析版', () => {
     expect(normal?.srcSet.map((item) => item.width)).toEqual([267, 640, 1066, 1599])
   })
 
+  it('有靜態檔：焦點相符才給 AVIF 橫幅，模糊預覽與焦點無關；非首頁主視覺都不提供', () => {
+    const heroStatic = { focalKey: '0380', avif: [{ url: '/assets/hero-0380-2880.avif', width: 2880 }], placeholder: 'data:image/webp;base64,AAAA' }
+    for (const heroVariants of [HERO, undefined]) {
+      const withStatic = mediaMap({ ready: true, width: 5046, height: 7572, variants: NORMAL, heroVariants, heroStatic })
+      expect(toPublicImage({ ...IMAGE, focalY: 0.38 }, withStatic, { hero: true })).toMatchObject({ wideAvifSrcSet: heroStatic.avif, placeholder: heroStatic.placeholder })
+      const other = toPublicImage({ ...IMAGE, focalY: 0.4 }, withStatic, { hero: true })
+      expect(other).not.toHaveProperty('wideAvifSrcSet')
+      expect(other).toHaveProperty('placeholder', heroStatic.placeholder)
+      const normal = toPublicImage({ ...IMAGE, focalY: 0.38 }, withStatic)
+      expect(normal).not.toHaveProperty('wideAvifSrcSet')
+      expect(normal).not.toHaveProperty('placeholder')
+    }
+  })
+
   it('一般衍生圖與 hero-full 寬度相同時只列一次（保留一般衍生圖）', () => {
     const landscape = mediaMap({
       ready: true,

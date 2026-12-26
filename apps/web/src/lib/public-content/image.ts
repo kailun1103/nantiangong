@@ -31,6 +31,10 @@ export interface PublicImage {
    * 還沒產生時沒有此欄位
    */
   wideSrcSet?: PublicImageSource[]
+  /** 與 wideSrcSet 相同裁切的 AVIF 橫幅；瀏覽器不支援 AVIF 時改用 wideSrcSet */
+  wideAvifSrcSet?: PublicImageSource[]
+  /** 整張圖的極小模糊預覽（data URI），照片下載完之前墊在底下 */
+  placeholder?: string
 }
 
 /** 長文圖片沒有尺寸資訊，固定使用 w960 衍生圖 */
@@ -74,6 +78,18 @@ export function withoutHeroVariants<T extends Pick<PublicImage, 'srcSet'>>(image
 /** 4:3 高解析橫幅的 srcset 字串（規則同 toSrcSet）；沒有橫幅時為空字串 */
 export function toWideSrcSet(image: Pick<PublicImage, 'wideSrcSet'>): string {
   return sourcesToSrcSet(image.wideSrcSet ?? [])
+}
+
+/** AVIF 橫幅的 srcset 字串；沒有時為空字串 */
+export function toWideAvifSrcSet(image: Pick<PublicImage, 'wideAvifSrcSet'>): string {
+  return sourcesToSrcSet(image.wideAvifSrcSet ?? [])
+}
+
+/** 模糊預覽圖的樣式：與照片相同的焦點與倍率，換成清晰照片時畫面不會跳動。只接受 WebP 的 base64 data URI */
+export function toPlaceholderStyle(image: Pick<PublicImage, 'placeholder' | 'focalX' | 'focalY' | 'zoom'>): CSSProperties | null {
+  if (!image.placeholder || !/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(image.placeholder)) return null
+  const { objectPosition, ...zoom } = toImageStyle(image)
+  return { ...zoom, backgroundImage: `url("${image.placeholder}")`, backgroundSize: 'cover', backgroundPosition: objectPosition }
 }
 
 function sourcesToSrcSet(sources: readonly PublicImageSource[]): string {

@@ -1,4 +1,4 @@
-import type { AboutPageData, EventDetail, HomePageData, PublicSite, RichTextDoc, ServiceDetail, ServiceSummary } from './types'
+import type { AboutPageData, EventDetail, HomePageData, PublicSite, RichTextDoc, ServiceDetail, ServicesBanner, ServiceSummary } from './types'
 
 /*
  * 後台草稿預覽：網址 /admin/preview/{kind}/{id}?revisionId=
@@ -64,5 +64,5 @@ export type PreviewData = PreviewBase &
     | { kind: 'EVENT'; event: EventDetail }
     | { kind: 'HOME'; home: HomePageData }
     | { kind: 'TEMPLE' | 'DEITY' | 'PRIEST'; about: AboutPageData }
-    | { kind: 'SITE_SETTINGS'; privacy: RichTextDoc | null }
+    | { kind: 'SITE_SETTINGS'; privacy: RichTextDoc | null; servicesBanner: ServicesBanner }
   )

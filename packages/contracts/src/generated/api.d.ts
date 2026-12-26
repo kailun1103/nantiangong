@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/appointments/{id}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 刪除個人資料（限管理員，無法復原）
+         * @description 清除姓名、電話、LINE ID、備註與操作原因，保留服務、時間與狀態供統計。待確認或已確認的預約回 409 INVALID_TRANSITION，需先取消、不受理或完成。
+         */
+        patch: operations["adminAppointmentsErase"];
+        trace?: never;
+    };
     "/api/v1/admin/appointments/{id}/logs": {
         parameters: {
             query?: never;
@@ -1393,6 +1413,11 @@ export interface components {
             serviceNameSnapshot: string;
             /** @description 待確認且申請已超過 24 小時（不會自動失效） */
             waitingOverdue: boolean;
+            /**
+             * Format: date-time
+             * @description 個人資料刪除時間（滿三年自動清除或管理員提前刪除）；有值時姓名為替代文字、電話為空字串，且不能再處理
+             */
+            erasedAt: string | null;
             /** @description 樂觀鎖版本；操作時帶 expectedVersion */
             version: number;
             /**
@@ -1437,6 +1462,11 @@ export interface components {
             serviceNameSnapshot: string;
             /** @description 待確認且申請已超過 24 小時（不會自動失效） */
             waitingOverdue: boolean;
+            /**
+             * Format: date-time
+             * @description 個人資料刪除時間（滿三年自動清除或管理員提前刪除）；有值時姓名為替代文字、電話為空字串，且不能再處理
+             */
+            erasedAt: string | null;
             /** @description 樂觀鎖版本；操作時帶 expectedVersion */
             version: number;
             /**
@@ -1448,7 +1478,7 @@ export interface components {
             updatedAt: string;
         };
         /** @enum {string} */
-        AppointmentLogAction: "CREATED" | "STATUS_CHANGED" | "RESCHEDULED" | "NOTE_UPDATED";
+        AppointmentLogAction: "CREATED" | "STATUS_CHANGED" | "RESCHEDULED" | "NOTE_UPDATED" | "DATA_ERASED";
         AppointmentLogDto: {
             /** Format: uuid */
             id: string;
@@ -2090,6 +2120,9 @@ export interface components {
             /** @description 公開順序，小的在前；經「發布排序」生效 */
             sortOrder: number;
         };
+        EraseAppointmentDto: {
+            expectedVersion: number;
+        };
         ErrorBodyDto: {
             /** @description 錯誤碼，前端依此判斷行為 */
             code: components["schemas"]["ErrorCode"];
@@ -2634,6 +2667,10 @@ export interface components {
             srcSet: components["schemas"]["PublicImageSourceDto"][];
             /** @description 只有首頁主視覺：從原檔依 focalY 裁成 4:3 橫幅的高解析版（hero-{焦點}-{寬}），依寬度由小到大。以同一個 focalY 當 object-position 時，版面框寬高比 ≥ 4:3 的可見範圍與用 srcSet 相同；版面框比 4:3 窄時不可使用。還沒產生時不提供 */
             wideSrcSet?: components["schemas"]["PublicImageSourceDto"][];
+            /** @description 只有首頁主視覺：與 wideSrcSet 相同裁切的 AVIF 橫幅，依寬度由小到大；瀏覽器不支援 AVIF 時改用 wideSrcSet。沒有時不提供 */
+            wideAvifSrcSet?: components["schemas"]["PublicImageSourceDto"][];
+            /** @description 只有首頁主視覺：整張圖的極小模糊預覽（data:image/webp;base64），照片下載完之前墊在底下。沒有時不提供 */
+            placeholder?: string;
         };
         PublicImageSourceDto: {
             /** @description /media/{mediaId}/{variant} */
@@ -2697,11 +2734,50 @@ export interface components {
             sortOrder: number;
             booking: components["schemas"]["PublicServiceBookingDto"];
             intro: components["schemas"]["RichTextDocDto"] | null;
+            /** @description 節日與日期表；沒有內容時為 null */
+            schedule: components["schemas"]["PublicServiceScheduleDto"] | null;
+            /** @description 一格一項的辦理項目；沒有內容時為 null */
+            offerings: components["schemas"]["PublicServiceOfferingsDto"] | null;
             suitableFor: string[];
             preparation: string[];
             duration: string | null;
             fee: string | null;
             seo: components["schemas"]["PublicSeoDto"];
+        };
+        PublicServiceOfferingDto: {
+            name: string;
+            /** @description 項目說明，可含換行 */
+            description: string | null;
+            /** @description 辦理日期（文字） */
+            when: string | null;
+            fee: string | null;
+            image: components["schemas"]["PublicImageDto"] | null;
+        };
+        PublicServiceOfferingsDto: {
+            title: string | null;
+            /** @description 在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後 */
+            placement: components["schemas"]["ServiceOfferingsPlacement"];
+            /** @description 一格一項；沒有名稱的格子不會出現在這裡 */
+            items: components["schemas"]["PublicServiceOfferingDto"][];
+        };
+        PublicServiceScheduleDto: {
+            title: string | null;
+            /** @description 可含換行 */
+            note: string | null;
+            groups: components["schemas"]["PublicServiceScheduleGroupDto"][];
+            /** @description 全年報名說明，可含換行；null 時不顯示 */
+            annualSignup: string | null;
+        };
+        PublicServiceScheduleGroupDto: {
+            name: string;
+            /** @description 對象，例如「主旺男」 */
+            audience: string | null;
+            /** @description 祈求項目，例如「補文昌工作運」 */
+            summary: string | null;
+            /** @description 節日說明，可含換行 */
+            description: string | null;
+            /** @description 辦理日期（台北曆日 YYYY-MM-DD），由早到晚 */
+            dates: string[];
         };
         PublicServiceSummaryDto: {
             /**
@@ -2718,17 +2794,25 @@ export interface components {
             sortOrder: number;
             booking: components["schemas"]["PublicServiceBookingDto"];
         };
+        PublicServicesBannerDto: {
+            /** @description 沒有照片時不顯示橫幅，維持一般標題 */
+            image: components["schemas"]["PublicImageDto"] | null;
+            /** @description 可含換行；null 時官網顯示預設說明 */
+            text: string | null;
+        };
         PublicSiteDto: {
             info: components["schemas"]["PublicSiteInfoDto"];
             temple: components["schemas"]["PublicTempleDto"];
             home: components["schemas"]["PublicHomeDto"];
             seo: components["schemas"]["PublicSeoDefaultsDto"];
-            /** @description 隱私告知；未設定時為 null */
+            /** @description 隱私告知；未設定時為 null，官網顯示內建全文 */
             privacyNotice: components["schemas"]["RichTextDocDto"] | null;
             bookingNotice: string | null;
             bookingWindow: components["schemas"]["PublicBookingWindowDto"];
             /** @description 頂端列配色；字與按鈕顏色由官網依底色搭配 */
             headerTheme: components["schemas"]["PublicHeaderThemeDto"];
+            /** @description 服務項目頁最上方的橫幅 */
+            servicesBanner: components["schemas"]["PublicServicesBannerDto"];
         };
         PublicSiteInfoDto: {
             /** @description 完整宮名 */
@@ -2932,6 +3016,31 @@ export interface components {
             /** @description 分享圖；null 時用站台預設 */
             ogImage: components["schemas"]["ImageRefDto"] | null;
         };
+        ServiceOfferingDto: {
+            /** @description 例如「造庫法事」；空白時官網不顯示這一格 */
+            name: string;
+            /** @description 可含換行；可為空字串 */
+            description: string;
+            /** @description 文字，例如「農曆每月初一、十五」；可為空字串 */
+            when: string;
+            /** @description 只是介紹文字；可為空字串 */
+            fee: string;
+            /** @description 項目照片 */
+            image: components["schemas"]["ImageRefDto"] | null;
+        };
+        ServiceOfferingsDto: {
+            /** @description 例如「其他補財庫法事」；空白時官網顯示「辦理項目」 */
+            title: string;
+            /** @description 在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後 */
+            placement: components["schemas"]["ServiceOfferingsPlacement"];
+            /** @description 一格一項，依陣列順序 */
+            items: components["schemas"]["ServiceOfferingDto"][];
+        };
+        /**
+         * @description 在服務頁的位置：TOP 在服務資訊之前、BOTTOM 在服務資訊之後
+         * @enum {string}
+         */
+        ServiceOfferingsPlacement: "TOP" | "BOTTOM";
         ServicePayloadDto: {
             /**
              * @description 內容種類（discriminator） (enum property replaced by openapi-typescript)
@@ -2944,6 +3053,10 @@ export interface components {
             tagline: string;
             /** @description 服務介紹長文 */
             intro: components["schemas"]["RichTextDocDto"] | null;
+            /** @description 節日與日期表；null 時官網不顯示 */
+            schedule: components["schemas"]["ServiceScheduleDto"] | null;
+            /** @description 一格一項的辦理項目；null 時官網不顯示 */
+            offerings: components["schemas"]["ServiceOfferingsDto"] | null;
             /** @description 每項最多 100 字 */
             suitableFor: string[];
             /** @description 每項最多 100 字 */
@@ -2957,6 +3070,28 @@ export interface components {
             /** @description 公開順序，小的在前；經「發布排序」生效 */
             sortOrder: number;
             seo: components["schemas"]["SeoDto"];
+        };
+        ServiceScheduleDto: {
+            /** @description 例如「丁未年 十個吉日」；可為空字串 */
+            title: string;
+            /** @description 可含換行；可為空字串 */
+            note: string;
+            /** @description 並排顯示的節日，依陣列順序 */
+            groups: components["schemas"]["ServiceScheduleGroupDto"][];
+            /** @description 可含換行；空字串時官網不顯示全年報名 */
+            annualSignup: string;
+        };
+        ServiceScheduleGroupDto: {
+            /** @description 例如「麒麟日」 */
+            name: string;
+            /** @description 例如「主旺男」；可為空字串 */
+            audience: string;
+            /** @description 例如「補文昌工作運」；可為空字串 */
+            summary: string;
+            /** @description 可含換行；可為空字串 */
+            description: string;
+            /** @description 辦理日期（台北曆日 YYYY-MM-DD）；官網依日期先後顯示 */
+            dates: string[];
         };
         SiteAddressDto: {
             /** @description 縣市區，例如「台北市文山區」 */
@@ -3006,6 +3141,12 @@ export interface components {
             /** @description 預設分享圖 */
             ogImage: components["schemas"]["ImageRefDto"] | null;
         };
+        SiteServicesBannerDto: {
+            /** @description 橫幅照片；null 時服務項目頁不顯示橫幅，維持一般標題 */
+            image: components["schemas"]["ImageRefDto"] | null;
+            /** @description 可含換行；空字串時官網顯示預設說明 */
+            text: string;
+        };
         SiteSettingsPayloadDto: {
             /**
              * @description 內容種類（discriminator） (enum property replaced by openapi-typescript)
@@ -3032,7 +3173,7 @@ export interface components {
             /** @description 空字串表示未確認 */
             openingHours: string;
             seo: components["schemas"]["SiteSeoDefaultsDto"];
-            /** @description 隱私告知（待宮方確認，不宣稱已完成法律審閱） */
+            /** @description 隱私告知；留空時官網顯示內建全文 */
             privacyNotice: components["schemas"]["RichTextDocDto"] | null;
             /** @description 預約表單顯示的告知文字 */
             bookingNotice: string;
@@ -3040,6 +3181,8 @@ export interface components {
             bookingWindow: components["schemas"]["SiteBookingWindowDto"];
             /** @description 官網頂端列配色（含手機版選單） */
             headerTheme: components["schemas"]["SiteHeaderThemeDto"];
+            /** @description 服務項目頁最上方的橫幅 */
+            servicesBanner: components["schemas"]["SiteServicesBannerDto"];
         };
         SlotActiveAppointmentDto: {
             /** Format: uuid */
@@ -3488,6 +3631,88 @@ export interface operations {
             };
             /** @description 找不到資料（NOT_FOUND） */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 錯誤（格式見 ErrorResponseDto） */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    adminAppointmentsErase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseAppointmentDto"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AppointmentDetailDto"];
+                    };
+                };
+            };
+            /** @description 輸入資料有誤（VALIDATION_ERROR） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 未登入或登入已失效（UNAUTHENTICATED） */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 權限不足（FORBIDDEN）或 CSRF 驗證失敗（CSRF_INVALID） */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 找不到資料（NOT_FOUND） */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 與目前狀態衝突 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

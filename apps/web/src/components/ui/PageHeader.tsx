@@ -9,13 +9,16 @@ interface Props {
   tight?: boolean
   /** 標題右側的內容（例如照片）：寬螢幕與標題、說明左右並排並垂直置中，窄螢幕排在說明下方 */
   aside?: ReactNode
+  /** 標題層級；草稿預覽和其他頁面內容排在一起時用 2 */
+  level?: 1 | 2
 }
 
 /** 內頁標題：大標＋一句說明，不加多餘標籤 */
-export default function PageHeader({ title, description, children, tight = false, aside }: Props) {
+export default function PageHeader({ title, description, children, tight = false, aside, level = 1 }: Props) {
+  const Heading = level === 1 ? 'h1' : 'h2'
   const text = (
     <>
-      <h1 className="hero-rise text-[clamp(2.25rem,6vw,3.75rem)] leading-tight tracking-[0.12em]">{title}</h1>
+      <Heading className="hero-rise text-[clamp(2.25rem,6vw,3.75rem)] leading-tight tracking-[0.12em]">{title}</Heading>
       {description && (
         <p className="hero-rise mt-6 max-w-[38em] text-lg leading-relaxed text-ink-soft" style={delay(100)}>
           {description}

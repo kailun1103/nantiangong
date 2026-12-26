@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { createRequestHandler } from 'react-router'
 import * as build from '../apps/web/build-cloudflare/server/index.js'
 import { handleApi } from './src/api.ts'
+import { eraseExpiredAppointments } from './src/appointments.ts'
 import { serveImage } from './src/media.ts'
 import { problem } from './src/common.ts'
 
@@ -50,7 +51,23 @@ async function dispatch(request, env) {
   return build.entry.module.previewRequest.run(context, () => render(request))
 }
 
+// 一律不快取，只有圖片例外，而且只存在使用者自己的瀏覽器（private）：
+// 首頁主視覺靜態檔的檔名含內容雜湊，可長期保存；/media 每次先回來確認權限與是否有變（304）
+function cacheControl(request, response) {
+  const path = new URL(request.url).pathname
+  if (response.status === 200 && /^\/assets\/hero-[a-z0-9-]+\.[0-9a-f]{12}\.avif$/.test(path)) return 'private, max-age=31536000, immutable'
+  // 網站字型：檔名含內容雜湊，不必每頁重新下載
+  if (response.status === 200 && /^\/assets\/[\w-]+\.woff2$/.test(path)) return 'private, max-age=31536000, immutable'
+  if ((response.status === 200 || response.status === 304) && path.startsWith('/media/')) return 'private, no-cache'
+  return 'private, no-store'
+}
+
 export default {
+  // 每天台北時間 03:00（UTC 19:00）清除保存滿三年的預約個資。時間在 wrangler.jsonc 的 triggers；該檔不能寫註解，部署檢查以 JSON 讀取
+  async scheduled(_controller, env) {
+    const erased = await eraseExpiredAppointments(env.DB)
+    if (erased) console.log('Expired appointment data erased', erased)
+  },
   async fetch(request, env) {
     let response
     try {
@@ -60,7 +77,7 @@ export default {
       response = problem(500, 'INTERNAL_ERROR', '服務暫時無法使用')
     }
     const result = new Response(response.body, response)
-    result.headers.set('Cache-Control', 'private, no-store')
+    result.headers.set('Cache-Control', cacheControl(request, response))
     result.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
     result.headers.set('X-Content-Type-Options', 'nosniff')
     result.headers.set('Referrer-Policy', 'same-origin')

@@ -112,6 +112,37 @@ describe('parsePayload', () => {
     expect(theme({ preset: 'CUSTOM', customColor: 0x3a2f2a })).toEqual({ preset: 'CUSTOM', customColor: '' })
   })
 
+  it('網站設定的服務項目頁橫幅：舊資料沒有時為沒有照片、沒有文字；照片格式不符時視為未選', () => {
+    const banner = (servicesBanner: unknown) => parsePayload('SITE_SETTINGS', { kind: 'SITE_SETTINGS', servicesBanner }).servicesBanner
+    expect(banner(undefined)).toEqual({ image: null, text: '' })
+    expect(banner({ image: { alt: '沒有編號' }, text: 3 })).toEqual({ image: null, text: '' })
+    const image = { mediaId: 'm1', alt: '神像', focalX: 0.5, focalY: 0.1, zoom: 1 }
+    expect(banner({ image, text: '說明' })).toEqual({ image, text: '說明' })
+  })
+
+  it('服務的日期表：舊資料沒有時為 null；缺的文字補空白，無效日期略過並由早到晚', () => {
+    const schedule = (value: unknown) => parsePayload('SERVICE', { kind: 'SERVICE', schedule: value }).schedule
+    expect(schedule(undefined)).toBeNull()
+    expect(schedule(null)).toBeNull()
+    expect(schedule({ title: '丁未年', groups: [{ name: '麒麟日', dates: ['2027-03-25', 'bad', '2027-02-30', 3, '2027-02-25'] }, 'x'] })).toEqual({
+      title: '丁未年',
+      note: '',
+      groups: [{ name: '麒麟日', audience: '', summary: '', description: '', dates: ['2027-02-25', '2027-03-25'] }],
+      annualSignup: '',
+    })
+  })
+
+  it('服務的項目格子：舊資料沒有時為 null；缺的文字補空白，位置與照片格式不符時用預設', () => {
+    const offerings = (value: unknown) => parsePayload('SERVICE', { kind: 'SERVICE', offerings: value }).offerings
+    expect(offerings(undefined)).toBeNull()
+    expect(offerings({ title: '其他補財庫法事', placement: 'BOTTOM', items: [{ name: '造庫法事', image: 'x' }, 3] })).toEqual({
+      title: '其他補財庫法事',
+      placement: 'BOTTOM',
+      items: [{ name: '造庫法事', description: '', when: '', fee: '', image: null }],
+    })
+    expect(offerings({ placement: 'LEFT' })).toEqual({ title: '', placement: 'TOP', items: [] })
+  })
+
   it('服務、宮廟與活動：清單欄位只留文字，報名連結與示範標記依格式轉換', () => {
     expect(parsePayload('SERVICE', { kind: 'SERVICE', name: '補運祭改', suitableFor: ['運勢不順', 3, null], sortOrder: 'x' })).toMatchObject({
       name: '補運祭改',
