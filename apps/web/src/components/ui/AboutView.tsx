@@ -11,9 +11,9 @@ import DeityPhotoButton from './DeityPhotoButton'
 import ImageSlot from './ImageSlot'
 import InfoList, { Pending, type InfoItem } from './InfoList'
 import { DeityDescription } from './Labels'
-import PageHeader from './PageHeader'
 import SectionTitle from './SectionTitle'
 import SubNav from './SubNav'
+import WhyVisitScroll from './WhyVisitScroll'
 
 type Props = AboutPageData
 
@@ -63,7 +63,7 @@ function PriestSection({ priest, id }: { priest: PriestView; id: string }) {
   )
 }
 
-/** 關於本宮：沿革、主祀、陪祀、護法、道長；官網關於頁與宮廟／神明／道長草稿預覽共用 */
+/** 關於本宮：為什麼找禾光道室（卷軸）、主祀、陪祀、護法、道長、沿革；官網關於頁與宮廟／神明／道長草稿預覽共用 */
 export default function AboutView({ temple, deities, priests, description }: Props) {
   const site = useSiteInfo()
   // deities 不變時沿用同一份分組，燈箱拿到的清單也維持同一個陣列
@@ -97,11 +97,11 @@ export default function AboutView({ temple, deities, priests, description }: Pro
   const sections = useMemo(
     () =>
       [
-        { id: 'history', label: '本宮沿革', show: true },
         { id: 'main-deity', label: '主祀神明', show: Boolean(mainName) },
         { id: 'deities', label: '陪祀神明', show: companions.length > 0 },
         { id: 'guardians', label: '護法將帥', show: guardians.length > 0 },
         { id: 'priest', label: '道長介紹', show: priests.length > 0 },
+        { id: 'history', label: '本宮沿革', show: true },
       ]
         .filter((s) => s.show)
         .map(({ id, label }) => ({ id, label })),
@@ -119,43 +119,11 @@ export default function AboutView({ temple, deities, priests, description }: Pro
 
   return (
     <>
-      {/* 標題與說明在左、宮內照片在右（窄螢幕排在說明下方），段落導覽緊接在下方 */}
-      <PageHeader
-        title="關於本宮"
-        description={description}
-        tight
-        aside={
-          <ImageSlot
-            image={temple.image}
-            label="宮內與神壇"
-            alt={`${site.templeName}宮內與神壇`}
-            sizes="(min-width: 1024px) 50vw, 100vw"
-            className="aspect-[4/3]"
-            priority
-          />
-        }
-      />
+      {/* 進頁先回答「為什麼找禾光道室」，段落導覽緊接在下方 */}
+      <WhyVisitScroll />
       <SubNav items={sections} />
 
-      {/* 本宮沿革 */}
-      {/* 窄螢幕明確設為單欄（minmax(0,1fr)），長內容不會把整個 grid 撐得比螢幕寬；主祀神明、道長介紹同 */}
-      <section id="history" aria-labelledby="history-title" className="wrap grid grid-cols-1 gap-12 pt-12 pb-20 md:pt-14 lg:grid-cols-12 lg:gap-16">
-        <div className="lg:col-span-5">
-          <SectionTitle id="history-title" title="本宮沿革" />
-          {hasRichTextContent(temple.history) ? (
-            <RichText doc={temple.history} className="mt-8 space-y-5" />
-          ) : (
-            <p className="mt-8 text-ink-soft">更完整的沿革與歷史，{FALLBACK.info}。</p>
-          )}
-        </div>
-        {facts.length > 0 && (
-          <div className="lg:col-span-6 lg:col-start-7">
-            <InfoList items={facts} />
-          </div>
-        )}
-      </section>
-
-      {/* 主祀神明 */}
+      {/* 主祀神明。窄螢幕明確設為單欄（minmax(0,1fr)），長內容不會把整個 grid 撐得比螢幕寬；道長介紹、沿革同 */}
       {mainName && (
         <section id="main-deity" aria-labelledby="main-deity-title" className="bg-paper-2">
           {/* 照片在左；標題、介紹、奉祀與祖廟排成同一欄，對齊照片的垂直中線（與道長介紹相同的比例） */}
@@ -261,6 +229,32 @@ export default function AboutView({ temple, deities, priests, description }: Pro
           </div>
         </div>
       )}
+
+      {/* 本宮沿革：放在最後。一句話介紹、沿革全文與宮內照片（後台沒放照片時不顯示佔位圖） */}
+      <section id="history" aria-labelledby="history-title" className="wrap grid grid-cols-1 gap-12 py-20 lg:grid-cols-12 lg:gap-16">
+        <div className="lg:col-span-5">
+          <SectionTitle id="history-title" title="本宮沿革" description={description} />
+          {hasRichTextContent(temple.history) ? (
+            <RichText doc={temple.history} className="mt-8 space-y-5" />
+          ) : (
+            <p className="mt-8 text-ink-soft">更完整的沿革與歷史，{FALLBACK.info}。</p>
+          )}
+        </div>
+        {(temple.image || facts.length > 0) && (
+          <div className="space-y-10 lg:col-span-6 lg:col-start-7">
+            {temple.image && (
+              <ImageSlot
+                image={temple.image}
+                label="宮內與神壇"
+                alt={`${site.templeName}宮內與神壇`}
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                className="aspect-[4/3]"
+              />
+            )}
+            {facts.length > 0 && <InfoList items={facts} />}
+          </div>
+        )}
+      </section>
 
       {/* 神明照片燈箱：整頁共用一個，只在點開的那一區內切換 */}
       <DeityLightbox

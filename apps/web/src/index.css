@@ -544,7 +544,445 @@
   }
 }
 
-/* 首頁主視覺：唯一一段編排過的進場 */
+/*
+ * 關於頁的卷軸（WhyVisitScroll）：進頁時展開一次，像真的卷軸：一端固定，另一端的紙卷滾開，字本來就寫在紙上。
+ * 底圖切成紙面與兩支木軸，各用 border-image 九宮格顯示：木軸與絹邊保持原比例，只拉長中間，所以卷軸能隨文字長短伸縮。
+ * - 寬螢幕（lg 以上）左軸固定、紙卷往右滾；窄螢幕上軸固定、紙卷往下滾
+ * - 紙面與文字用 clip-path 露出，與紙卷的位移同一個時間、同一條速度曲線，紙的邊緣永遠貼著紙卷
+ * - 紙卷一開始較粗，隨紙攤開變細。紙卷（::before）會縮放，木軸頭（::after）大小不變，只跟著紙卷的中心移動
+ * - 位移用元素自身尺寸的百分比（.scroll-rod 與卷軸同大，木軸畫在虛擬元素上），不必用 JavaScript 量寬高
+ * - 只動 transform、clip-path，不影響版面，也不會讓下方內容跳動
+ * - 兩種方向共用同一組 keyframes、只換變數：平板旋轉或縮放視窗跨過斷點時，動畫名稱不變就不會重播
+ * - 紙攤開後，四顆印章依序蓋下；吊牌（看服務項目）掛在紙卷上一起移動，停下時晃幾下
+ */
+.scroll {
+  /* 木軸那一端的厚度（含紙面上的陰影）、絹邊那一側的厚度（含露出的木軸頭與外側陰影） */
+  --scroll-cap: 4.75rem;
+  --scroll-side: 3.5rem;
+  --scroll-image: url('./assets/about-scroll-tall.webp');
+  --scroll-slice: 206 165;
+  /* 展開方向：直向或橫向其中一個為 1 */
+  --scroll-horizontal: 0;
+  --scroll-vertical: 1;
+  /* 收合時紙卷要退回的距離（.scroll-rod 自身尺寸的百分比） */
+  --scroll-rolled: translateY(calc(2 * var(--scroll-cap) - 100%));
+  --scroll-paper-hidden: inset(0 0 calc(100% - var(--scroll-tuck)));
+  --scroll-text-hidden: inset(0 0 calc(100% - var(--scroll-cap) - var(--scroll-tuck)));
+  --scroll-text-shown: inset(0 0 calc(var(--scroll-cap) - var(--scroll-tuck)));
+  /* 底圖裡木軸頭露出的長度（佔 side 的 93/156）、紙卷中心到內緣的距離（佔 cap 的 71/195） */
+  --scroll-knob: calc(var(--scroll-side) * 0.596);
+  --scroll-core: calc(var(--scroll-cap) * 0.364);
+  /* 紙卷外緣到內緣的距離（佔 cap 的 115/195）；紙與文字塞進紙卷底下的長度：紙卷最粗、最細時都蓋得住 */
+  --scroll-body: calc(var(--scroll-cap) * 0.592);
+  --scroll-tuck: calc(var(--scroll-cap) * 0.36);
+  --scroll-toward: to bottom;
+  --scroll-time: 2.1s;
+  --scroll-wait: 0.35s;
+  --scroll-ease: cubic-bezier(0.4, 0, 0.16, 1);
+  position: relative;
+  max-width: 44rem;
+  /* 下方留給橫吊牌 */
+  margin: 0 auto 1.5rem;
+}
+.scroll-paper,
+.scroll-rod {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.scroll-paper {
+  /* 起點與固定的木軸剛好相接，終點塞進紙卷底下 */
+  inset-block: var(--scroll-cap) calc(var(--scroll-cap) - var(--scroll-tuck));
+  /* 底圖載入前先有紙色，文字不會落在空白上 */
+  padding-inline: 2.25rem;
+  background: linear-gradient(#f3ead8, #f3ead8) content-box;
+  border-image: var(--scroll-image) var(--scroll-slice) fill / 0 var(--scroll-side) stretch;
+  animation: scroll-paper-open var(--scroll-time) var(--scroll-wait) var(--scroll-ease) both;
+}
+.scroll-rod::before,
+.scroll-rod-end::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: var(--scroll-cap);
+  border-image: var(--scroll-image) var(--scroll-slice) stretch;
+}
+.scroll-rod-end {
+  isolation: isolate;
+}
+/* 紙卷本身：靠紙的那一側淡出，與底下的紙接得起來 */
+.scroll-rod-end::before {
+  clip-path: inset(0 var(--scroll-knob) calc(100% - var(--scroll-body)));
+  mask-image: linear-gradient(var(--scroll-toward), transparent, #000 17%);
+}
+/* 木軸頭與外側陰影：挖掉紙卷的範圍，墊在紙卷下面 */
+.scroll-rod-end::after {
+  z-index: -1;
+  mask-image: linear-gradient(var(--scroll-toward), transparent, #000 17%);
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    var(--scroll-knob) 0,
+    var(--scroll-knob) var(--scroll-body),
+    calc(100% - var(--scroll-knob)) var(--scroll-body),
+    calc(100% - var(--scroll-knob)) 0,
+    var(--scroll-knob) 0
+  );
+}
+.scroll-rod-start::before {
+  top: 0;
+  border-image-width: var(--scroll-cap) var(--scroll-side) 0;
+}
+.scroll-rod-end::before,
+.scroll-rod-end::after {
+  bottom: 0;
+  border-image-width: 0 var(--scroll-side) var(--scroll-cap);
+  /* 由內緣（貼著紙的那一邊）往外變粗 */
+  transform-origin: top left;
+}
+.scroll-rod-end {
+  animation: scroll-roll-out var(--scroll-time) var(--scroll-wait) var(--scroll-ease) both;
+}
+.scroll-rod-end::before {
+  animation: scroll-roll-thin var(--scroll-time) var(--scroll-wait) linear both;
+}
+.scroll-rod-end::after {
+  animation: scroll-roll-core var(--scroll-time) var(--scroll-wait) linear both;
+}
+.scroll-content {
+  position: relative;
+  padding: calc(var(--scroll-cap) + 1rem) calc(var(--scroll-side) + 0.5rem) calc(var(--scroll-cap) + 0.25rem);
+  animation: scroll-text-open var(--scroll-time) var(--scroll-wait) var(--scroll-ease) both;
+}
+/* 印章：紙攤開後依序蓋下（承、明、誠、道） */
+.scroll-seal {
+  --scroll-order: 0;
+  animation: scroll-stamp 0.32s calc(var(--scroll-wait) + var(--scroll-time) - 0.15s + var(--scroll-order) * 0.26s) both;
+}
+li:nth-child(2) > .scroll-seal {
+  --scroll-order: 1;
+}
+li:nth-child(3) > .scroll-seal {
+  --scroll-order: 2;
+}
+li:nth-child(4) > .scroll-seal {
+  --scroll-order: 3;
+}
+/*
+ * 吊牌（看服務項目）：圖含繩子與陰影（about-tag-*），比連結的可點範圍大，畫在 ::before；字是網頁文字。
+ * .scroll-tag 與卷軸同大，位移和 .scroll-rod-end 用同一組動畫，牌子才會一直掛在紙卷上。
+ * 窄螢幕：橫的吊牌掛在下方紙卷的正中間，繩子從紙卷背後垂下，卷軸下方多留一點空間。
+ * 寬螢幕：直的吊牌綁在右下木軸頭，垂到段落導覽與下一段上面，不占版面高度。
+ */
+.scroll-tag {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: scroll-roll-out var(--scroll-time) var(--scroll-wait) var(--scroll-ease) both;
+}
+.scroll-tag-link {
+  /* 掛在紙卷外緣，跟著外緣移動（.scroll-rod-end 的木軸頭是跟著中心） */
+  --scroll-core: var(--scroll-body);
+  position: absolute;
+  top: calc(100% - var(--scroll-cap) + var(--scroll-body) + 0.25rem);
+  left: calc(50% - 4.6875rem);
+  width: 9.375rem;
+  height: 2.75rem;
+  border-radius: 0.25rem;
+  color: #fdebc8;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: scroll-roll-core var(--scroll-time) var(--scroll-wait) linear both;
+}
+.scroll-tag-board {
+  /* 木牌在連結範圍裡的位置；圖的大小與左上角（相對於連結） */
+  --scroll-tag-image: url('./assets/about-tag-tall.webp');
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0 0.0625rem 0.14em;
+  font-size: 1.0625rem;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 1px rgb(70 10 0 / 0.55);
+  transform-origin: 50% -0.5rem;
+  transition: filter 0.3s;
+  animation: scroll-tag-sway calc(var(--scroll-time) * 2) var(--scroll-wait) cubic-bezier(0.37, 0, 0.63, 1) both;
+}
+.scroll-tag-board::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -0.4375rem;
+  left: -1.5625rem;
+  width: 12.5rem;
+  height: 5.625rem;
+  /* 圖載入前先有木牌的紅底，淺色字不會落在空白上 */
+  background:
+    var(--scroll-tag-image) 0 0 / 100% 100% no-repeat,
+    linear-gradient(#a62a1d, #a62a1d) 50% 35% / 8.75rem 1.75rem no-repeat;
+}
+.scroll-tag-link:hover .scroll-tag-board {
+  filter: brightness(1.12);
+}
+/* 很窄的手機：木軸頭略超出畫面，文字欄才夠寬 */
+@media (max-width: 47.99rem) {
+  .scroll {
+    margin-inline: -0.75rem;
+  }
+}
+@media (min-width: 1024px) {
+  .scroll {
+    --scroll-cap: 9.5rem;
+    --scroll-side: 7.6rem;
+    --scroll-image: url('./assets/about-scroll-wide.webp');
+    --scroll-slice: 232 290;
+    --scroll-horizontal: 1;
+    --scroll-vertical: 0;
+    --scroll-rolled: translateX(calc(2 * var(--scroll-cap) - 100%));
+    --scroll-paper-hidden: inset(0 calc(100% - var(--scroll-tuck)) 0 0);
+    --scroll-text-hidden: inset(0 calc(100% - var(--scroll-cap) - var(--scroll-tuck)) 0 0);
+    --scroll-text-shown: inset(0 calc(var(--scroll-cap) - var(--scroll-tuck)) 0 0);
+    --scroll-toward: to right;
+    max-width: 84rem;
+    margin-bottom: 0;
+  }
+  .scroll-paper {
+    inset-block: 0;
+    inset-inline: var(--scroll-cap) calc(var(--scroll-cap) - var(--scroll-tuck));
+    padding: 5rem 0;
+    border-image-width: var(--scroll-side) 0;
+  }
+  .scroll-rod::before,
+  .scroll-rod-end::after {
+    inset: 0 auto;
+    width: var(--scroll-cap);
+    height: auto;
+  }
+  .scroll-rod-end::before {
+    clip-path: inset(var(--scroll-knob) calc(100% - var(--scroll-body)) var(--scroll-knob) 0);
+  }
+  .scroll-rod-end::after {
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 0,
+      0 var(--scroll-knob),
+      var(--scroll-body) var(--scroll-knob),
+      var(--scroll-body) calc(100% - var(--scroll-knob)),
+      0 calc(100% - var(--scroll-knob)),
+      0 var(--scroll-knob)
+    );
+  }
+  .scroll-rod-start::before {
+    left: 0;
+    border-image-width: var(--scroll-side) 0 var(--scroll-side) var(--scroll-cap);
+  }
+  .scroll-rod-end::before,
+  .scroll-rod-end::after {
+    right: 0;
+    border-image-width: var(--scroll-side) var(--scroll-cap) var(--scroll-side) 0;
+  }
+  .scroll-content {
+    padding: calc(var(--scroll-side) + 1.25rem) calc(var(--scroll-cap) + 0.75rem) calc(var(--scroll-side) + 0.25rem);
+  }
+  .scroll-tag {
+    /* 蓋過下方黏住的段落導覽（z-30），在頁首（z-40）之下 */
+    z-index: 31;
+  }
+  .scroll-tag-link {
+    --scroll-core: calc(var(--scroll-cap) * 0.364);
+    top: calc(100% - 0.735rem);
+    /* 木軸中心離卷軸右緣 5.92rem */
+    left: calc(100% - 5.92rem - 1.625rem);
+    width: 3.25rem;
+    height: 10.3125rem;
+  }
+  .scroll-tag-board {
+    --scroll-tag-image: url('./assets/about-tag-wide.webp');
+    padding: 1.05rem 0 0;
+    writing-mode: vertical-rl;
+    font-size: 1.25rem;
+    letter-spacing: 0.17em;
+    /* 綁在木軸頸上的繩結 */
+    transform-origin: 50% -3.5rem;
+  }
+  .scroll-tag-board::before {
+    top: -4.125rem;
+    left: -3.375rem;
+    width: 10rem;
+    height: 17rem;
+    background:
+      var(--scroll-tag-image) 0 0 / 100% 100% no-repeat,
+      linear-gradient(#a62a1d, #a62a1d) 50% 66% / 2.5rem 7.5rem no-repeat;
+  }
+}
+@keyframes scroll-paper-open {
+  from {
+    clip-path: var(--scroll-paper-hidden);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes scroll-text-open {
+  from {
+    clip-path: var(--scroll-text-hidden);
+  }
+  to {
+    clip-path: var(--scroll-text-shown);
+  }
+}
+@keyframes scroll-roll-out {
+  from {
+    transform: var(--scroll-rolled);
+  }
+  to {
+    transform: none;
+  }
+}
+/*
+ * 紙卷粗細：開始約為結束的 1.8 倍。半徑平方與剩下的紙長成正比，所以前段變化慢、後段變化快；
+ * 數值是依 --scroll-ease 的進度 p 取樣 √(1 + (1.8² − 1)(1 − p))，改速度曲線時要一起重算。
+ */
+@keyframes scroll-roll-thin {
+  0% {
+    transform: matrix(calc(1 + 0.800 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.800 * var(--scroll-vertical)), 0, 0);
+  }
+  10% {
+    transform: matrix(calc(1 + 0.783 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.783 * var(--scroll-vertical)), 0, 0);
+  }
+  20% {
+    transform: matrix(calc(1 + 0.709 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.709 * var(--scroll-vertical)), 0, 0);
+  }
+  28% {
+    transform: matrix(calc(1 + 0.572 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.572 * var(--scroll-vertical)), 0, 0);
+  }
+  36% {
+    transform: matrix(calc(1 + 0.407 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.407 * var(--scroll-vertical)), 0, 0);
+  }
+  44% {
+    transform: matrix(calc(1 + 0.279 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.279 * var(--scroll-vertical)), 0, 0);
+  }
+  52% {
+    transform: matrix(calc(1 + 0.186 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.186 * var(--scroll-vertical)), 0, 0);
+  }
+  60% {
+    transform: matrix(calc(1 + 0.119 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.119 * var(--scroll-vertical)), 0, 0);
+  }
+  70% {
+    transform: matrix(calc(1 + 0.061 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.061 * var(--scroll-vertical)), 0, 0);
+  }
+  80% {
+    transform: matrix(calc(1 + 0.025 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.025 * var(--scroll-vertical)), 0, 0);
+  }
+  90% {
+    transform: matrix(calc(1 + 0.006 * var(--scroll-horizontal)), 0, 0, calc(1 + 0.006 * var(--scroll-vertical)), 0, 0);
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 木軸頭跟著紙卷中心移動，倍率同上 */
+@keyframes scroll-roll-core {
+  0% {
+    transform: translate(calc(0.800 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.800 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  10% {
+    transform: translate(calc(0.783 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.783 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  20% {
+    transform: translate(calc(0.709 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.709 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  28% {
+    transform: translate(calc(0.572 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.572 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  36% {
+    transform: translate(calc(0.407 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.407 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  44% {
+    transform: translate(calc(0.279 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.279 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  52% {
+    transform: translate(calc(0.186 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.186 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  60% {
+    transform: translate(calc(0.119 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.119 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  70% {
+    transform: translate(calc(0.061 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.061 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  80% {
+    transform: translate(calc(0.025 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.025 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  90% {
+    transform: translate(calc(0.006 * var(--scroll-core) * var(--scroll-horizontal)), calc(0.006 * var(--scroll-core) * var(--scroll-vertical)));
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes scroll-stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+    animation-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(0.97);
+    animation-timing-function: ease-out;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/*
+ * 吊牌的晃動：把吊牌當成擺錘，用紙卷的加速度算出每次擺到最遠的時間與角度（擺動週期 1.05 秒，阻尼比 0.17）。
+ * 寬螢幕左右晃，窄螢幕（兩條繩子掛著）前後晃。改展開的時間或速度曲線時要一起重算。
+ */
+@keyframes scroll-tag-sway {
+  0%,
+  100% {
+    transform: none;
+  }
+  14.5% {
+    transform: perspective(30rem) rotateX(calc(11.4deg * var(--scroll-vertical))) rotate(calc(5.7deg * var(--scroll-horizontal)));
+  }
+  26.7% {
+    transform: perspective(30rem) rotateX(calc(-14.4deg * var(--scroll-vertical))) rotate(calc(-7.2deg * var(--scroll-horizontal)));
+  }
+  40% {
+    transform: perspective(30rem) rotateX(calc(6deg * var(--scroll-vertical))) rotate(calc(3deg * var(--scroll-horizontal)));
+  }
+  52.1% {
+    transform: perspective(30rem) rotateX(calc(-4.4deg * var(--scroll-vertical))) rotate(calc(-2.2deg * var(--scroll-horizontal)));
+  }
+  64.8% {
+    transform: perspective(30rem) rotateX(calc(2.6deg * var(--scroll-vertical))) rotate(calc(1.3deg * var(--scroll-horizontal)));
+  }
+  77.4% {
+    transform: perspective(30rem) rotateX(calc(-1.6deg * var(--scroll-vertical))) rotate(calc(-0.8deg * var(--scroll-horizontal)));
+  }
+  90.2% {
+    transform: perspective(30rem) rotateX(calc(0.8deg * var(--scroll-vertical))) rotate(calc(0.4deg * var(--scroll-horizontal)));
+  }
+}
+
+/* 首頁主視覺：編排過的進場 */
 .hero-ink {
   animation: ink-in 1.3s var(--ease-soft) both;
   animation-delay: var(--d, 0ms);
