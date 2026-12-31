@@ -81,7 +81,7 @@ export default function PriestForm({ value, onChange, errors, entry, readOnly }:
           // 官網把經歷放在道長姓名（標題）下方的窄欄，不放標題與圖片；肖像另在下方設定
           allowHeadings={false}
           allowImages={false}
-          description="道長的修行與服務經歷，請以宮方提供的資料為準。官網顯示在道長姓名下方的「經歷」欄，逐條列出時可用清單。"
+          description="道長的修行與服務經歷，請以宮方提供的資料為準。官網顯示在道長姓名下方，逐條列出時可用清單。第一段整段設成粗體（40 字以內）會放大成開場句，首頁也會顯示；最後一段以「——」開頭會當成署名。"
           placeholder="例如：師承、入道年份、修行經歷、主持過的科儀與服務項目"
         />
       </FormSection>

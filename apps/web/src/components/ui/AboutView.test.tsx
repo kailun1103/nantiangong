@@ -66,4 +66,18 @@ describe('AboutView：關於本宮', () => {
     expect(history.textContent).toContain('測試宮主祀測試聖帝。')
     expect(within(history).queryByRole('img')).toBeNull()
   })
+
+  it('道長卡片依序顯示法號宗派、開場句、內文與署名；沒有經歷時提示洽詢本宮', () => {
+    const paragraph = (text: string, bold = false) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text, ...(bold ? { marks: [{ type: 'bold' }] } : {}) }],
+    })
+    const bio = { type: 'doc', content: [paragraph('測試開場。', true), paragraph('測試內文。'), paragraph('—— 測試署名')] }
+    const full = { slug: 'p1', name: '甲', daoName: '測試法號', lineage: '測試宗派', bio, image: null }
+    const empty = { slug: 'p2', name: '乙', daoName: null, lineage: null, bio: null, image: null }
+    renderWithProviders(<AboutView {...about} priests={[full, empty]} />, { admin: null, site: testSite })
+    const first = screen.getByRole('region', { name: /甲\s*道長/ })
+    expect(first.textContent).toMatch(/法號測試法號宗派測試宗派測試開場。測試內文。測試署名$/)
+    expect(screen.getByRole('region', { name: /乙\s*道長/ }).textContent).toContain('詳細資訊請洽本宮')
+  })
 })

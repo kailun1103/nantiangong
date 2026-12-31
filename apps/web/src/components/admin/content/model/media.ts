@@ -43,7 +43,11 @@ export const USAGE_PREVIEWS = {
     { label: '電腦', ratio: '1.95 / 1' },
   ],
   temple: [{ label: '關於本宮', ratio: '4 / 3' }],
-  priest: [{ label: '道長肖像', ratio: '4 / 5' }],
+  // 關於頁在電腦上隨經歷長短拉高，取目前長度的比例
+  priest: [
+    { label: '首頁、手機', ratio: '4 / 5' },
+    { label: '介紹頁電腦版', ratio: '2 / 3' },
+  ],
   deityMain: [{ label: '主祀', ratio: '4 / 5' }],
   deityCompanion: [{ label: '陪祀', ratio: '4 / 5' }],
   deityGuardian: [{ label: '護法', ratio: '3 / 4' }],

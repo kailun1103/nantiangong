@@ -3,6 +3,7 @@ import { FALLBACK } from '../../data/site'
 import { useSiteInfo } from '../../hooks/useSiteInfo'
 import { lightboxDeities, type LightboxDeity } from '../../lib/public-content/deityLightbox'
 import { statueText, toChineseNumber } from '../../lib/public-content/format'
+import { splitPriestBio } from '../../lib/public-content/priestBio'
 import type { AboutPageData, PriestView } from '../../lib/public-content/types'
 import RichText from '../../lib/rich-text/RichText'
 import { hasRichTextContent } from '../../lib/rich-text/parse'
@@ -11,6 +12,7 @@ import DeityPhotoButton from './DeityPhotoButton'
 import ImageSlot from './ImageSlot'
 import InfoList, { Pending, type InfoItem } from './InfoList'
 import { DeityDescription } from './Labels'
+import { PriestIdentity, PriestLead } from './PriestIdentity'
 import SectionTitle from './SectionTitle'
 import SubNav from './SubNav'
 import WhyVisitScroll from './WhyVisitScroll'
@@ -29,35 +31,40 @@ const GROUP_LABELS: Record<DeityGroup, string> = {
 /** 燈箱關閉時的空清單；固定同一個陣列，避免每次重繪都換新 */
 const NO_DEITIES: readonly LightboxDeity[] = []
 
+/**
+ * 道長介紹：照片與文字收在同一張白色卡片。
+ * 手機上下排列；md 起照片在左、姓名與開場句在右，內文在下方；xl 起內文移到右欄，照片填滿左側
+ */
 function PriestSection({ priest, id }: { priest: PriestView; id: string }) {
+  const { lead, body, signature } = splitPriestBio(priest.bio)
+  const hasBody = hasRichTextContent(body)
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="grid grid-cols-1 gap-10 py-16 first:pt-0 last:pb-0 lg:grid-cols-12 lg:gap-12">
-      <div className="mx-auto w-full max-w-sm lg:col-span-5 lg:mx-0 lg:max-w-none">
-        <ImageSlot
-          image={priest.image}
-          label="道長肖像"
-          alt={`${priest.name}道長肖像`}
-          sizes="(min-width: 1024px) 40vw, 24rem"
-          className="aspect-[4/5]"
-        />
+    <section
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className="grid grid-cols-1 bg-white md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-2 xl:grid-rows-[auto_1fr]"
+    >
+      {/* 經歷特別長時照片高度有上限，不會被裁成一條 */}
+      <ImageSlot
+        image={priest.image}
+        label="道長肖像"
+        alt={`${priest.name}道長肖像`}
+        sizes="(min-width: 1280px) 35rem, (min-width: 768px) 40vw, 100vw"
+        className="aspect-[4/5] xl:row-span-2 xl:aspect-auto xl:max-h-[60rem] xl:min-h-[36rem]"
+      />
+      <div className="min-w-0 px-6 pt-10 sm:px-10 md:self-center md:py-10 xl:self-start xl:pt-14 xl:pb-0">
+        <PriestIdentity priest={priest} headingId={`${id}-title`} />
+        {lead && (
+          <div className="mt-6 border-t border-line pt-6">
+            <PriestLead text={lead} />
+          </div>
+        )}
       </div>
-      <div className="lg:col-span-6 lg:col-start-7 lg:self-center">
-        <p className="text-ink-muted tracking-[0.2em]">道長介紹</p>
-        <h2 id={`${id}-title`} className="mt-2 text-[clamp(2.25rem,5vw,3.25rem)] tracking-[0.2em]">
-          {priest.name}
-          <span className="ml-3 text-[0.5em] tracking-[0.3em] text-ink-soft">道長</span>
-        </h2>
-        <InfoList
-          className="mt-8"
-          items={[
-            ...(priest.daoName ? [{ label: '法號', value: priest.daoName }] : []),
-            ...(priest.lineage ? [{ label: '宗派', value: priest.lineage }] : []),
-            {
-              label: '經歷',
-              value: hasRichTextContent(priest.bio) ? <RichText doc={priest.bio} className="space-y-3" /> : <Pending>{FALLBACK.info}</Pending>,
-            },
-          ]}
-        />
+      <div className="min-w-0 px-6 pt-5 pb-10 sm:px-10 md:col-span-2 md:pt-10 xl:col-span-1 xl:col-start-2 xl:pt-4 xl:pb-14">
+        {/* 左右並排時內文用 16px：行數較少，左側照片才不會被拉得太窄長 */}
+        {hasBody && <RichText doc={body} className="xl:text-base xl:leading-relaxed" />}
+        {!hasBody && !lead && <Pending>{FALLBACK.info}</Pending>}
+        {signature && <p className="mt-7 font-serif text-xl font-semibold tracking-[0.16em]">{signature}</p>}
       </div>
     </section>
   )
@@ -126,7 +133,7 @@ export default function AboutView({ temple, deities, priests, description }: Pro
       {/* 主祀神明。窄螢幕明確設為單欄（minmax(0,1fr)），長內容不會把整個 grid 撐得比螢幕寬；道長介紹、沿革同 */}
       {mainName && (
         <section id="main-deity" aria-labelledby="main-deity-title" className="bg-paper-2">
-          {/* 照片在左；標題、介紹、奉祀與祖廟排成同一欄，對齊照片的垂直中線（與道長介紹相同的比例） */}
+          {/* 照片在左；標題、介紹、奉祀與祖廟排成同一欄，對齊照片的垂直中線 */}
           <div className="wrap grid grid-cols-1 gap-10 py-20 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-5">
               {mainDeity ? (
@@ -219,10 +226,10 @@ export default function AboutView({ temple, deities, priests, description }: Pro
         </section>
       )}
 
-      {/* 道長介紹：所有道長共用一個底色區塊，道長之間以細線區隔；第一位使用 #priest 錨點（首頁「道長介紹」連結） */}
+      {/* 道長介紹：所有道長共用一個底色區塊，每位一張卡片；第一位使用 #priest 錨點（首頁「道長介紹」連結） */}
       {priests.length > 0 && (
         <div className="bg-paper-2">
-          <div className="wrap divide-y divide-line-strong py-20">
+          <div className="wrap space-y-10 py-16 lg:py-20">
             {priests.map((priest, index) => (
               <PriestSection key={priest.slug} priest={priest} id={index === 0 ? 'priest' : `priest-${index + 1}`} />
             ))}
